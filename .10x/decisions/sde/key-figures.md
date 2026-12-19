@@ -22,3 +22,6 @@
 
 ## Debt
 - PDF conversion not built (spec out of scope).
+- Go-live fix: `save_figures` didn't appear after deploy. `MCP_ALLOW_WRITES` wasn't in server.js's secret-file list
+  (the way `MCP_TOKEN` is supplied) and only the exact value `1` counted. Now read from `/etc/secrets` too, accepts
+  1/true/yes/on, and the startup log prints "MCP figure saving: on|off".

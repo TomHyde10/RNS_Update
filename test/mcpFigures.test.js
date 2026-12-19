@@ -66,6 +66,12 @@ describe('MCP key figures (ADR-012)', () => {
     assert.match(res.content[0].text, /switched off/);
     process.env.MCP_ALLOW_WRITES = '1';
     assert.ok((await toolNames()).includes('save_figures'));
+    for (const v of [' true ', 'ON', 'yes']) {
+      process.env.MCP_ALLOW_WRITES = v;
+      assert.ok((await toolNames()).includes('save_figures'), v);
+    }
+    process.env.MCP_ALLOW_WRITES = '0';
+    assert.ok(!(await toolNames()).includes('save_figures'));
   });
 
   it('save_figures checks the watchlist and validates before storing', async () => {

@@ -19,7 +19,7 @@ const zlib = require('zlib');
 // Runs before the lib/ requires below, since lib/cacheStore.js reads
 // DATABASE_URL at load time.
 const SECRET_FILE_DIR = process.env.SECRET_FILE_DIR || '/etc/secrets';
-for (const key of ['RESEND_API_KEY', 'NOTIFY_EMAIL_FROM', 'NOTIFY_EMAIL_TO', 'DATABASE_URL', 'DATABASE_SSL_CA', 'APP_USERNAME', 'APP_PASSWORD', 'VIEW_TOKEN_SECRET', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT', 'MCP_TOKEN']) {
+for (const key of ['RESEND_API_KEY', 'NOTIFY_EMAIL_FROM', 'NOTIFY_EMAIL_TO', 'DATABASE_URL', 'DATABASE_SSL_CA', 'APP_USERNAME', 'APP_PASSWORD', 'VIEW_TOKEN_SECRET', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT', 'MCP_TOKEN', 'MCP_ALLOW_WRITES']) {
   if (process.env[key]) continue;
   try {
     process.env[key] = fs.readFileSync(path.join(SECRET_FILE_DIR, key), 'utf8').trim();
@@ -847,6 +847,8 @@ async function scheduleNextDigestCheck() {
 
 server.listen(PORT, () => {
   console.log(`RNS Update running at http://localhost:${PORT}`);
+  // MCP_ALLOW_WRITES (ADR-012): says whether Claude is offered save_figures.
+  console.log(`MCP figure saving: ${mcpServer.writesAllowed() ? 'on' : 'off'}${mcpServer.writesAllowed() && !figuresStore.enabled ? ' (but no DATABASE_URL)' : ''}`);
   if (subscriptionStore.enabled || pushStore.enabled) {
     runDueDigests(); // catch up on anything due right after a cold start
     runDuePush();
