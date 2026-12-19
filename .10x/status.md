@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Verification — optimisation and security review written; awaiting the user's choice of fixes
+**Phase:** Implementation — fixing all 13 review findings (ADR-006, plan in decisions/senior-engineer/perf-security-pass.md)
 **Last updated:** 2026-12-19
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -34,7 +34,7 @@ Remove the tag once the user confirms or corrects each one.
 - [x] `DATABASE_URL` is set on Northflank (user-confirmed): cache, watchlist, digests, push persist
 
 ## Optimisation and security review (2026-12-19)
-Report: `reviews/2026-12-19-optimisation-security-review.md`. 8 security/reliability findings (S1 High), 5 optimisation (O1 High). None fixed yet.
+Report: `reviews/2026-12-19-optimisation-security-review.md`. 8 security/reliability findings (S1 High), 5 optimisation (O1 High). User chose: fix everything.
 
 ## Blockers
 None.

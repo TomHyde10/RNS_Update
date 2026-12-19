@@ -9,4 +9,4 @@
 - [rns-update](rns-update.md) · [notifications](notifications.md) · [mcp-endpoint](mcp-endpoint.md) · [gilt-ladder](gilt-ladder.md) (removed)
 
 ## ADRs
-- 001 MCP endpoint in-process · 002 MCP cache max age · 003 NSM paging + NAV exclusion · 004 Northflank-only deployment · 005 remove Gilt Ladder
+- 001 MCP endpoint in-process · 002 MCP cache max age · 003 NSM paging + NAV exclusion · 004 Northflank-only deployment · 005 remove Gilt Ladder · 006 in-memory trimmed cache
