@@ -415,3 +415,18 @@ describe('busy issuers and takeover dealing forms (ADR-011)', () => {
     assert.ok(body.reports.every((r) => r.category !== 'Form 8.3'));
   });
 });
+
+describe('fetchReports exclude (ADR-011)', () => {
+  const originalFetch = global.fetch;
+  after(() => { global.fetch = originalFetch; });
+  it('drops the named types, case-insensitively', async () => {
+    delete require.cache[require.resolve('../lib/fetchReports')];
+    const { fetchReports } = require('../lib/fetchReports');
+    const LEI = 'EEEEEEEEEEEEEEEEEEEE';
+    const now = new Date().toISOString();
+    const item = (type, id) => ({ _source: { lei: LEI, company: 'X', headline: type, type, disclosure_id: id, publication_date: now, submitted_date: now } });
+    global.fetch = async () => ({ ok: true, json: async () => ({ hits: { hits: [item('Transaction in Own Shares', 'e1'), item('Trading Statement', 'e2')] } }) });
+    const { body } = await fetchReports({ leis: LEI, days: 7, allTypes: true, exclude: 'transaction in own shares, Total Voting Rights' });
+    assert.deepEqual(body.reports.map((r) => r.category), ['Trading Statement']);
+  });
+});
