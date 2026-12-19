@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Implementation — mcp-auth (ADR-007): header token + Anthropic IP allowlist
+**Phase:** Delivered — mcp-auth (ADR-007) live; waiting on the user to re-add the Claude connector
 **Last updated:** 2026-12-19
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -37,7 +37,9 @@ Remove the tag once the user confirms or corrects each one.
 Report: `reviews/2026-12-19-optimisation-security-review.md`.
 - [x] All 13 findings fixed, plus S9 (pg pool errors crashed the app), found during verification. ADR-006. Tests: 141 pass, 1 skipped.
 - [x] Live check 2026-12-19 after deploy: security headers on every response; MCP search over 365 days for 24 companies returns 76 reports from the Postgres cache.
-- [ ] Still unverified: which X-Forwarded-For value the login throttle keys on behind Northflank (needs the password).
+- [x] Verified live 2026-12-19 (mcp-auth deploy): the rightmost X-Forwarded-For is the real caller. From 160.79.106.x, `/mcp` passes the IP check (401 Bearer), and a forged `X-Forwarded-For: 8.8.8.8` is ignored. So the login throttle keys on the real client too.
+- [x] mcp-auth live: `/mcp` needs Anthropic IP + header token; `/mcp/<token>` now hits the password prompt. 147 tests pass, 1 skipped.
+- [ ] User action: re-add the Claude connector with URL `/mcp` and header `Authorization: Bearer <MCP_TOKEN>`. Not verified end to end with a real token (Claude can't see it).
 - [ ] PARKED by user: watchlist LEI for Murray International (213800GCWBY7VAU5ZI70) has no FCA filings; FCA files it under 549300BP77JO5Y8LM553. Fix in the app's watchlist.
 
 ## Blockers

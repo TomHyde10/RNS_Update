@@ -1,13 +1,11 @@
 # Handoff
 
-**From:** SDE + QA + Security (review fixes delivered) — 2026-12-19
-**To:** User (deploy check), then whichever role the next request needs
+**From:** SDE + Security (mcp-auth delivered) — 2026-12-19
+**To:** User
 
-All review findings fixed and pushed (`reviews/2026-12-19-optimisation-security-review.md`, "Outcome").
-After Northflank deploys, check once:
-1. Site loads and lists reports; Diagnostics shows the scanned list when opened.
-2. The RSS link's URLs start with `https://` (otherwise set `APP_URL`).
-3. Northflank logs show no `Request failed:` lines.
+ADR-007 is live. The old connector URL no longer works. Re-add the connector:
+URL `https://rns.tomhyde.co.uk/mcp`, header `Authorization: Bearer <MCP_TOKEN>`.
+If every MCP call returns 403, the Northflank logs show `MCP request refused: <ip>`;
+set `MCP_ALLOWED_IPS=any` to switch the IP check off.
 
-Still parked by the user: Northflank backup schedules and the `gilt_plans` drop.
-Next feature work starts at Phase 0 (Brainstorming) with a new `<feature-slug>`.
+Still parked: backup schedules, `gilt_plans` drop, Murray International LEI.
