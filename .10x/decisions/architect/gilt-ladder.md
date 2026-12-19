@@ -1,4 +1,3 @@
-# gilt-ladder — Architect [DISCOVERED]
-- Self-contained under `gilt-ladder/`; RNS only requires `router.js`. Mounted after Basic Auth.
-- BoE curve cached on disk (`GILT_LADDER_DATA_DIR`), plans in `gilt_plans` (Postgres), re-costed daily.
-- Full design and roadmap: `gilt-ladder/README.md`, `gilt-ladder/ROADMAP.md`.
+# gilt-ladder — Architect
+
+Removed 2026-12-19: unused (user-confirmed). See ADR-005. Code is in git history before commit "Remove the unused Gilt Ladder (ADR-005)".

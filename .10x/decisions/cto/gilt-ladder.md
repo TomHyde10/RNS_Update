@@ -1,4 +1,3 @@
-# gilt-ladder — CTO [DISCOVERED]
-- Separate product sharing the server, login and database: builds a gilt portfolio to fund dated liabilities, tax-aware (CGT exemption, Accrued Income Scheme, PSA).
-- Zero runtime deps of its own; BoE curve data. Roadmap items 0–13 complete (`gilt-ladder/ROADMAP.md`).
-- Open question: keep in this repo or split out.
+# gilt-ladder — CTO
+
+Removed 2026-12-19: unused (user-confirmed). See ADR-005. Code is in git history before commit "Remove the unused Gilt Ladder (ADR-005)".

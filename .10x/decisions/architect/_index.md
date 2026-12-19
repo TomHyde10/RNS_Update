@@ -1,12 +1,12 @@
 # Architect — index
 
 ## System shape [DISCOVERED]
-- Monolith: one Node process (`server.js`) serves static files, ~25 `/api/*` routes, `/mcp/<token>`, and mounts `gilt-ladder/router.js` at `/gilt-ladder/`.
-- In-process schedulers (setTimeout/setInterval): email digests, Web Push checks, daily gilt plan re-costing. Only run on the persistent server.
+- Monolith: one Node process (`server.js`) serves static files, ~25 `/api/*` routes and `/mcp/<token>`.
+- In-process scheduler (self-rescheduling setTimeout): email digests and Web Push checks.
 - Optional Postgres; each store module creates its own table at first use (`CREATE TABLE IF NOT EXISTS` + `ALTER TABLE ... IF NOT EXISTS`).
 
 ## Features
-- [rns-update](rns-update.md) · [notifications](notifications.md) · [mcp-endpoint](mcp-endpoint.md) · [gilt-ladder](gilt-ladder.md)
+- [rns-update](rns-update.md) · [notifications](notifications.md) · [mcp-endpoint](mcp-endpoint.md) · [gilt-ladder](gilt-ladder.md) (removed)
 
 ## ADRs
-- 001 MCP endpoint in-process · 002 MCP cache max age · 003 NSM paging + NAV exclusion · 004 Northflank-only deployment
+- 001 MCP endpoint in-process · 002 MCP cache max age · 003 NSM paging + NAV exclusion · 004 Northflank-only deployment · 005 remove Gilt Ladder
