@@ -851,3 +851,17 @@ a.filing-title:visited { color: var(--fg); }
 .filing-trust .ticker { color: var(--fg); }
 
 .feed-more { padding: 0.9rem 0; text-align: center; }
+
+/* Key figures (ADR-012) */
+.history-figures { margin-top: 0.75rem; }
+.history-figures h3 { font-size: 0.9rem; margin: 0 0 0.35rem; }
+.figures-scroll { overflow-x: auto; }
+.figures-table { border-collapse: collapse; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.figures-table th, .figures-table td { padding: 0.25rem 0.6rem; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+.figures-table th[scope="row"] { text-align: left; font-weight: 500; }
+.figures-table thead th { font-weight: 600; vertical-align: bottom; }
+.figures-table thead .hint { display: block; margin: 0; font-weight: 400; }
+.figures-table a { color: var(--fg); text-decoration: none; }
+.figures-table a:hover { color: var(--accent); text-decoration: underline; }
+.figure-trend-cell { padding: 0 0.4rem; }
+.figure-trend { display: block; }

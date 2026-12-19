@@ -43,6 +43,7 @@
           <div class="menu-separator" role="separator"></div>
           <a id="feed-link" class="menu-item" href="#" target="_blank" rel="noopener" data-closes-menu>RSS feed of this view</a>
           <button type="button" id="export-csv" class="menu-item">Download CSV of this view</button>
+          <button type="button" id="export-figures" class="menu-item" hidden>Download key figures (CSV)</button>
           <div class="menu-separator" role="separator"></div>
           <button type="button" id="edit-company-open" class="menu-item" data-closes-menu>Edit companies…</button>
           <button type="button" id="debug-button" class="menu-item" data-closes-menu>Diagnostics…</button>
@@ -73,6 +74,7 @@
         <h2 id="history-title"></h2>
         <p id="history-lei" class="hint"></p>
         <div id="history-activity" class="history-activity" hidden></div>
+        <section id="history-figures" class="history-figures" hidden aria-labelledby="history-figures-heading"></section>
       </div>
 
       <div class="feed-controls">

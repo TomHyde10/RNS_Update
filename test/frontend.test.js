@@ -267,6 +267,48 @@ describe('frontend (browser)', () => {
     await page.click('#kind-switch button[data-kind="trust"]');
   });
 
+  it('shows key figures with links and trend lines in history, and downloads them as CSV', async () => {
+    const row = (period, type, nav, disc, url) => ({
+      lei: FE, filing_url: `https://data.fca.org.uk/artefacts/NSM/RNS/${url}.html`, period_end: period, period_type: type,
+      figures: { nav_per_share: { value: nav, unit: 'p' }, discount: { value: disc, unit: '%' } },
+      extras: [{ name: 'Net assets', value: 830, unit: '£m' }], saved_at: '2026-12-19T10:00:00.000Z', superseded_at: null,
+    });
+    const figures = [row('2026-07-31', 'half-year', 561, -4.2, 'h1'), row('2026-01-31', 'annual', 540.5, -6.1, 'fy')];
+    figures[1].extras.push({ name: '=HYPERLINK("http://x")', value: 1, unit: '%' });
+    await page.route('**/api/figures?*', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, figures }) }));
+    try {
+      await page.goto(`${BASE}/?trust=${FE}`);
+      await page.waitForSelector('#history-figures:not([hidden]) .figures-table');
+      const rowsText = await page.locator('.figures-table tbody th').allTextContents();
+      assert.deepEqual(rowsText, ['NAV per share', 'Discount (−) / premium', '=HYPERLINK("http://x")', 'Net assets']);
+      assert.deepEqual(await page.locator('.figures-table tbody tr:first-child td a').allTextContents(), ['561p', '540.5p']);
+      assert.equal(await page.getAttribute('.figures-table tbody tr:first-child td a >> nth=0', 'href'), 'https://data.fca.org.uk/artefacts/NSM/RNS/h1.html');
+      assert.equal(await page.textContent('.figures-table tbody tr:nth-child(4) td a >> nth=0'), '£830m');
+      assert.equal(await count('.figures-table .figure-trend'), 3);
+
+      await page.click('#menu-button');
+      assert.equal(await page.isVisible('#export-figures'), true);
+      const download = page.waitForEvent('download');
+      await page.click('#export-figures');
+      const csv = require('fs').readFileSync(await (await download).path(), 'utf8');
+      const lines = csv.trim().split('\n');
+      assert.equal(lines[0], 'Company,Ticker,LEI,Period end,Period type,Figure,Value,Unit,Filing URL,Saved at');
+      assert.equal(lines.length, 1 + 7);
+      assert.ok(lines.some((l) => l.includes('"\'=HYPERLINK(""http://x"")"')), 'formula-looking text is quoted');
+      assert.ok(lines.some((l) => l.includes(',Discount (−) / premium,-4.2,%,')), 'negative numbers stay numbers');
+      assert.match(lines[1], /^Merchants Trust PLC,MRCH,5299008VJFXCUD2EG312,2026-07-31,half-year,NAV per share,561,p,/);
+    } finally {
+      await page.unroute('**/api/figures?*');
+    }
+  });
+
+  it('hides key figures when none are saved', async () => {
+    await page.goto(`${BASE}/?trust=${FE}`);
+    await page.waitForSelector('#history-header:not([hidden])');
+    await page.waitForTimeout(300);
+    assert.equal(await page.isHidden('#history-figures'), true);
+  });
+
   it('removes a trust from the side panel, and it stays removed after a reload', async () => {
     await page.goto(`${BASE}/`);
     await page.waitForSelector(`.watchlist-item[data-lei="${FE}"]`);

@@ -924,7 +924,9 @@ async function initPushControl() {
 
 
 function toCsvField(value) {
-  const s = String(value == null ? '' : value);
+  let s = String(value == null ? '' : value);
+  // Text that a spreadsheet would run as a formula (headlines, extra names) gets a leading quote; numbers stay numbers.
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -1077,6 +1079,118 @@ async function adoptUrlParams() {
 // rest of the app) showing filing counts per month over the last year, so
 // a burst of activity or a company having gone quiet is visible at a
 // glance instead of only readable by scrolling the raw list below.
+// ---- Key figures (ADR-012) ---------------------------------------------------
+// Saved by Claude through MCP save_figures; read-only here. Core order per kind
+// mirrors CORE_FIGURES in lib/figures.js.
+const FIGURE_ORDER = {
+  trust: ['nav_per_share', 'share_price', 'discount', 'dividend_per_share', 'gearing', 'ongoing_charge', 'nav_total_return', 'share_price_total_return'],
+  company: ['revenue', 'operating_profit', 'pre_tax_profit', 'eps', 'dividend_per_share', 'net_debt'],
+};
+const FIGURE_LABELS = {
+  nav_per_share: 'NAV per share', share_price: 'Share price', discount: 'Discount (−) / premium', dividend_per_share: 'Dividend per share',
+  gearing: 'Gearing', ongoing_charge: 'Ongoing charge', nav_total_return: 'NAV total return', share_price_total_return: 'Share price total return',
+  revenue: 'Revenue', operating_profit: 'Operating profit', pre_tax_profit: 'Pre-tax profit', eps: 'EPS', net_debt: 'Net debt',
+};
+const PERIOD_LABELS = { annual: 'Annual', 'half-year': 'Half-year', quarter: 'Quarter' };
+// Amounts over a period: a half-year and a full year don't belong on one trend line.
+const PERIOD_FLOWS = new Set(['dividend_per_share', 'revenue', 'operating_profit', 'pre_tax_profit', 'eps', 'nav_total_return', 'share_price_total_return']);
+let figuresEnabled = false;
+const historyFigures = { lei: null, rows: [] };
+
+async function fetchFigures(leis) {
+  const res = await fetch(`/api/figures?leis=${encodeURIComponent(leis.join(','))}`);
+  const { ok, data } = await parseJsonResponse(res);
+  if (!ok) throw new Error(data.error || 'Couldn\'t load key figures.');
+  figuresEnabled = Boolean(data.enabled);
+  document.getElementById('export-figures').hidden = !figuresEnabled;
+  return data.figures || [];
+}
+
+async function loadHistoryFigures(lei) {
+  Object.assign(historyFigures, { lei, rows: [] });
+  try {
+    const rows = await fetchFigures([lei]);
+    if (historyFigures.lei === lei) historyFigures.rows = rows;
+  } catch (err) {
+    console.warn(err.message || err);
+  }
+  if (state.trust === lei) renderHistoryFigures();
+}
+
+function formatFigure({ value, unit }) {
+  const n = Math.abs(value) >= 1000 ? value.toLocaleString(undefined, { maximumFractionDigits: 0 }) : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  if (unit === '%' || unit === 'p' || unit === 'c') return `${n}${unit}`;
+  if (unit.endsWith('m')) return `${unit[0]}${n}m`;
+  return `${unit}${n}`;
+}
+
+// Newest-first { value, unit, type } -> a small trend line, oldest on the left; only values
+// sharing the newest unit (and, for period amounts, the newest period type).
+function sparkline(points, sameType) {
+  const { unit, type } = points[0];
+  const values = points.filter((p) => p.unit === unit && (!sameType || p.type === type)).map((p) => p.value).reverse();
+  if (values.length < 2) return '';
+  const w = 80, h = 20;
+  const min = Math.min(...values), max = Math.max(...values);
+  const span = max - min || 1;
+  const xy = values.map((v, i) => `${Math.round((i / (values.length - 1)) * w)},${Math.round(h - 2 - ((v - min) / span) * (h - 4))}`).join(' ');
+  return `<svg class="figure-trend" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="Trend over ${values.length} periods"><polyline points="${xy}" fill="none" stroke="var(--accent)" stroke-width="1.5"/></svg>`;
+}
+
+function renderHistoryFigures() {
+  const el = document.getElementById('history-figures');
+  const rows = historyFigures.lei === state.trust ? historyFigures.rows : [];
+  if (!rows.length) { el.hidden = true; el.innerHTML = ''; return; }
+  const company = loadWatchlist().find((c) => c.lei === state.trust);
+  const order = FIGURE_ORDER[kindOf(company) === 'company' || (!company && state.kind === 'company') ? 'company' : 'trust'];
+  const core = order.filter((id) => rows.some((r) => r.figures && r.figures[id]));
+  const extraNames = [...new Set(rows.flatMap((r) => (r.extras || []).map((e) => e.name)))].sort((a, b) => a.localeCompare(b));
+  const lines = [
+    ...core.map((id) => ({ label: FIGURE_LABELS[id] || id, get: (r) => r.figures[id], flow: PERIOD_FLOWS.has(id) })),
+    ...extraNames.map((name) => ({ label: name, get: (r) => (r.extras || []).find((e) => e.name === name), flow: false })),
+  ];
+  const head = rows.map((r) => {
+    const d = new Date(`${r.period_end}T00:00:00Z`);
+    const when = Number.isNaN(d.getTime()) ? r.period_end : d.toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' });
+    return `<th scope="col">${escapeHtml(when)}<span class="hint">${escapeHtml(PERIOD_LABELS[r.period_type] || r.period_type)}</span></th>`;
+  }).join('');
+  const body = lines.map((line) => {
+    const points = rows.map((r) => line.get(r) && { ...line.get(r), type: r.period_type }).filter(Boolean);
+    const cells = rows.map((r) => {
+      const f = line.get(r);
+      const href = safeHref(r.filing_url);
+      if (!f) return '<td></td>';
+      return `<td>${href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener" title="Source filing">${escapeHtml(formatFigure(f))}</a>` : escapeHtml(formatFigure(f))}</td>`;
+    }).join('');
+    return `<tr><th scope="row">${escapeHtml(line.label)}</th><td class="figure-trend-cell">${points.length ? sparkline(points, line.flow) : ''}</td>${cells}</tr>`;
+  }).join('');
+  el.innerHTML = `<h3 id="history-figures-heading">Key figures</h3>
+    <div class="figures-scroll"><table class="figures-table"><thead><tr><th scope="col"><span class="visually-hidden">Figure</span></th><th scope="col"><span class="visually-hidden">Trend</span></th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+  el.hidden = false;
+}
+
+async function exportFigures() {
+  const companies = loadWatchlist().filter((c) => kindOf(c) === state.kind);
+  let rows;
+  try {
+    rows = await fetchFigures(companies.map((c) => c.lei));
+  } catch (err) {
+    window.alert(err.message || String(err));
+    return;
+  }
+  if (!rows.length) { window.alert(`No key figures saved for your ${currentKind().many} yet.`); return; }
+  const header = ['Company', 'Ticker', 'LEI', 'Period end', 'Period type', 'Figure', 'Value', 'Unit', 'Filing URL', 'Saved at'];
+  const lines = [];
+  for (const r of rows) {
+    const base = [displayName(r.lei, ''), tickerFor(r.lei), r.lei, r.period_end, r.period_type];
+    const tail = [r.filing_url, r.saved_at];
+    for (const [id, f] of Object.entries(r.figures || {})) lines.push([...base, FIGURE_LABELS[id] || id, f.value, f.unit, ...tail]);
+    for (const e of r.extras || []) lines.push([...base, e.name, e.value, e.unit, ...tail]);
+  }
+  const csv = [header, ...lines].map((l) => l.map(toCsvField).join(',')).join('\n');
+  downloadBlob(csv, 'text/csv;charset=utf-8', `rns-key-figures-${state.kind}-${new Date().toISOString().slice(0, 10)}.csv`);
+}
+
 function renderHistoryActivity(items) {
   const containerEl = document.getElementById('history-activity');
   if (items.length === 0) {
@@ -1346,6 +1460,7 @@ function applyKind() {
 
 async function loadHistory(lei) {
   Object.assign(historyData, { lei, filings: [], meta: null, loaded: false, error: null, loading: true });
+  loadHistoryFigures(lei); // not awaited: the filings don't wait for figures
   renderAll();
   try {
     const { filings, meta } = await fetchFilings([lei], historyDays());
@@ -1508,6 +1623,7 @@ function renderHistoryHeader() {
   const ticker = tickerFor(state.trust);
   document.getElementById('history-lei').textContent = `${ticker ? `${ticker} · ` : ''}LEI ${state.trust}${company ? '' : ' · not in your watchlist'}`;
   renderHistoryActivity(historyData.loaded ? historyData.filings : []);
+  renderHistoryFigures();
 }
 
 function renderStatus(visible, data) {
@@ -1697,6 +1813,7 @@ function initFeedControls() {
   document.getElementById('history-exit').addEventListener('click', () => selectTrust(null));
   document.getElementById('refresh').addEventListener('click', reloadCurrent);
   document.getElementById('export-csv').addEventListener('click', () => { closeMenu(); exportCsv(); });
+  document.getElementById('export-figures').addEventListener('click', () => { closeMenu(); exportFigures(); });
   document.getElementById('group-filter').addEventListener('change', (e) => {
     saveGroupFilter(e.target.value);
     renderAll();
@@ -2470,6 +2587,7 @@ document.getElementById('notifications-email-add').addEventListener('click', asy
   if (state.trust) loadHistory(state.trust);
   await loadFeed();
   initPushControl(); // not awaited - a background enhancement
+  if (!state.trust) fetchFigures([]).catch(() => {}); // shows the CSV menu item when figures are stored
 
   // A digest email's "Manage notification preferences" link lands here.
   if (window.location.hash === '#notifications') openNotificationsOverlay();

@@ -18,3 +18,4 @@ ADR-006 (2026-12-19): `nsm_cache` is read once per company after a restart, then
 
 - `company-tickers.md` — ticker per company (ADR-009), 2026-12-19
 - `operating-companies.md` — trusts and operating companies (ADR-011), 2026-12-19
+- `key-figures.md` — key figures via MCP (ADR-012), 2026-12-19

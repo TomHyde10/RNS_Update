@@ -32,6 +32,7 @@ Static HTML/CSS/JS frontend served by a small persistent Node server
 - [Configuration reference](#configuration-reference)
 - [API integration notes: the NSM search](#api-integration-notes-the-nsm-search)
 - [Connecting Claude (MCP)](#connecting-claude-mcp)
+  - [Key figures](#key-figures)
 - [Deploying](#deploying)
   - [Northflank](#deploying-northflank)
 - [Testing](#testing)
@@ -164,8 +165,9 @@ are fetched again (see [The persistent NSM cache](#the-persistent-nsm-cache)).
 
 Clicking a trust (in the watchlist or on a feed row) shows its last 12
 months of filings of every type, or the feed's period if that's longer, grouped by month, with a short activity
-summary at the top. Chips and search still apply. "← All trusts", or the
-browser's Back button, returns to the feed.
+summary at the top, and any [key figures](#key-figures) Claude has saved.
+Chips and search still apply. "← All trusts", or the browser's Back button,
+returns to the feed.
 
 ### The address bar
 
@@ -336,6 +338,7 @@ question, and each degrading gracefully with a clear explanation when
 |---|---|---|
 | [NSM cache](#the-persistent-nsm-cache) | `nsm_cache` | An in-memory `Map`, wiped on restart |
 | [Shared watchlist](#the-shared-watchlist) | `watchlist_companies` | That browser's own `localStorage` |
+| [Key figures](#key-figures) | `filing_figures` | Not available (tools say so; page hides the section) |
 | [Shared "seen" tracking](#shared-seen-tracking) | `seen_reports` | That browser's own `localStorage` |
 
 Automatic email digests and push notifications also require `DATABASE_URL`,
@@ -440,6 +443,7 @@ section for full setup steps. Any of these can also be provided as a
 | `APP_URL` | — | Adds a "manage preferences" link to digest email footers. |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | [Push notifications](#push-notifications) | Generate with `npx web-push generate-vapid-keys`. |
 | `MCP_TOKEN` | [Connecting Claude (MCP)](#connecting-claude-mcp) | Long random value, sent by Claude in a header. |
+| `MCP_ALLOW_WRITES` | [Key figures](#key-figures) | `1` lets Claude save key figures through MCP. Off by default. Needs `DATABASE_URL`. |
 | `MCP_ALLOWED_IPS` | [Connecting Claude (MCP)](#connecting-claude-mcp) | IPs/CIDRs allowed to call `/mcp`. Default: Anthropic's outbound ranges. `any` turns the check off. |
 | `SECRET_FILE_DIR` | — | Default `/etc/secrets`; see [secret files](#secret-files-instead-of-secret-variables). |
 
@@ -562,7 +566,7 @@ Content-Type: application/json
 
 ## Connecting Claude (MCP)
 
-`server.js` exposes a small read-only [MCP](https://modelcontextprotocol.io)
+`server.js` exposes a small [MCP](https://modelcontextprotocol.io)
 server (`lib/mcpServer.js`, Streamable HTTP, stateless) so Claude can pull
 watchlist and report data directly. Tools:
 
@@ -574,10 +578,43 @@ watchlist and report data directly. Tools:
   search every trust or every company on the watchlist, `days`
   (1-1825, default 7), `categories`, `keyword`, plus `all_types: true` to get
   every filing in the window regardless of category.
+- `get_document` - one filing as plain text, by its `url` from
+  `search_reports`. Only `https://data.fca.org.uk/artefacts/...` links are
+  fetched (no redirects followed, 5 MB and 200,000-character caps, cached 10
+  minutes). PDFs aren't converted yet; use the results announcement.
+- `get_figures` - key figures saved with `save_figures`, newest period first,
+  by `leis`, `tickers` or `kind`; `include_history: true` adds replaced values.
+- `save_figures` - only offered when `MCP_ALLOW_WRITES=1`. Stores the key
+  figures Claude extracted from one filing (see [Key figures](#key-figures)).
 
 MCP calls only go back to the NSM API for a company whose cached results
 are more than an hour old; otherwise they're answered from the cache. (The
 web app keeps its own `NSM_CACHE_TTL_MINUTES`, default 10.)
+
+### Key figures
+
+Claude can read filings and save the key figures it finds (ADR-012), for
+example: "read Merchants' last four results announcements and save their key
+figures". Stored in Postgres (`filing_figures`), so `DATABASE_URL` is needed.
+
+- **Core figures** per kind. Trusts: `nav_per_share`, `share_price`,
+  `discount` (negative for a discount, positive for a premium),
+  `dividend_per_share`, `gearing`, `ongoing_charge`, `nav_total_return`,
+  `share_price_total_return`. Companies: `revenue`, `operating_profit`,
+  `pre_tax_profit`, `eps`, `dividend_per_share`, `net_debt`. Up to 20 named
+  extras on top. Every value has a unit: `%`, `p`, `c`, `£`, `$`, `€`, `£m`,
+  `$m` or `€m`.
+- Each save names its filing, period end (YYYY-MM-DD) and period type
+  (`annual`, `half-year`, `quarter`). The company must be on the watchlist.
+- Saving again for the same filing replaces the current values; the old ones
+  are kept (`include_history` in `get_figures`). Nothing is ever deleted.
+- **Writes are off** until `MCP_ALLOW_WRITES=1` is set; they use the same
+  token and IP check as the rest of `/mcp`, and can't change the watchlist.
+- On the site: a company's history page shows a **Key figures** table (one
+  column per period, each value linking to its filing, with a trend line per
+  figure; amounts over a period only join periods of the same type), and Menu
+  → **Download key figures (CSV)** exports the current Trusts or Companies
+  list. Figures are read-only on the page (`GET /api/figures?leis=`).
 
 Setup:
 
@@ -673,8 +710,9 @@ Backups use the Northflank Postgres addon's own scheduled backups (addon →
   then delete that addon.
 - Restoring over the live addon causes downtime while it runs.
 
-What's worth protecting: `watchlist_companies`, `notification_subscriptions`,
-`push_subscriptions` and `seen_reports`. `nsm_cache` rebuilds itself from
+What's worth protecting: `watchlist_companies`, `filing_figures`,
+`notification_subscriptions`, `push_subscriptions` and `seen_reports`.
+`filing_figures` can't be rebuilt without re-running Claude's extraction. `nsm_cache` rebuilds itself from
 NSM, so losing it only costs a slower first load.
 
 To run SQL against the addon by hand, forward it with the Northflank CLI

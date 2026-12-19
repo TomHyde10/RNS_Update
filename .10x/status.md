@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Implementation — key-figures (ADR-012); plan in decisions/engineering-manager/key-figures.md
+**Phase:** Delivery — key-figures (ADR-012) pushed; awaiting deploy, MCP_ALLOW_WRITES and a live round trip
 **Last updated:** 2026-12-19
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -76,7 +76,10 @@ Report: `reviews/2026-12-19-optimisation-security-review.md`.
 
 ## Key figures (2026-12-19, ADR-012)
 - [x] Spec approved; strategy, design, planning notes written
-- [ ] 1 validation  - [ ] 2 store  - [ ] 3 MCP tools  - [ ] 4 /api/figures  - [ ] 5 page + CSV  - [ ] 6 docs, deploy, live
+- [x] 1 validation  - [x] 2 store  - [x] 3 MCP tools  - [x] 4 /api/figures  - [x] 5 page + CSV  - [x] 6 docs; review `reviews/2026-12-19-key-figures-qa-security.md`
+- [x] Tests: 162, 159 pass, 3 skipped (DB suites pass against local Postgres 16)
+- [ ] USER: set `MCP_ALLOW_WRITES=1` on Northflank; refresh the Claude connector
+- [ ] Live round trip: get_document → save_figures → history page
 
 ## Blockers
 None.
