@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Delivery — operating-companies (ADR-011) pushed; awaiting Northflank deploy and live check
+**Phase:** Delivery complete — operating-companies (ADR-011) live and verified
 **Last updated:** 2026-12-19
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -72,7 +72,7 @@ Report: `reviews/2026-12-19-optimisation-security-review.md`.
 - [x] 1 exclusions + fetch continuation  - [x] 2 kind + MCP  - [x] 3 /api/lookup
 - [x] 4 client switch/chips/routine  - [x] 5 add dialog  - [x] 6 tests, docs; review `reviews/2026-12-19-operating-companies-qa-security.md`
 - [x] Tests: 143, 142 pass, 1 skipped; browser 10/10
-- [x] Live 2026-12-19: MCP `list_companies` returns `kind` (24 trusts). Page switch to be tried by the user
+- [x] Live 2026-12-19: MCP `list_companies` returns `kind`; user verified the Companies view (Tesco, Helios, HSBC Holdings, Shell). Follow-up fixes: lookup ranks listed issuers first; holdings notices naming a company as shareholder dropped; empty view names the search
 
 ## Blockers
 None.
