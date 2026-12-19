@@ -9,3 +9,4 @@
 - Deploy note (2026-12-19 review fixes): no new env vars. Optional `APP_URL` (e.g. `https://rns.tomhyde.co.uk`) makes RSS links exact; without it they follow `X-Forwarded-Proto`. First page load after deploy reads the cache from Postgres once.
 
 - `frontend-refresh.md` — feed + watchlist redesign (ADR-008), 2026-12-19
+- `operating-companies.md` — trusts and operating companies (ADR-011), 2026-12-19

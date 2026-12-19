@@ -790,6 +790,24 @@ a.filing-title:visited { color: var(--fg); }
 .tag-dividends { color: var(--tag-dividends); }
 .tag-portfolio { color: var(--tag-portfolio); }
 .tag-other { color: var(--tag-other); border-color: transparent; font-weight: 500; padding-left: 0; padding-right: 0; }
+.tag-trading { color: var(--tag-portfolio); }
+.tag-deals { color: var(--warning); }
+.tag-board { color: var(--muted); }
+
+/* Trusts | Companies (ADR-011) */
+.kind-switch { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; flex: 0 0 auto; }
+.kind-switch button { border: 0; border-radius: 0; padding: 0.35rem 0.8rem; }
+.kind-switch button + button { border-left: 1px solid var(--border); }
+.kind-switch button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.routine-toggle { display: flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; color: var(--muted); white-space: nowrap; }
+.routine-toggle[hidden] { display: none; }
+.add-kind { border: 0; padding: 0; margin: 0 0 0.6rem; display: flex; gap: 1rem; }
+#lookup-input { width: 100%; box-sizing: border-box; font: inherit; padding: 0.45rem 0.7rem; }
+.lookup-results { list-style: none; margin: 0.4rem 0 0; padding: 0; max-height: 18rem; overflow-y: auto; }
+.lookup-result { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; border: 0; padding: 0.4rem 0.5rem; }
+.lookup-result .hint { margin: 0; }
+.lookup-name { font-weight: 600; }
+.kind-label { font-size: 0.72rem; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 0 0.45rem; }
 .feed-message { color: var(--muted); padding: 2rem 0.5rem; text-align: center; }
 .feed-error { color: var(--danger); }
 

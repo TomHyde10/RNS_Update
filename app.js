@@ -38,13 +38,46 @@ function historyDays() {
 
 // Type chips (spec 2026-12-19). "Other" is everything the first three don't
 // claim; NAV filings never arrive (excluded server-side, ADR-003).
-const TYPE_CHIPS = [
+const TRUST_CHIPS = [
   { id: 'all', label: 'All' },
   { id: 'results', label: 'Results', categories: ['Annual Financial Report', 'Half-year Financial Report'] },
   { id: 'dividends', label: 'Dividends', categories: ['Dividend Declaration'] },
   { id: 'portfolio', label: 'Portfolio', categories: ['Portfolio Update'] },
   { id: 'other', label: 'Other' },
 ];
+// Operating companies (ADR-011). Names not seen in the 2026-12-19 survey are
+// guesses at RNS type names; a wrong one never matches and lands in Other.
+const COMPANY_CHIPS = [
+  { id: 'all', label: 'All' },
+  { id: 'results', label: 'Results', categories: ['Annual Financial Report', 'Half-year Financial Report', 'Final Results', 'Preliminary Results', 'Interim Results', '1st Quarter Results', '3rd Quarter Results', 'Quarterly Results', 'Notice of Results'] },
+  { id: 'trading', label: 'Trading updates', categories: ['Trading Statement', 'Strategy/Company/ Operations Update', 'Interim Management Statement', 'Drilling/Production Report'] },
+  { id: 'dividends', label: 'Dividends', categories: ['Dividend Declaration'] },
+  { id: 'deals', label: 'Deals', categories: ['Acquisition', 'Disposal', 'Agreement', 'Offer for', 'Statement re Possible Offer', 'Scheme of Arrangement', 'Rule 2.7 Announcement', 'Form 8 (Opening Position Disclosure)', 'Form 8 (DD)'] },
+  { id: 'board', label: 'Board', categories: ['Directorate change', 'Director Declaration', 'Company Secretary Change'] },
+  { id: 'other', label: 'Other' },
+];
+const KINDS = {
+  trust: { label: 'Trusts', all: 'All trusts', one: 'trust', many: 'trusts', chips: TRUST_CHIPS, routine: [] },
+  company: {
+    label: 'Companies', all: 'All companies', one: 'company', many: 'companies', chips: COMPANY_CHIPS,
+    // Hidden unless "Show routine filings" is ticked: buybacks alone are most of a big company's filings.
+    routine: ['transaction in own shares', 'total voting rights', 'director/pdmr shareholding'],
+  },
+};
+const KIND_KEY = 'rns-kind';
+const ROUTINE_KEY = 'rns-show-routine';
+function kindOf(company) {
+  return company && company.kind === 'company' ? 'company' : 'trust';
+}
+function currentKind() {
+  return KINDS[state.kind];
+}
+function showRoutine() {
+  return localStorage.getItem(ROUTINE_KEY) === '1';
+}
+function isHiddenRoutine(filing) {
+  return !showRoutine() && currentKind().routine.includes((filing.category || '').toLowerCase());
+}
 const SHORT_TYPE_LABELS = {
   'annual financial report': 'Annual',
   'half-year financial report': 'Half-year',
@@ -517,7 +550,7 @@ function companyGroupByLei() {
 function renderEditCompanyList() {
   const listEl = document.getElementById('edit-company-list');
   const filterText = document.getElementById('edit-company-filter').value.trim().toLowerCase();
-  const fullWatchlist = loadWatchlist();
+  const fullWatchlist = loadWatchlist().filter((c) => kindOf(c) === state.kind);
   const watchlist = filterText
     ? fullWatchlist.filter((c) => (c.name || '').toLowerCase().includes(filterText) || c.lei.toLowerCase().includes(filterText)
       || tickerFor(c.lei).toLowerCase().includes(filterText))
@@ -525,7 +558,7 @@ function renderEditCompanyList() {
 
   listEl.innerHTML = '';
   if (fullWatchlist.length === 0) {
-    listEl.innerHTML = '<li class="hint">No companies yet - use Add companies to get started.</li>';
+    listEl.innerHTML = `<li class="hint">No ${currentKind().many} yet - use + beside Watchlist to add some.</li>`;
     return;
   }
   if (watchlist.length === 0) {
@@ -607,7 +640,7 @@ function renderEditCompanyList() {
   });
 }
 
-function addCompany(lei, name) {
+function addCompany(lei, name, kind = state.kind) {
   const errorEl = document.getElementById('lei-error');
   const normalisedLei = lei.trim().toUpperCase();
 
@@ -618,14 +651,24 @@ function addCompany(lei, name) {
   }
 
   const watchlist = loadWatchlist();
-  if (watchlist.some((c) => c.lei === normalisedLei)) {
-    errorEl.textContent = 'That LEI is already in your list.';
+  const existing = watchlist.find((c) => c.lei === normalisedLei);
+  if (existing && kindOf(existing) === kind) {
+    errorEl.textContent = `That LEI is already in your ${KINDS[kind].many}.`;
     errorEl.hidden = false;
     return false;
   }
+  if (existing) {
+    const label = existing.name || name.trim() || normalisedLei;
+    if (!window.confirm(`${label} is already watched as a ${KINDS[kindOf(existing)].one}. Move it to ${KINDS[kind].many}?`)) return false;
+    existing.kind = kind;
+    errorEl.hidden = true;
+    saveWatchlist(watchlist);
+    renderEditCompanyList();
+    return true;
+  }
 
   errorEl.hidden = true;
-  watchlist.push({ lei: normalisedLei, name: name.trim() });
+  watchlist.push({ lei: normalisedLei, name: name.trim(), kind });
   saveWatchlist(watchlist);
   renderEditCompanyList();
   return true;
@@ -641,7 +684,7 @@ function extractLeis(text) {
   return [...new Set(matches.filter((s) => LEI_RE.test(s)))];
 }
 
-function bulkAddCompanies(text) {
+function bulkAddCompanies(text, kind = state.kind) {
   const statusEl = document.getElementById('bulk-add-status');
   const found = extractLeis(text);
   statusEl.hidden = false;
@@ -656,7 +699,7 @@ function bulkAddCompanies(text) {
   let added = 0;
   for (const lei of found) {
     if (!existingLeis.has(lei)) {
-      watchlist.push({ lei, name: '' });
+      watchlist.push({ lei, name: '', kind });
       existingLeis.add(lei);
       added++;
     }
@@ -665,7 +708,7 @@ function bulkAddCompanies(text) {
   saveWatchlist(watchlist);
   renderEditCompanyList();
   const skipped = found.length - added;
-  statusEl.textContent = `Found ${found.length} LEI${found.length === 1 ? '' : 's'}, added ${added} new compan${added === 1 ? 'y' : 'ies'}${skipped ? ` (${skipped} already in your list)` : ''}.`;
+  statusEl.textContent = `Found ${found.length} LEI${found.length === 1 ? '' : 's'}, added ${added} new ${added === 1 ? KINDS[kind].one : KINDS[kind].many}${skipped ? ` (${skipped} already in your list)` : ''}.`;
   return added;
 }
 
@@ -947,7 +990,7 @@ async function importWatchlistFile(file) {
 
     const valid = parsed
       .filter((c) => c && typeof c.lei === 'string' && LEI_RE.test(c.lei.toUpperCase()))
-      .map((c) => ({ lei: c.lei.toUpperCase(), name: (c.name || '').trim() }));
+      .map((c) => ({ lei: c.lei.toUpperCase(), name: (c.name || '').trim(), kind: kindOf(c) }));
 
     if (valid.length === 0) {
       statusEl.textContent = 'No valid entries found in that file (expected {"lei": "...", "name": "..."} objects).';
@@ -1102,7 +1145,7 @@ function renderHistoryActivity(items) {
 // loaded, so none of them make a request.
 // ---------------------------------------------------------------------------
 
-const state = { trust: null, type: 'all', days: DEFAULT_DAYS, q: '' };
+const state = { kind: 'trust', trust: null, type: 'all', days: DEFAULT_DAYS, q: '' };
 const feedData = { filings: [], meta: null, loaded: false, error: null, loading: false };
 const historyData = { lei: null, filings: [], meta: null, loaded: false, error: null, loading: false };
 let seenSet = new Set();
@@ -1112,7 +1155,7 @@ let previouslyUnseen = null;
 
 function chipFor(category) {
   const c = (category || '').toLowerCase();
-  const chip = TYPE_CHIPS.find((t) => t.categories && t.categories.some((x) => x.toLowerCase() === c));
+  const chip = currentKind().chips.find((t) => t.categories && t.categories.some((x) => x.toLowerCase() === c));
   return chip ? chip.id : 'other';
 }
 
@@ -1155,12 +1198,16 @@ function parseDays(value, fallback) {
   return DAY_OPTIONS.includes(n) ? n : fallback;
 }
 
-function readStateFromUrl() {
+// On first load a URL without `kind` falls back to this browser's last view;
+// afterwards (Back/Forward) no `kind` means trusts, the default.
+function readStateFromUrl({ initial = false } = {}) {
   const params = new URLSearchParams(window.location.search);
+  const kind = params.get('kind') || (initial ? localStorage.getItem(KIND_KEY) : null);
+  state.kind = kind === 'company' ? 'company' : 'trust';
   const trust = (params.get('trust') || '').toUpperCase();
   const type = params.get('type');
   state.trust = LEI_RE.test(trust) ? trust : null;
-  state.type = TYPE_CHIPS.some((t) => t.id === type) ? type : 'all';
+  state.type = currentKind().chips.some((t) => t.id === type) ? type : 'all';
   state.days = parseDays(params.get('days'), loadSettings().days);
   state.q = params.get('q') || '';
 }
@@ -1169,6 +1216,7 @@ function readStateFromUrl() {
 // for everything else (so typing in search doesn't flood the history).
 function writeStateToUrl({ push = false } = {}) {
   const params = new URLSearchParams();
+  if (state.kind === 'company') params.set('kind', 'company');
   if (state.trust) params.set('trust', state.trust);
   if (state.type !== 'all') params.set('type', state.type);
   if (state.days !== DEFAULT_DAYS) params.set('days', String(state.days));
@@ -1180,15 +1228,21 @@ function writeStateToUrl({ push = false } = {}) {
 }
 
 function activeLeis() {
-  return loadWatchlist().filter(isCompanyEnabled).map((c) => c.lei);
+  return loadWatchlist().filter((c) => isCompanyEnabled(c) && kindOf(c) === state.kind).map((c) => c.lei);
+}
+
+// Routine types the RSS feed should leave out to match the screen.
+function hiddenRoutineTypes() {
+  return showRoutine() ? [] : currentKind().routine;
 }
 
 function feedQuery({ leis, days, rss = false }) {
   const params = new URLSearchParams({ leis: leis.join(','), days: String(days) });
-  const chip = TYPE_CHIPS.find((t) => t.id === state.type);
+  const chip = currentKind().chips.find((t) => t.id === state.type);
   // RSS can't filter "Other" by category, so All and Other both get every type.
   if (rss && chip && chip.categories) params.set('categories', chip.categories.join(','));
   else params.set('all', '1');
+  if (rss && hiddenRoutineTypes().length) params.set('exclude', hiddenRoutineTypes().join(','));
   return params.toString();
 }
 
@@ -1240,6 +1294,7 @@ function isUnseen(filing) {
 
 async function loadFeed() {
   const leis = activeLeis();
+  const kind = state.kind;
   feedData.loading = true;
   feedData.error = null;
   if (!state.trust) renderFeed();
@@ -1250,23 +1305,55 @@ async function loadFeed() {
   }
   try {
     const { filings, meta } = await fetchFilings(leis, state.days);
+    if (kind !== state.kind) return; // switched kind meanwhile; that load wins
     rememberFcaNames(filings);
     await refreshSeen();
     Object.assign(feedData, { filings, meta, loaded: true });
     document.getElementById('last-updated').textContent = `Updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 
-    const unseen = filings.filter(isUnseen);
+    const unseen = filings.filter((f) => isUnseen(f) && !isHiddenRoutine(f));
     if (previouslyUnseen) {
       const arrived = unseen.filter((f) => !previouslyUnseen.has(f.key));
       if (arrived.length) notifyNewReports(arrived, loadSettings());
     }
     previouslyUnseen = new Set(unseen.map((f) => f.key));
   } catch (err) {
-    feedData.error = err.message || String(err);
+    if (kind === state.kind) feedData.error = err.message || String(err);
   } finally {
-    feedData.loading = false;
-    renderAll();
+    if (kind === state.kind) {
+      feedData.loading = false;
+      renderAll();
+    }
   }
+}
+
+function selectKind(kind) {
+  if (kind === state.kind || !KINDS[kind]) return;
+  state.kind = kind;
+  localStorage.setItem(KIND_KEY, kind);
+  state.trust = null;
+  state.type = 'all';
+  writeStateToUrl({ push: true });
+  applyKind();
+  loadFeed();
+}
+
+// Everything on the page that depends on the kind but not on loaded data.
+function applyKind() {
+  const kind = currentKind();
+  Object.assign(feedData, { filings: [], meta: null, loaded: false, error: null });
+  previouslyUnseen = null; // no notification burst for the other kind's backlog
+  document.querySelectorAll('#kind-switch button').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.kind === state.kind));
+  });
+  document.getElementById('type-chips').innerHTML = kind.chips.map((t) => `<button type="button" class="chip" data-type="${t.id}" aria-pressed="false">${escapeHtml(t.label)}</button>`).join('');
+  document.getElementById('routine-toggle').hidden = kind.routine.length === 0;
+  document.getElementById('search').placeholder = `Search ${kind.many}, tickers, headlines…  ( / )`;
+  document.getElementById('history-exit').textContent = `← ${kind.all}`;
+  const add = document.getElementById('add-company-open');
+  add.title = `Add ${kind.many}`;
+  add.setAttribute('aria-label', `Add ${kind.many}`);
+  renderAll();
 }
 
 async function loadHistory(lei) {
@@ -1315,6 +1402,7 @@ function chipAndGroupFiltered(filings, { applyGroup }) {
   const groupFilter = loadGroupFilter();
   const groupByLei = applyGroup && groupFilter !== 'all' ? companyGroupByLei() : null;
   return filings.filter((f) => (state.type === 'all' || chipFor(f.category) === state.type)
+    && !isHiddenRoutine(f)
     && (!groupByLei || groupMatches(f.lei, groupByLei, groupFilter)));
 }
 
@@ -1340,25 +1428,26 @@ function renderWatchlist() {
   const listEl = document.getElementById('watchlist-list');
   const groupFilter = loadGroupFilter();
   const groupByLei = companyGroupByLei();
-  const companies = loadWatchlist()
+  const ofKind = loadWatchlist().filter((c) => kindOf(c) === state.kind);
+  const companies = ofKind
     .filter(isCompanyEnabled)
     .filter((c) => groupMatches(c.lei, groupByLei, groupFilter))
     .map((c) => ({ lei: c.lei, name: displayName(c.lei, c.name), ticker: tickerFor(c.lei) }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const counts = unseenCountsByLei();
   const total = companies.reduce((sum, c) => sum + (counts.get(c.lei) || 0), 0);
-  const paused = loadWatchlist().filter((c) => !isCompanyEnabled(c)).length;
+  const paused = ofKind.filter((c) => !isCompanyEnabled(c)).length;
 
   const item = (lei, name, count, extraClass = '', ticker = '') => `
     <li><button type="button" class="watchlist-item${extraClass}${state.trust === lei ? ' is-selected' : ''}" data-lei="${escapeHtml(lei || '')}"${state.trust === lei ? ' aria-current="true"' : ''}>
       <span class="watchlist-name">${escapeHtml(name)}</span>${ticker ? `<span class="ticker">${escapeHtml(ticker)}</span>` : ''}${count ? `<span class="watchlist-count" title="${count} unseen">${count}</span>` : ''}
     </button></li>`;
 
-  if (loadWatchlist().length === 0) {
-    listEl.innerHTML = '<li class="hint watchlist-empty">No trusts yet. Use + to add some.</li>';
+  if (ofKind.length === 0) {
+    listEl.innerHTML = `<li class="hint watchlist-empty">No ${currentKind().many} yet. Use + to add some.</li>`;
     return;
   }
-  listEl.innerHTML = item(null, 'All trusts', total, ' watchlist-all')
+  listEl.innerHTML = item(null, currentKind().all, total, ' watchlist-all')
     + companies.map((c) => item(c.lei, c.name, counts.get(c.lei) || 0, '', c.ticker)).join('')
     + (paused ? `<li class="hint watchlist-paused">${paused} paused (Menu → Edit companies)</li>` : '');
   listEl.querySelectorAll('.watchlist-item').forEach((btn) => {
@@ -1392,7 +1481,7 @@ function filingRow(f, { showTrust, byMonth }) {
   return `
     <li class="filing${unseen ? ' is-unseen' : ''}">
       <span class="filing-dot" aria-hidden="true"></span>
-      ${showTrust ? `<button type="button" class="filing-trust" data-lei="${escapeHtml(f.lei || '')}" title="Show this trust's history">${tickerFor(f.lei) ? `<span class="ticker">${escapeHtml(tickerFor(f.lei))}</span> ` : ''}${escapeHtml(displayName(f.lei, f.company))}</button>` : ''}
+      ${showTrust ? `<button type="button" class="filing-trust" data-lei="${escapeHtml(f.lei || '')}" title="Show this ${currentKind().one}'s history">${tickerFor(f.lei) ? `<span class="ticker">${escapeHtml(tickerFor(f.lei))}</span> ` : ''}${escapeHtml(displayName(f.lei, f.company))}</button>` : ''}
       ${href ? `<a class="filing-title" href="${escapeHtml(href)}" target="_blank" rel="noopener" data-key="${escapeHtml(f.key)}">${title}</a>` : `<span class="filing-title">${title}</span>`}
       <span class="tag tag-${chipFor(f.category)}" title="${escapeHtml(f.category || '')}">${escapeHtml(shortTypeLabel(f.category))}</span>
       <time class="filing-time"${valid ? ` datetime="${escapeHtml(date.toISOString())}" title="${escapeHtml(date.toLocaleString())}"` : ''}>${escapeHtml(when)}</time>
@@ -1439,7 +1528,7 @@ function renderStatus(visible, data) {
   if (unseen) parts.push(`${unseen} new`);
   parts.push(period);
   if (data.loading) parts.push('refreshing…');
-  if (failed.length) parts.push(`${failed.length} trust${failed.length === 1 ? '' : 's'} couldn't be loaded (see Diagnostics)`);
+  if (failed.length) parts.push(`${failed.length} ${failed.length === 1 ? currentKind().one : currentKind().many} couldn't be loaded (see Diagnostics)`);
   el.textContent = parts.join(' · ');
 }
 
@@ -1472,9 +1561,9 @@ function renderFeed() {
     feedEl.innerHTML = '<div class="feed-message">Loading filings…</div>';
     return;
   }
-  if (!state.trust && loadWatchlist().length === 0) {
+  if (!state.trust && !loadWatchlist().some((c) => kindOf(c) === state.kind)) {
     newSection.hidden = true;
-    feedEl.innerHTML = '<div class="feed-message">Your watchlist is empty. Use <strong>+</strong> beside Watchlist to add trusts by LEI.</div>';
+    feedEl.innerHTML = `<div class="feed-message">No ${currentKind().many} in your watchlist yet. Use <strong>+</strong> beside Watchlist to add some by name or LEI.</div>`;
     return;
   }
 
@@ -1488,11 +1577,11 @@ function renderFeed() {
     const filtered = state.q || state.type !== 'all' || (!state.trust && loadGroupFilter() !== 'all');
     feedEl.innerHTML = `<div class="feed-message">${filtered
       ? 'No filings match these filters.'
-      : state.trust ? `No filings from this trust in the ${periodLabel(historyDays())}.` : `No filings in the ${periodLabel(state.days)}. Try a longer period.`}</div>`;
+      : state.trust ? `No filings from this ${currentKind().one} in the ${periodLabel(historyDays())}.` : `No filings in the ${periodLabel(state.days)}. Try a longer period.`}</div>`;
     return;
   }
   // Back to one batch whenever the view itself changes.
-  const view = JSON.stringify([state.trust, state.type, state.days, state.q, loadGroupFilter()]);
+  const view = JSON.stringify([state.kind, state.trust, state.type, state.days, state.q, loadGroupFilter(), showRoutine()]);
   if (view !== shownView) { shownView = view; shownCount = RENDER_STEP; }
   const left = rest.length - shownCount;
   feedEl.innerHTML = rest.length
@@ -1533,6 +1622,7 @@ async function updateFeedLink() {
     }
     const sealed = new URLSearchParams({ v: viewTokenCache.get(view) });
     if (readable.get('all')) sealed.set('all', '1');
+    if (readable.get('exclude')) sealed.set('exclude', readable.get('exclude'));
     // A later call may have moved the view on while this one waited.
     if (link.href.endsWith(`/api/feed?${readable}`)) link.href = `/api/feed?${sealed}`;
   } catch (err) {
@@ -1555,8 +1645,18 @@ function closeWatchlistOnNarrow() {
 }
 
 function initFeedControls() {
+  document.getElementById('kind-switch').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-kind]');
+    if (btn) selectKind(btn.dataset.kind);
+  });
+  const routine = document.getElementById('show-routine');
+  routine.checked = showRoutine();
+  routine.addEventListener('change', () => {
+    localStorage.setItem(ROUTINE_KEY, routine.checked ? '1' : '0');
+    renderAll();
+  });
+
   const chipsEl = document.getElementById('type-chips');
-  chipsEl.innerHTML = TYPE_CHIPS.map((t) => `<button type="button" class="chip" data-type="${t.id}" aria-pressed="false">${escapeHtml(t.label)}</button>`).join('');
   chipsEl.addEventListener('click', (e) => {
     const chip = e.target.closest('.chip');
     if (!chip) return;
@@ -1605,11 +1705,17 @@ function initFeedControls() {
 
   window.addEventListener('popstate', () => {
     const before = state.trust;
+    const beforeKind = state.kind;
     readStateFromUrl();
     search.value = state.q;
     daysSelect.value = String(state.days);
+    if (state.kind !== beforeKind) {
+      localStorage.setItem(KIND_KEY, state.kind);
+      applyKind();
+      loadFeed();
+    }
     if (state.trust && state.trust !== before) loadHistory(state.trust);
-    if (state.days !== feedData.meta?.days && !state.trust) loadFeed();
+    if (state.kind === beforeKind && state.days !== feedData.meta?.days && !state.trust) loadFeed();
     renderAll();
   });
 }
@@ -1672,12 +1778,79 @@ document.getElementById('debug-close').addEventListener('click', () => {
 });
 
 
+function addKind() {
+  const checked = document.querySelector('input[name="add-kind"]:checked');
+  return checked && checked.value === 'company' ? 'company' : 'trust';
+}
+
 document.getElementById('add-company-open').addEventListener('click', () => {
   document.getElementById('lei-error').hidden = true;
   document.getElementById('bulk-add-status').hidden = true;
   document.getElementById('bulk-add-input').value = '';
+  document.querySelector(`input[name="add-kind"][value="${state.kind}"]`).checked = true;
+  document.getElementById('lookup-input').value = '';
+  document.getElementById('lookup-results').innerHTML = '';
+  document.getElementById('lookup-status').hidden = true;
   document.getElementById('add-company-overlay').hidden = false;
-  document.getElementById('lei-input').focus();
+  document.getElementById('lookup-input').focus();
+});
+
+// Name search against the FCA register via /api/lookup (ADR-011).
+let lookupTimer = null;
+let lookupSeq = 0;
+document.getElementById('lookup-input').addEventListener('input', (e) => {
+  clearTimeout(lookupTimer);
+  const q = e.target.value.trim();
+  const statusEl = document.getElementById('lookup-status');
+  const resultsEl = document.getElementById('lookup-results');
+  if (q.length < 3) {
+    lookupSeq++;
+    resultsEl.innerHTML = '';
+    statusEl.hidden = true;
+    return;
+  }
+  lookupTimer = setTimeout(async () => {
+    const seq = ++lookupSeq;
+    statusEl.hidden = false;
+    statusEl.textContent = 'Searching…';
+    try {
+      const res = await fetch(`/api/lookup?q=${encodeURIComponent(q)}`);
+      const { ok, data } = await parseJsonResponse(res);
+      if (seq !== lookupSeq) return;
+      if (!ok) throw new Error(data.error || 'Search failed.');
+      const found = data.companies || [];
+      statusEl.textContent = found.length ? '' : 'No filers found with that name. Try a shorter name, or paste the LEI below.';
+      statusEl.hidden = found.length > 0;
+      const watched = new Map(loadWatchlist().map((c) => [c.lei, kindOf(c)]));
+      resultsEl.innerHTML = found.map((c) => {
+        const name = tidyFcaName(c.name);
+        const last = c.lastFiled ? new Date(c.lastFiled).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : '';
+        const already = watched.get(c.lei);
+        return `<li><button type="button" class="lookup-result" data-lei="${escapeHtml(c.lei)}" data-name="${escapeHtml(name)}">
+          <span class="lookup-name">${escapeHtml(name)}</span>
+          <span class="hint">${escapeHtml(c.lei)}${last ? ` · last filed ${escapeHtml(last)}` : ''}${already ? ` · watched as a ${KINDS[already].one}` : ''}</span>
+        </button></li>`;
+      }).join('');
+    } catch (err) {
+      if (seq !== lookupSeq) return;
+      resultsEl.innerHTML = '';
+      statusEl.hidden = false;
+      statusEl.textContent = err.message || String(err);
+    }
+  }, 300);
+});
+
+document.getElementById('lookup-results').addEventListener('click', (e) => {
+  const btn = e.target.closest('.lookup-result');
+  if (!btn) return;
+  const kind = addKind();
+  if (addCompany(btn.dataset.lei, btn.dataset.name, kind)) {
+    const statusEl = document.getElementById('lookup-status');
+    statusEl.hidden = false;
+    statusEl.textContent = `Added ${btn.dataset.name} to ${KINDS[kind].many}.`;
+    btn.disabled = true;
+    loadFeed();
+  }
 });
 
 document.getElementById('add-company-close').addEventListener('click', () => {
@@ -1689,7 +1862,7 @@ document.getElementById('add-company-form').addEventListener('submit', (e) => {
   const leiInput = document.getElementById('lei-input');
   const nameInput = document.getElementById('name-input');
 
-  if (addCompany(leiInput.value, nameInput.value)) {
+  if (addCompany(leiInput.value, nameInput.value, addKind())) {
     leiInput.value = '';
     nameInput.value = '';
     leiInput.focus();
@@ -1699,7 +1872,7 @@ document.getElementById('add-company-form').addEventListener('submit', (e) => {
 
 document.getElementById('bulk-add-btn').addEventListener('click', () => {
   const textarea = document.getElementById('bulk-add-input');
-  if (bulkAddCompanies(textarea.value) > 0) {
+  if (bulkAddCompanies(textarea.value, addKind()) > 0) {
     textarea.value = '';
     loadFeed();
   }
@@ -1975,6 +2148,7 @@ function renderNotificationsMatrix(subscription) {
         <button type="button" class="notifications-trust-expand" aria-expanded="${expanded}" aria-label="${expanded ? 'Collapse' : 'Expand'} report types for ${escapeHtml(name)}">${expanded ? '⌄' : '›'}</button>
         <input type="checkbox" class="notifications-row-all" data-lei="${escapeHtml(company.lei)}" ${allSelected ? 'checked' : ''} aria-label="All report types for ${escapeHtml(name)}" title="Notify for every report type" />
         <span class="notifications-trust-name">${escapeHtml(name)}</span>
+        <span class="kind-label">${kindOf(company) === 'company' ? 'Company' : 'Trust'}</span>
         <span class="notifications-trust-count">${countLabel}</span>
       </div>
       <div class="notifications-trust-detail"${expanded ? '' : ' hidden'}>
@@ -2283,10 +2457,11 @@ document.getElementById('notifications-email-add').addEventListener('click', asy
   await Promise.all([initWatchlist(), initSeenBackend()]);
   await adoptUrlParams();
   if (urlViewError) console.warn(urlViewError);
-  readStateFromUrl();
+  readStateFromUrl({ initial: true });
   writeStateToUrl(); // drops legacy leis/v/categories params from the address bar
   renderGroupFilterOptions();
   initFeedControls();
+  applyKind();
   initAutoRefreshControl();
   renderAll();
   if (state.trust) loadHistory(state.trust);

@@ -9,6 +9,7 @@ const PORT = 48176;
 const BASE = `http://localhost:${PORT}`;
 const FE = '5299008VJFXCUD2EG312'; // in config/watchlist.js with no name, so the FCA name is shown tidied
 const ED = '549300HV0VXCRONER808';
+const TESCO = '2138002P5RNKC5W2JZ46'; // not on the watchlist: added by name (ADR-011)
 const DAY = 86400000;
 
 const ago = (ms) => new Date(Date.now() - ms).toISOString();
@@ -23,13 +24,21 @@ const ITEMS = {
     { headline: 'Transaction in Own Shares', type: 'Transaction in Own Shares', at: 2 * 60 * 60 * 1000 },
     { headline: 'Half-Year Results', type: 'Half-year Financial Report', at: 3 * DAY },
   ],
+  [TESCO]: [
+    { headline: 'Q3 Trading Statement', type: 'Trading Statement', at: 60 * 60 * 1000 },
+    { headline: 'Transaction in Own Shares', type: 'Transaction in Own Shares', at: 2 * 60 * 60 * 1000 },
+    { headline: 'Form 8.3 - Some Target plc', type: 'Form 8.3', at: 3 * 60 * 60 * 1000 },
+    { headline: 'Final Results', type: 'Final Results', at: 5 * DAY },
+  ],
 };
-const COMPANY = { [FE]: 'MERCHANTS TRUST PLC(THE);', [ED]: 'Edinburgh Investment Trust plc' };
+const COMPANY = { [FE]: 'MERCHANTS TRUST PLC(THE);', [ED]: 'Edinburgh Investment Trust plc', [TESCO]: 'TESCO PLC;' };
 
 function fakeNsm(body) {
   const criteria = (body.criteriaObj && body.criteriaObj.criteria) || [];
   const leiCrit = criteria.find((c) => c.name === 'company_lei');
-  const lei = leiCrit && leiCrit.value[1];
+  // A name search (/api/lookup) has the name first and no LEI.
+  const byName = leiCrit && !leiCrit.value[1] && /tesco/i.test(leiCrit.value[0]);
+  const lei = byName ? TESCO : leiCrit && leiCrit.value[1];
   const items = body.from > 0 ? [] : (ITEMS[lei] || []).map((it, i) => {
     const when = ago(it.at);
     return { _source: { lei, company: COMPANY[lei], headline: it.headline, type: it.type, disclosure_id: `${lei}-${i}`, publication_date: when, submitted_date: when, download_link: `NSM/test/${lei}-${i}.pdf` } };
@@ -192,6 +201,65 @@ describe('frontend (browser)', () => {
     } finally {
       await page.unroute('**/api/reports?*');
     }
+  });
+
+  it('switches to Companies, adds one by name, hides routine filings, and switches back', async () => {
+    const total = async () => await feedRows() + await newRows();
+    await page.goto(`${BASE}/`);
+    await page.waitForSelector('#feed .filing');
+    await page.click('#kind-switch button[data-kind="company"]');
+    assert.match(page.url(), /kind=company/);
+    assert.equal(await page.getAttribute('#kind-switch button[data-kind="company"]', 'aria-pressed'), 'true');
+    await page.waitForSelector('.watchlist-empty');
+    assert.match(await page.textContent('.watchlist-empty'), /No companies yet/);
+    assert.equal(await count('.chip[data-type="trading"]'), 1);
+    assert.equal(await page.isVisible('#routine-toggle'), true);
+
+    await page.click('#add-company-open');
+    assert.equal(await page.isChecked('input[name="add-kind"][value="company"]'), true);
+    await page.fill('#lookup-input', 'tesco');
+    await page.waitForSelector('.lookup-result');
+    assert.equal(await page.textContent('.lookup-result .lookup-name'), 'Tesco PLC');
+    await page.click('.lookup-result');
+    await page.waitForFunction(() => document.getElementById('lookup-status').textContent.startsWith('Added Tesco PLC'));
+    await page.keyboard.press('Escape');
+
+    // Trading Statement and Final Results; the buyback is routine, Form 8.3 never arrives.
+    await page.waitForFunction(() => document.querySelectorAll('#feed .filing, #new-list .filing').length === 2);
+    assert.equal(await page.textContent('.watchlist-all .watchlist-name'), 'All companies');
+    assert.match(await page.getAttribute('#feed-link', 'href'), /exclude=/);
+    await page.check('#show-routine');
+    assert.equal(await total(), 3);
+    await page.uncheck('#show-routine');
+    assert.equal(await total(), 2);
+    await page.click('.chip[data-type="trading"]');
+    assert.equal(await total(), 1);
+
+    await page.reload(); // kind and chip survive
+    await page.waitForFunction(() => document.querySelectorAll('#feed .filing, #new-list .filing').length === 1);
+    await page.click('#kind-switch button[data-kind="trust"]');
+    assert.doesNotMatch(page.url(), /kind=|type=/);
+    await page.waitForFunction(() => document.querySelectorAll('#feed .filing, #new-list .filing').length === 5);
+    assert.equal(await page.isHidden('#routine-toggle'), true);
+    assert.equal(await page.textContent('.watchlist-all .watchlist-name'), 'All trusts');
+    assert.ok(!(await page.locator('.watchlist-name').allTextContents()).includes('Tesco PLC'));
+
+    await page.goBack();
+    await page.waitForFunction(() => document.querySelectorAll('#feed .filing, #new-list .filing').length === 1);
+    assert.match(page.url(), /kind=company/);
+
+    // An LEI watched as a trust is offered a move, not added twice.
+    let asked = '';
+    page.once('dialog', (d) => { asked = d.message(); d.accept(); });
+    await page.click('#add-company-open');
+    await page.fill('#lei-input', ED);
+    await page.click('#add-company-form button[type="submit"]');
+    await page.keyboard.press('Escape');
+    assert.match(asked, /already watched as a trust\. Move it to companies\?/);
+    await page.waitForSelector(`.watchlist-item[data-lei="${ED}"]`);
+    const kinds = await page.evaluate(() => JSON.parse(localStorage.getItem('rns-watchlist')).filter((c) => c.kind === 'company').map((c) => c.lei).sort());
+    assert.deepEqual(kinds, ['2138002P5RNKC5W2JZ46', '549300HV0VXCRONER808'].sort());
+    await page.click('#kind-switch button[data-kind="trust"]');
   });
 
   it('logged no console errors', () => {

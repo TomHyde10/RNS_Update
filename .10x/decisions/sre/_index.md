@@ -13,3 +13,4 @@
 - Schedulers run in-process; a restart catches up on due digests at startup.
 
 - `frontend-refresh.md` — feed + watchlist redesign (ADR-008), 2026-12-19
+- `operating-companies.md` — trusts and operating companies (ADR-011), 2026-12-19

@@ -11,3 +11,4 @@
 - 2026-12-19 mcp-auth (ADR-007): MCP token moved from URL to header; callers limited to Anthropic outbound ranges (shared by all Anthropic customers, so the token remains the access control). Live check confirmed the app sees the real client IP, which also confirms the login throttle's assumption.
 
 - `frontend-refresh.md` — feed + watchlist redesign (ADR-008), 2026-12-19
+- `operating-companies.md` — trusts and operating companies (ADR-011), 2026-12-19

@@ -18,3 +18,4 @@
 
 - `company-tickers.md` — ticker per company (ADR-009), 2026-12-19
 - `five-year-feed.md` — 5-year periods from the saved cache (ADR-010), 2026-12-19
+- `operating-companies.md` — trusts and operating companies (ADR-011), 2026-12-19

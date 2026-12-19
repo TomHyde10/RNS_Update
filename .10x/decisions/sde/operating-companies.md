@@ -1,0 +1,24 @@
+# SDE — operating-companies (ADR-011)
+
+**Date:** 2026-12-19
+
+## Built
+- Server (`a9d4dff`, `a8a6a7c`): `kind` column and validation, MCP `kind`; `GET /api/lookup` (name search, 10-min cache, 500-entry cap);
+  Form 8.3/8.5, Irish Takeover Panel and Disclosure Table added to `EXCLUDED_TYPES`; `fetchForLei` continues past the
+  register's 10,000-result cap by moving `submitted_date.to` back; `exclude` parameter on `/api/reports` and `/api/feed`.
+- Page: `KINDS` table in `app.js` (chips, routine types, wording per kind), `state.kind` (URL `kind=company`, localStorage
+  `rns-kind`), `selectKind()`/`applyKind()`, top-bar switch, kind-filtered watchlist/feed/edit list, routine filter inside
+  `chipAndGroupFiltered()` (so feed, counts, new section, Mark all as seen and CSV all follow it), "Show routine filings"
+  (`rns-show-routine`), RSS link sends `exclude` (also kept beside the sealed `v` token).
+- Add dialog: Trust/Company radio (defaults to current view), name search (3+ chars, 300 ms debounce, stale answers
+  dropped by sequence number), LEI box and bulk paste take the chosen kind; an LEI under the other kind gets a
+  `confirm()` and is moved. Import keeps a file's `kind`. Digest overlay rows carry a Trust/Company label.
+
+## Deviations
+- Edit companies lists only the current kind (spec silent; matches "each kind has its own watchlist").
+- Group dropdown lists groups from both kinds; filtering still only applies within the current kind.
+- Lookup error for a non-JSON register answer reads "Failed to reach the NSM search API" (minor wording).
+- Legacy shared links (`leis=`) still add trusts.
+
+## Debt
+- Routine type names and four company chip names are unverified guesses (see spec §3).

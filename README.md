@@ -14,6 +14,7 @@ Static HTML/CSS/JS frontend served by a small persistent Node server
 - [Quick start](#quick-start)
 - [How it runs](#how-it-runs)
 - [Using the app](#using-the-app)
+  - [Trusts and companies](#trusts-and-companies)
   - [The watchlist](#the-watchlist)
   - [The feed](#the-feed)
   - [A trust's history](#a-trusts-history)
@@ -73,14 +74,44 @@ The page has three parts: a top bar, the **watchlist** on the left and the
 Below 900px wide the watchlist folds away behind a "Watchlist" button and
 the feed takes the full width.
 
+### Trusts and companies
+
+The **Trusts | Companies** switch in the top bar flips between investment
+trusts and regular UK-listed operating companies (`.10x/adrs/011-operating-companies.md`).
+Each watchlist entry has a kind (`trust` or `company`; old entries are
+trusts), and each kind has its own watchlist, feed, chips and history; the
+period and search carry over, the chip and selected entry reset. The choice
+is remembered in this browser (`rns-kind`) and in the URL as `kind=company`.
+
+For companies:
+
+- **Chips**: All, Results (annual and half-year reports, final,
+  preliminary, interim and quarterly results, notice of results), Trading
+  updates (trading statements, operations updates, interim management
+  statements, drilling/production reports), Dividends, Deals (acquisitions,
+  disposals, agreements, offers, schemes, Form 8 opening positions and
+  dealing disclosures by the company itself), Board (directorate changes,
+  director declarations, company secretary changes), Other. A few of these
+  type names were guessed rather than seen; one that never matches just
+  leaves those filings in Other.
+- **Routine filings** (Transaction in Own Shares, Total Voting Rights,
+  Director/PDMR Shareholding) are hidden from the feed, history and new
+  section, and don't count as unseen. Tick **Show routine filings** beside
+  the period to see them (remembered in this browser as `rns-show-routine`).
+
 ### The watchlist
 
-Every trust you watch, with a count of its unseen filings. Click a trust to
-open its [history](#a-trusts-history); "All trusts" goes back to the feed.
-The **+** button adds a company by its **LEI** (Legal Entity Identifier, a
-20-character code). The NSM has no ISIN or ticker field, only LEI and
-company name. If you only know an ISIN or name, look the LEI up at
-[search.gleif.org](https://search.gleif.org/).
+Every trust (or company) you watch, with a count of its unseen filings.
+Click one to open its [history](#a-trusts-history); "All trusts" / "All
+companies" goes back to the feed.
+
+The **+** button adds to the watchlist as a Trust or a Company (defaulting
+to the current view). Type 3 or more letters of the name to search the FCA
+register (`GET /api/lookup?q=`): the matches are the filers whose recent
+filings mention that name, most filings first, with their LEI and last
+filing date; click one to add it. You can also paste an **LEI** (Legal
+Entity Identifier, a 20-character code), one or many. Adding an LEI that's
+already watched under the other kind asks whether to move it.
 
 A trust with no saved name shows the name from its FCA filings, tidied
 (`MERCHANTS TRUST PLC(THE);` becomes "Merchants Trust PLC (The)").
@@ -139,7 +170,8 @@ browser's Back button, returns to the feed.
 
 ### The address bar
 
-The URL keeps the current view in readable params: `trust` (an LEI), `type`
+The URL keeps the current view in readable params: `kind` (`company`, or
+left out for trusts), `trust` (an LEI), `type`
 (a chip id), `days` and `q`, so a bookmark or the browser's Back button
 returns to the same view. Defaults are left out, so the plain address is
 the 30-day feed. Older links carrying `leis`/`days`/`categories` or an
@@ -502,14 +534,25 @@ Content-Type: application/json
   request's `from` offset (`fetchForLei()` in `lib/fetchReports.js`),
   newest first, stopping at the end of the company's history or once a page
   reaches back past the start of the requested window. NSM refuses offsets
-  beyond 10,000 filings per company, which is the hard limit. If any page
+  beyond 10,000 filings per query; when a fetch reaches that limit before
+  the window start, it starts again with `submitted_date.to` set to the
+  oldest filing seen, so busy issuers still get the full window. If any page
   fails, the whole company fetch fails rather than caching a partial
   history. A long window's first fetch can take 2–3 requests per company;
   the cache absorbs repeats.
-- **NAV filings are excluded**: `Net Asset Value(s)` announcements are
-  dropped as they arrive from NSM and when read back from the cache
-  (`EXCLUDED_TYPES` in `lib/fetchReports.js`), so they never reach the
-  feed, digests, RSS or MCP.
+- **NAV filings and takeover dealing disclosures are excluded**: `Net
+  Asset Value(s)`, `Form 8.3`, `Form 8.5 (EPT/NON-RI)`, `Form 8.5
+  (EPT/RI)`, `Irish Takeover Panel` and `Disclosure Table (Takeover Panel
+  use only)` are dropped as they arrive from NSM and when read back from the
+  cache (`EXCLUDED_TYPES` in `lib/fetchReports.js`), so they never reach the
+  feed, digests, RSS or MCP. Banks file thousands of Form 8.3s a year about
+  other companies' shares.
+- **Name search**: the first element of the `company_lei` criterion is a
+  company name. `/api/lookup` posts one such search (newest 200 filings),
+  counts filings per single LEI and returns the top 8, cached for 10
+  minutes per query. `/api/reports` and `/api/feed` also take `exclude`, a
+  comma-separated list of types to leave out (used by the RSS link to match
+  the hidden routine filings).
 - **Report-type matching is exact and case-insensitive**, not a substring
   match.
 - CORS headers in the real captured request (`Origin`/`Referer`) are
@@ -524,10 +567,12 @@ Content-Type: application/json
 server (`lib/mcpServer.js`, Streamable HTTP, stateless) so Claude can pull
 watchlist and report data directly. Tools:
 
-- `list_companies` - the watchlist with LEI, name and ticker (the database
-  one when `DATABASE_URL` is set, otherwise `config/watchlist.js`).
+- `list_companies` - the watchlist with LEI, name, ticker and kind (`trust`
+  or `company`; the database one when `DATABASE_URL` is set, otherwise
+  `config/watchlist.js`).
 - `search_reports` - same search as `/api/reports`: optional `leis` and/or
-  `tickers` (watchlist tickers; an unknown one is an error), `days`
+  `tickers` (watchlist tickers; an unknown one is an error), or `kind` to
+  search every trust or every company on the watchlist, `days`
   (1-1825, default 7), `categories`, `keyword`, plus `all_types: true` to get
   every filing in the window regardless of category.
 
@@ -734,4 +779,4 @@ Dockerfile, .dockerignore       Fallback build path for Northflank (or anywhere 
   `lib/fetchReports.js`), and the cache drops filings older than that.
 - See also [the NSM section](#api-integration-notes-the-nsm-search)'s own
   list of caveats specific to that integration (untested batching, the
-  10,000-filing paging limit, the occasional differently-shaped filing).
+  the occasional differently-shaped filing).

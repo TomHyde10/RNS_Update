@@ -7,3 +7,4 @@
 - 2026-12-19 review: both reproduced crashes (non-JSON NSM response; malformed `%`) and the pg-pool crash are fixed; the first two have regression tests in `test/hardening.test.js`. The pg-pool fix was verified by hand against a local Postgres 16 (no automated test: it needs a real database).
 
 - `frontend-refresh.md` — feed + watchlist redesign (ADR-008), 2026-12-19
+- `operating-companies.md` — trusts and operating companies (ADR-011), 2026-12-19

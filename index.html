@@ -9,6 +9,10 @@
 <body>
   <header class="topbar">
     <h1 class="brand">RNS Update</h1>
+    <div id="kind-switch" class="kind-switch" role="group" aria-label="Show trusts or companies">
+      <button type="button" data-kind="trust" aria-pressed="true">Trusts</button>
+      <button type="button" data-kind="company" aria-pressed="false">Companies</button>
+    </div>
     <div class="search-wrap">
       <label for="search" class="visually-hidden">Search filings</label>
       <input type="search" id="search" placeholder="Search trusts, tickers, headlines…  ( / )" autocomplete="off" />
@@ -85,6 +89,7 @@
           <option value="730">Last 2 years</option>
           <option value="1825">Last 5 years</option>
         </select>
+        <label id="routine-toggle" class="routine-toggle" hidden title="Buybacks, voting rights and director dealings"><input type="checkbox" id="show-routine" /> Show routine filings</label>
       </div>
       <p id="status" class="status" aria-live="polite">Loading…</p>
 
@@ -114,9 +119,19 @@
   <div id="add-company-overlay" class="overlay" hidden>
     <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="add-company-heading">
       <div class="overlay-header">
-        <h2 id="add-company-heading">Add companies</h2>
+        <h2 id="add-company-heading">Add to watchlist</h2>
         <button type="button" id="add-company-close" class="overlay-close" aria-label="Close">&times;</button>
       </div>
+      <fieldset class="add-kind">
+        <legend class="visually-hidden">Add as</legend>
+        <label><input type="radio" name="add-kind" value="trust" /> Trust</label>
+        <label><input type="radio" name="add-kind" value="company" /> Company</label>
+      </fieldset>
+      <label class="visually-hidden" for="lookup-input">Search by company name</label>
+      <input id="lookup-input" type="search" placeholder="Search by name, e.g. Tesco" autocomplete="off" maxlength="60" />
+      <p id="lookup-status" class="hint" aria-live="polite" hidden></p>
+      <ul id="lookup-results" class="lookup-results"></ul>
+      <div class="overlay-divider"></div>
       <form id="add-company-form">
         <input id="lei-input" type="text" placeholder="LEI e.g. 549300UC0QPP7Y0W8056" maxlength="20" autocomplete="off" required />
         <input id="name-input" type="text" placeholder="Display name (optional)" autocomplete="off" />

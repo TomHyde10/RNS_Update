@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Implementation — operating-companies (ADR-011); plan in decisions/engineering-manager/operating-companies.md
+**Phase:** Delivery — operating-companies (ADR-011) pushed; awaiting Northflank deploy and live check
 **Last updated:** 2026-12-19
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -69,8 +69,10 @@ Report: `reviews/2026-12-19-optimisation-security-review.md`.
 
 ## Operating companies (2026-12-19, ADR-011)
 - [x] Spec approved; strategy, design, planning notes written
-- [ ] 1 exclusions + fetch continuation  - [ ] 2 kind + MCP  - [ ] 3 /api/lookup
-- [ ] 4 client switch/chips/routine  - [ ] 5 add dialog  - [ ] 6 tests, docs, deploy
+- [x] 1 exclusions + fetch continuation  - [x] 2 kind + MCP  - [x] 3 /api/lookup
+- [x] 4 client switch/chips/routine  - [x] 5 add dialog  - [x] 6 tests, docs; review `reviews/2026-12-19-operating-companies-qa-security.md`
+- [x] Tests: 143, 142 pass, 1 skipped; browser 10/10
+- [ ] Live check after Northflank deploy
 
 ## Blockers
 None.
