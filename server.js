@@ -16,7 +16,7 @@ const { URL } = require('url');
 // Runs before the lib/ requires below, since lib/cacheStore.js reads
 // DATABASE_URL at load time.
 const SECRET_FILE_DIR = process.env.SECRET_FILE_DIR || '/etc/secrets';
-for (const key of ['RESEND_API_KEY', 'NOTIFY_EMAIL_FROM', 'NOTIFY_EMAIL_TO', 'DATABASE_URL', 'DATABASE_SSL_CA', 'APP_USERNAME', 'APP_PASSWORD', 'VIEW_TOKEN_SECRET', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT']) {
+for (const key of ['RESEND_API_KEY', 'NOTIFY_EMAIL_FROM', 'NOTIFY_EMAIL_TO', 'DATABASE_URL', 'DATABASE_SSL_CA', 'APP_USERNAME', 'APP_PASSWORD', 'VIEW_TOKEN_SECRET', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT', 'MCP_TOKEN']) {
   if (process.env[key]) continue;
   try {
     process.env[key] = fs.readFileSync(path.join(SECRET_FILE_DIR, key), 'utf8').trim();
@@ -42,6 +42,7 @@ const pushStore = require('./lib/pushStore');
 const webPush = require('./lib/webPush');
 const { sendPushForSubscription } = require('./lib/sendPush');
 const giltLadder = require('./gilt-ladder/router');
+const mcpServer = require('./lib/mcpServer');
 
 const PORT = process.env.PORT || 3000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -118,6 +119,34 @@ function readJsonBody(req, res, onBody) {
 }
 
 const server = http.createServer(async (req, res) => {
+  // MCP endpoint for Claude (lib/mcpServer.js). Checked before Basic Auth
+  // because MCP clients can't send it - the secret path token is the auth
+  // instead. Unknown/missing token gets the same 404 as any unknown path.
+  if (req.url.startsWith('/mcp/')) {
+    if (!mcpServer.tokenMatches(req.url.slice('/mcp/'.length).split('?')[0])) {
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      res.end('Not found');
+      return;
+    }
+    if (req.method !== 'POST') {
+      // Stateless server: no SSE stream (GET) and no sessions to end (DELETE).
+      res.writeHead(405, { Allow: 'POST' });
+      res.end();
+      return;
+    }
+    readJsonBody(req, res, async (body) => {
+      const response = await mcpServer.handleMessage(body);
+      if (!response) {
+        res.writeHead(202);
+        res.end();
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(response));
+    });
+    return;
+  }
+
   // Gated on every request, before any routing - protects the static
   // frontend and every /api/* route alike. No-op (always passes) when
   // APP_PASSWORD isn't set, so this doesn't affect a deployment that hasn't

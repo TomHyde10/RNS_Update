@@ -40,6 +40,7 @@ See ["Gilt Ladder"](#gilt-ladder) below and
   - [Shared "seen" tracking](#shared-seen-tracking)
 - [Configuration reference](#configuration-reference)
 - [API integration notes: the NSM search](#api-integration-notes-the-nsm-search)
+- [Connecting Claude (MCP)](#connecting-claude-mcp)
 - [Deploying](#deploying)
   - [Vercel](#deploying-vercel)
   - [Render](#deploying-render)
@@ -514,6 +515,7 @@ section for full setup steps. Any of these can also be provided as a
 | `NOTIFY_EMAIL_TO` | Email recipient fallback | Required if `APP_PASSWORD` is unset. |
 | `APP_URL` | — | Adds a "manage preferences" link to digest email footers. |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | [Push notifications](#push-notifications) | Generate with `npx web-push generate-vapid-keys`. |
+| `MCP_TOKEN` | [Connecting Claude (MCP)](#connecting-claude-mcp) | Long random value; the token is the only auth on `/mcp/`. |
 | `SECRET_FILE_DIR` | — | Default `/etc/secrets`; see [secret files](#secret-files-instead-of-secret-variables). |
 | `GILT_LADDER_DATA_DIR`, `GILT_ALERT_EMAIL`, `GILT_ALERT_THRESHOLD_PERCENT` | Gilt Ladder | See [gilt-ladder/README.md](gilt-ladder/README.md). |
 
@@ -614,6 +616,33 @@ Content-Type: application/json
   the server sends browser-like headers anyway (`BROWSER_LIKE_HEADERS` in
   `lib/fetchReports.js`) in case the endpoint also enforces them
   server-side as informal bot filtering — unconfirmed either way.
+
+## Connecting Claude (MCP)
+
+`server.js` exposes a small read-only [MCP](https://modelcontextprotocol.io)
+server (`lib/mcpServer.js`, Streamable HTTP, stateless) so Claude can pull
+watchlist and report data directly. Tools:
+
+- `list_companies` - the watchlist (the database one when `DATABASE_URL` is
+  set, otherwise `config/watchlist.js`).
+- `search_reports` - same search as `/api/reports`: optional `leis`, `days`
+  (1-365, default 7), `categories`, `keyword`, plus `all_types: true` to get
+  every filing in the window regardless of category.
+
+Setup:
+
+1. Set `MCP_TOKEN` to a long random value (`openssl rand -hex 32`). Render's
+   Blueprint generates one for you; on Northflank add it yourself under
+   the service's Environment (or as a secret file). The endpoint is off while it's unset.
+2. Your connector URL is `https://<your-host>/mcp/<MCP_TOKEN>`.
+3. **claude.ai / Claude desktop**: Settings → Connectors → Add custom
+   connector, paste the URL, leave OAuth fields empty.
+   **Claude Code**: `claude mcp add --transport http rns-update https://<your-host>/mcp/<MCP_TOKEN>`
+
+The token in the path is the only auth on `/mcp/` - it's exempt from
+`APP_PASSWORD` because MCP clients can't send Basic Auth. Treat the URL like
+a password; rotating `MCP_TOKEN` revokes it. Only the persistent server
+(local, Render, Northflank) serves it, not the Vercel functions.
 
 ## Deploying
 
@@ -769,6 +798,7 @@ sw.js                            Service worker behind Web Push - handles 'push'
 middleware.js                   Vercel Edge Middleware - gates every route before it reaches api/ or the static files
 server.js                       Plain persistent Node server: static files + every /api/* route + the digest/push/gilt-recost scheduler + mounts gilt-ladder/
 config/watchlist.js             Default company list - seeds a fresh browser/shared watchlist, and the fallback for /api/reports called with no leis param
+lib/mcpServer.js                Read-only MCP endpoint for Claude (see "Connecting Claude (MCP)")
 Dockerfile, .dockerignore       Fallback build path for Northflank (or anywhere else that wants a container)
 gilt-ladder/                    Gilt Ladder, mounted by server.js at /gilt-ladder/ - self-contained, see gilt-ladder/README.md
 ```
