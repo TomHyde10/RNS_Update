@@ -22,3 +22,9 @@
 
 ## Debt
 - Routine type names and four company chip names are unverified guesses (see spec §3).
+
+## Fix (2026-12-19, after go-live)
+- User added "HSBC" and saw no results: the lookup's top match was HSBC Bank plc (bond subsidiary, debt notices only);
+  HSBC Holdings plc ranked third. Lookup now ranks filers with a listed-equity filing type (voting rights, buybacks,
+  PDMR dealings, dividends, results, trading statements) first, then by filing count. Checked on the real register:
+  hsbc, tesco, barclays, bp, rolls-royce, lloyds, helios, merchants trust all put the listed parent first.

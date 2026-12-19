@@ -430,3 +430,24 @@ describe('fetchReports exclude (ADR-011)', () => {
     assert.deepEqual(body.reports.map((r) => r.category), ['Trading Statement']);
   });
 });
+
+describe('lookupCompanies ranking (ADR-011)', () => {
+  it('puts a listed share issuer ahead of a busier bond-issuing subsidiary', async () => {
+    const { lookupCompanies } = require('../lib/fetchReports');
+    const original = global.fetch;
+    const hit = (lei, company, type, i) => ({ _source: { lei, company, type, submitted_date: new Date(Date.now() - i * 60000).toISOString() } });
+    const BANK = 'MP6I5ZYZBEU3UXPYFY54';
+    const HOLDINGS = 'MLU0ZO3ML4LN2LL2TL39';
+    const hits = [
+      ...Array.from({ length: 12 }, (_, i) => hit(BANK, 'HSBC BANK PLC', 'FRN Variable Rate Fix', i)),
+      ...Array.from({ length: 3 }, (_, i) => hit(HOLDINGS, 'HSBC HOLDINGS PLC', 'Transaction in Own Shares', 20 + i)),
+    ];
+    global.fetch = async () => ({ ok: true, json: async () => ({ hits: { hits } }) });
+    try {
+      const { companies } = await lookupCompanies('hsbc');
+      assert.deepEqual(companies.map((c) => [c.lei, c.filings, c.listed]), [[HOLDINGS, 3, true], [BANK, 12, false]]);
+    } finally {
+      global.fetch = original;
+    }
+  });
+});
