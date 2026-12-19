@@ -273,20 +273,6 @@ async function handleRequest(req, res) {
     return;
   }
 
-  // Estimated Half-year/Annual Financial Report due status for the given
-  // companies - always a plain `leis` query param, never a view token
-  // (see lib/viewToken.js), since this is only ever called by the app's
-  // own UI for its own watchlist, not something meant to be a shareable
-  // link. Deliberately fetches years further back than MAX_WINDOW_DAYS
-  // (via fetchReports()'s maxDays override) regardless of whatever time
-  // period the main report list is currently showing - a company that's
-  // actually overdue is, by definition, unlikely to have filed within a
-  // short recent window, so this needs to look back much further than
-  // that to find its last filing at all. Also doubles as the filing
-  // calendar's own source of historical Half-year/Annual filings (see
-  // app.js's loadCalendarData()), which is why the full `reports` list is
-  // returned alongside computeDueInfo()'s per-company summary, not just
-  // the summary itself.
   if (parsed.pathname === '/api/feed') {
     const resolved = resolveReportQuery((key) => parsed.searchParams.get(key));
     const { status, body } = resolved.error

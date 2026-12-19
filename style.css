@@ -826,3 +826,5 @@ a.filing-title:visited { color: var(--fg); }
   color: var(--muted); font-variant-numeric: tabular-nums;
 }
 .filing-trust .ticker { color: var(--fg); }
+
+.feed-more { padding: 0.9rem 0; text-align: center; }

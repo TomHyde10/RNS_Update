@@ -163,6 +163,37 @@ describe('frontend (browser)', () => {
     assert.equal(await page.getAttribute('.chip[data-type="results"]', 'aria-pressed'), 'true');
   });
 
+  it('offers 5 years and draws long feeds in batches', async () => {
+    // Stand in for a 5-year answer; the real server path is covered in
+    // test/fetchReports.test.js.
+    let askedDays;
+    await page.route('**/api/reports?*', (route) => {
+      askedDays = new URL(route.request().url()).searchParams.get('days');
+      const reports = Array.from({ length: 700 }, (_, i) => ({
+        lei: FE, company: 'MERCHANTS TRUST PLC(THE);', title: `Filing ${i}`, category: 'Transaction in Own Shares',
+        url: `https://data.fca.org.uk/${i}`, publishedAt: new Date(Date.now() - (i + 1) * 3 * 86400000).toISOString(),
+      }));
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify({ reports, days: 1825 }) });
+    });
+    try {
+      await page.goto(`${BASE}/`);
+      await page.waitForSelector('#feed .filing');
+      await page.selectOption('#days-select', '1825');
+      await page.waitForFunction(() => document.querySelectorAll('#feed .filing').length === 300);
+      assert.equal(askedDays, '1825');
+      assert.match(await page.textContent('#status'), /^700 filings · .*last 5 years$/);
+      assert.match(page.url(), /days=1825/);
+      await page.click('#feed-more');
+      assert.equal(await feedRows(), 600);
+      await page.click('#feed-more');
+      assert.equal(await feedRows() + await newRows(), 700); // new ones sit in their own section
+      assert.equal(await count('#feed-more'), 0);
+      await page.selectOption('#days-select', '30');
+    } finally {
+      await page.unroute('**/api/reports?*');
+    }
+  });
+
   it('logged no console errors', () => {
     assert.deepEqual(problems, []);
   });

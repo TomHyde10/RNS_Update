@@ -321,3 +321,57 @@ describe('fetchReports allTypes (ADR-008)', () => {
     }
   });
 });
+
+describe('5-year window and saved-cache writes', () => {
+  const originalFetch = global.fetch;
+  const LEI = 'CCCCCCCCCCCCCCCCCCCC';
+  const storePath = require.resolve('../lib/cacheStore');
+  const reportsPath = require.resolve('../lib/fetchReports');
+  const writes = { set: 0, touch: 0 };
+  let fetchReports;
+  let parseWindowDays;
+
+  before(() => {
+    // A fake Postgres store, so the test can see which writes happen.
+    const rows = new Map();
+    require.cache[storePath] = { id: storePath, filename: storePath, loaded: true, exports: {
+      enabled: true,
+      getCached: async (lei) => rows.get(lei) || null,
+      setCached: async (lei, items, size) => { writes.set++; rows.set(lei, { items, size, fetchedAt: Date.now() }); },
+      touchCached: async () => { writes.touch++; },
+    } };
+    delete require.cache[reportsPath];
+    ({ fetchReports, parseWindowDays } = require('../lib/fetchReports'));
+  });
+
+  after(() => {
+    global.fetch = originalFetch;
+    delete require.cache[storePath];
+    delete require.cache[reportsPath];
+  });
+
+  it('accepts up to 1825 days and caps anything longer', () => {
+    assert.equal(parseWindowDays('1825'), 1825);
+    assert.equal(parseWindowDays('5000'), 1825);
+  });
+
+  it('a refresh that finds nothing new marks the saved copy fresh instead of rewriting it', async () => {
+    const when = new Date(Date.now() - 3 * 365 * 86400000).toISOString();
+    const item = { lei: LEI, company: 'C', headline: 'Old', type: 'Dividend Declaration', disclosure_id: 'c1', publication_date: when, submitted_date: when };
+    global.fetch = async () => ({ ok: true, json: async () => ({ hits: { hits: [{ _source: item }] } }) });
+
+    const first = await fetchReports({ leis: LEI, days: 1825, allTypes: true });
+    assert.equal(first.body.reports.length, 1);
+    assert.deepEqual(writes, { set: 1, touch: 0 });
+
+    const realNow = Date.now;
+    Date.now = () => realNow() + 60 * 60 * 1000; // past the 10-minute TTL
+    try {
+      const again = await fetchReports({ leis: LEI, days: 1825, allTypes: true });
+      assert.equal(again.body.reports.length, 1);
+      assert.deepEqual(writes, { set: 1, touch: 1 });
+    } finally {
+      Date.now = realNow;
+    }
+  });
+});

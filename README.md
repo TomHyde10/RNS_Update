@@ -101,10 +101,16 @@ enabled, groups are part of the shared rows and every visitor sees them.
 
 ### The feed
 
-Every filing from your enabled trusts over the chosen period (1, 7, 14, 30
-or 90 days; 30 by default), newest first, grouped by day under sticky
-headings. Each row shows the trust, the headline (a link to the filing),
-a type tag and the time.
+Every filing from your enabled trusts over the chosen period (24 hours,
+7, 14, 30 or 90 days, 6 or 12 months, 2 or 5 years; 30 days by default),
+newest first, grouped by day under sticky headings. Each row shows the
+trust, the headline (a link to the filing), a type tag and the time. Long
+periods are drawn 300 rows at a time with a **Show more** button.
+
+The first time a long period is asked for, each company's history is
+fetched from the FCA once (a few requests per company) and saved in
+Postgres; after that it's served from there and only the newest filings
+are fetched again (see [The persistent NSM cache](#the-persistent-nsm-cache)).
 
 - **Type chips**: All, Results (annual and half-year reports), Dividends,
   Portfolio, Other. The feed always loads every type (`all=1` on
@@ -126,8 +132,8 @@ a type tag and the time.
 
 ### A trust's history
 
-Clicking a trust (in the watchlist or on a feed row) shows its last 365
-days of filings of every type, grouped by month, with a short activity
+Clicking a trust (in the watchlist or on a feed row) shows its last 12
+months of filings of every type, or the feed's period if that's longer, grouped by month, with a short activity
 summary at the top. Chips and search still apply. "← All trusts", or the
 browser's Back button, returns to the feed.
 
@@ -320,6 +326,16 @@ Postgres instead (`nsm_cache`: `lei` primary key, `items` JSONB, `size`,
 `fetched_at`, created automatically). A Postgres outage or bad connection
 string doesn't break report loading — a failed cache read/write is logged
 and treated as a cache miss, falling through to a fresh NSM fetch.
+
+What reaches the FCA, per company:
+- **Within the TTL:** nothing; answered from memory.
+- **After the TTL, or after a restart:** one small request for the newest
+  filings, merged into the saved history. If nothing new came back, only
+  `fetched_at` is updated, so years of saved filings aren't rewritten every
+  ten minutes.
+- **A longer period than ever fetched for that company:** one full fetch
+  back to the new start, a few pages of 1,000, then saved. MCP searches of
+  up to 5 years fill the same cache, so the page reuses what Claude fetched.
 
 This is a plain `pg.Pool` connection over TLS with the server's certificate
 verified by default. If your provider's certificate isn't in Node's
@@ -714,13 +730,8 @@ Dockerfile, .dockerignore       Fallback build path for Northflank (or anywhere 
   `isin` field instead of `lei`) is silently dropped on load rather than
   migrated, since there's no way to derive an LEI from an old ISIN entry
   automatically.
-- The per-company history modal always requests 365 days for that one
-  LEI (`MAX_WINDOW_DAYS` in `lib/fetchReports.js`) — everything NSM will
-  return for that window, not literally all-time history.
-- The debug panel ("All items returned in this period") shows every item
-  for every watched company, un-truncated — scoped to your own watchlist,
-  but a long time period with many watched companies could still make it
-  sizeable.
+- Nothing goes back more than 5 years (`MAX_WINDOW_DAYS` in
+  `lib/fetchReports.js`), and the cache drops filings older than that.
 - See also [the NSM section](#api-integration-notes-the-nsm-search)'s own
   list of caveats specific to that integration (untested batching, the
   10,000-filing paging limit, the occasional differently-shaped filing).

@@ -17,3 +17,4 @@
 - `frontend-refresh.md` — feed + watchlist redesign (ADR-008), 2026-12-19
 
 - `company-tickers.md` — ticker per company (ADR-009), 2026-12-19
+- `five-year-feed.md` — 5-year periods from the saved cache (ADR-010), 2026-12-19

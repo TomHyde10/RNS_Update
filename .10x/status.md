@@ -58,5 +58,11 @@ Report: `reviews/2026-12-19-optimisation-security-review.md`.
 - [x] JPMorgan Emerging Markets Dividend Income set to JEMI (user, 2026-12-19)
 - [ ] User: spot-check default tickers in Edit companies
 
+## Five-year periods (2026-12-19, ADR-010)
+- [x] Dropdown to 5 years; history follows longer periods; Show more batching; RSS capped at 200
+- [x] Saved cache: touch-only update when a top-up finds nothing new
+- [x] Tests: 138, 137 pass, 1 skipped
+- [ ] User: try 5 years on the live page (first load per company is a one-off deep fetch)
+
 ## Blockers
 None.

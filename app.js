@@ -17,9 +17,24 @@ const DEFAULT_CATEGORIES = ['Half-year Financial Report', 'Annual Financial Repo
 // and show them as new again.
 const MAX_SEEN = 5000;
 const THEME_OPTIONS = ['auto', 'light', 'dark'];
-const DAY_OPTIONS = [1, 7, 14, 30, 90];
+const DAY_OPTIONS = [1, 7, 14, 30, 90, 180, 365, 730, 1825];
 const DEFAULT_DAYS = 30;
 const HISTORY_DAYS = 365;
+// Rows drawn at a time; five years of filings is tens of thousands.
+const RENDER_STEP = 300;
+
+function periodLabel(days) {
+  if (days === 1) return 'last 24 hours';
+  if (days === 180) return 'last 6 months';
+  if (days === 365) return 'last 12 months';
+  if (days % 365 === 0) return `last ${days / 365} years`;
+  return `last ${days} days`;
+}
+
+// A trust's history covers at least a year, or the feed's period if longer.
+function historyDays() {
+  return Math.max(HISTORY_DAYS, state.days);
+}
 
 // Type chips (spec 2026-12-19). "Other" is everything the first three don't
 // claim; NAV filings never arrive (excluded server-side, ADR-003).
@@ -1258,7 +1273,7 @@ async function loadHistory(lei) {
   Object.assign(historyData, { lei, filings: [], meta: null, loaded: false, error: null, loading: true });
   renderAll();
   try {
-    const { filings, meta } = await fetchFilings([lei], HISTORY_DAYS);
+    const { filings, meta } = await fetchFilings([lei], historyDays());
     if (historyData.lei !== lei) return; // another trust was picked meanwhile
     rememberFcaNames(filings);
     await refreshSeen();
@@ -1418,7 +1433,7 @@ function renderStatus(visible, data) {
   if (data.loading && !data.loaded) { el.textContent = 'Loading…'; return; }
   if (data.error) { el.textContent = ''; return; }
   const unseen = visible.filter(isUnseen).length;
-  const period = state.trust ? 'last 12 months' : state.days === 1 ? 'last 24 hours' : `last ${state.days} days`;
+  const period = periodLabel(state.trust ? historyDays() : state.days);
   const failed = (data.meta && data.meta.failedLeis) || [];
   const parts = [`${visible.length} filing${visible.length === 1 ? '' : 's'}`];
   if (unseen) parts.push(`${unseen} new`);
@@ -1473,11 +1488,22 @@ function renderFeed() {
     const filtered = state.q || state.type !== 'all' || (!state.trust && loadGroupFilter() !== 'all');
     feedEl.innerHTML = `<div class="feed-message">${filtered
       ? 'No filings match these filters.'
-      : state.trust ? 'No filings from this trust in the last 12 months.' : `No filings in the ${state.days === 1 ? 'last 24 hours' : `last ${state.days} days`}. Try a longer period.`}</div>`;
+      : state.trust ? `No filings from this trust in the ${periodLabel(historyDays())}.` : `No filings in the ${periodLabel(state.days)}. Try a longer period.`}</div>`;
     return;
   }
-  feedEl.innerHTML = rest.length ? renderGroups(rest, opts) : '<div class="feed-message">Nothing else in this period.</div>';
+  // Back to one batch whenever the view itself changes.
+  const view = JSON.stringify([state.trust, state.type, state.days, state.q, loadGroupFilter()]);
+  if (view !== shownView) { shownView = view; shownCount = RENDER_STEP; }
+  const left = rest.length - shownCount;
+  feedEl.innerHTML = rest.length
+    ? renderGroups(rest.slice(0, shownCount), opts)
+      + (left > 0 ? `<div class="feed-more"><button type="button" id="feed-more">Show ${Math.min(left, RENDER_STEP)} more (${left} not shown)</button></div>` : '')
+    : '<div class="feed-message">Nothing else in this period.</div>';
+  const more = document.getElementById('feed-more');
+  if (more) more.addEventListener('click', () => { shownCount += RENDER_STEP; renderFeed(); });
 }
+let shownView = '';
+let shownCount = RENDER_STEP;
 
 function renderAll() {
   renderWatchlist();
@@ -1493,7 +1519,7 @@ async function updateFeedLink() {
   const link = document.getElementById('feed-link');
   const leis = state.trust ? [state.trust] : activeLeis();
   if (leis.length === 0) { link.removeAttribute('href'); return; }
-  const readable = new URLSearchParams(feedQuery({ leis, days: state.trust ? HISTORY_DAYS : state.days, rss: true }));
+  const readable = new URLSearchParams(feedQuery({ leis, days: state.trust ? historyDays() : state.days, rss: true }));
   link.href = `/api/feed?${readable}`;
   if (!viewTokensAvailable) return;
   const view = JSON.stringify({ leis: readable.get('leis'), days: readable.get('days'), categories: readable.get('categories') || '' });
