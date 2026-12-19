@@ -23,6 +23,7 @@ Remove the tag once the user confirms or corrects each one.
 
 ## Open items found during discovery
 - [x] `main` is the GitHub default branch (changed by user, verified 2026-12-19)
+- [ ] Delete old branches on GitHub (user action; this session can't delete branches): `claude/compact-mode-9eihjg`, `claude/eager-carson-e0e576`, `claude/gilt-ladder-features-j53yil` (all on `main`), `fca-nsm-api` (1 unmerged commit, standalone NSM client — user chose to discard)
 - [ ] No CI: tests only run locally (`npm test`)
 - [x] README drift fixed: paging and NAV exclusion documented in the NSM section and Known limitations
 - [x] Removed `render.yaml`, `api/`, `middleware.js`; docs updated (ADR-004) — user confirmed Northflank only
