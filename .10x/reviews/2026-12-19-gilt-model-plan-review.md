@@ -28,3 +28,6 @@ the site, with the user uploading a FactSet gilt list. Brainstorming stage; noth
 ## Verdict
 Plan is sound with changes 2–7. Blocked on: usage case (1), saving choice (4) and two
 reference runs from Excel (2).
+
+## Outcome (2026-12-19)
+Scrapped by the user after finding 1 (no usage case beyond the spreadsheet). Nothing built.

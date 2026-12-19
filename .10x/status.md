@@ -64,5 +64,8 @@ Report: `reviews/2026-12-19-optimisation-security-review.md`.
 - [x] Tests: 138, 137 pass, 1 skipped
 - [x] 5 years verified live by the user (2026-12-19)
 
+## Gilt model (2026-12-19)
+- [x] Plan reviewed, then scrapped by the user (`reviews/2026-12-19-gilt-model-plan-review.md`). `gilt_plans` drop still parked.
+
 ## Blockers
 None.
