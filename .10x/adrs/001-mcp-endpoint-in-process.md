@@ -30,7 +30,6 @@ OAuth or no auth; they can't send Basic Auth or custom headers.
 - Deploys wherever the app runs; no new dependencies.
 ### Negative
 - Token is in the URL, so it can appear in hosting request logs.
-- Not served by the Vercel `api/` functions.
 ### Risks
 - MCP spec evolves; `SUPPORTED_VERSIONS` needs occasional updates. Mitigation: switch to the SDK if tools grow or the spec moves.
 

@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Implementation — ADR-004 (remove Render/Vercel deployment files)
+**Phase:** Discovery confirmed in part; ADR-004 delivered — awaiting answers on database and Gilt Ladder
 **Last updated:** 2026-12-19
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -11,7 +11,7 @@ Remove the tag once the user confirms or corrects each one.
 
 | Slug | What | State |
 |------|------|-------|
-| `rns-update` | FCA NSM filing watchlist web app (core) | Live at rns.tomhyde.co.uk |
+| `rns-update` | FCA NSM filing watchlist web app (core) | Live at rns.tomhyde.co.uk (Northflank only) |
 | `notifications` | Email digests, Web Push, RSS, .ics feeds | Built |
 | `mcp-endpoint` | Read-only MCP server for Claude at `/mcp/<token>` | Live, 2026-12-19 |
 | `gilt-ladder` | Gilt ladder planner mounted at `/gilt-ladder/` | Roadmap items 0–13 done |
@@ -25,7 +25,7 @@ Remove the tag once the user confirms or corrects each one.
 - [ ] Set `main` as GitHub default branch (currently `claude/compact-mode-9eihjg`) — user action, needs repo settings
 - [ ] No CI: tests only run locally (`npm test`)
 - [ ] README drift: "Known limitations" still says no pagination beyond a cap, and the history modal note predates paging
-- [ ] Remove `render.yaml`, `api/`, `middleware.js`; update docs (ADR-004) — user confirmed Northflank only
+- [x] Removed `render.yaml`, `api/`, `middleware.js`; docs updated (ADR-004) — user confirmed Northflank only
 - [ ] `scripts/phase0-check-headlines.js` probes NAV data, which the app now excludes
 - [ ] Unknown: is `DATABASE_URL` set on Northflank? Decides whether cache/watchlist/digests persist
 

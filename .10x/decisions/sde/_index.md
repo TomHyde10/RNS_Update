@@ -5,6 +5,7 @@
 - notifications: Send Notification email, automatic digests, Web Push, RSS, .ics.
 - gilt-ladder: roadmap items 0–13.
 - 2026-12-19: MCP endpoint (ADR-001), MCP 1-hour cache (ADR-002), NSM paging + 5-year MCP window + NAV exclusion (ADR-003). See [mcp-endpoint](mcp-endpoint.md).
+- 2026-12-19: removed Render/Vercel deployment files (ADR-004). See [rns-update](rns-update.md).
 
 ## Tech debt
 - README "Known limitations" outdated after paging.
