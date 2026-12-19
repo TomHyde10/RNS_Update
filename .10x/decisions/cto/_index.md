@@ -1,0 +1,13 @@
+# CTO — index
+
+## Principles [DISCOVERED]
+- Zero-cost, zero-account data: FCA NSM (undocumented public search API) and Bank of England yield curves. No paid feeds, no API keys.
+- Minimal dependencies: plain Node `http` server, no framework, no build step, vanilla JS frontend. Runtime deps: `pg`, `resend`, `web-push` only.
+- Every feature optional by env var; app runs with none set.
+- Single-user / small-team tool, not multi-tenant SaaS.
+
+## Products
+- [rns-update](rns-update.md) — core filings watchlist
+- [notifications](notifications.md)
+- [mcp-endpoint](mcp-endpoint.md)
+- [gilt-ladder](gilt-ladder.md)
