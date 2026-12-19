@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Discovery confirmed in part; Discovery confirmed; ADR-004 and ADR-005 delivered — ready for new work
+**Phase:** Idle — ready for new work. Northflank follow-ups parked by user (2026-12-19)
 **Last updated:** 2026-12-19
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -29,8 +29,8 @@ Remove the tag once the user confirms or corrects each one.
 - [x] Removed `render.yaml`, `api/`, `middleware.js`; docs updated (ADR-004) — user confirmed Northflank only
 - [x] Deleted `scripts/phase0-check-headlines.js` (NAV probe)
 - [x] Backup policy written (README "Database backups", `decisions/sre/backups.md`)
-- [ ] User: create the two backup schedules in Northflank, then do one test restore
-- [ ] User: take a one-off backup, then run `DROP TABLE IF EXISTS gilt_plans;` (decided 2026-12-19)
+- [ ] PARKED (user, 2026-12-19): create the two backup schedules in Northflank, then do one test restore
+- [ ] PARKED (user, 2026-12-19): take a one-off backup, then run `DROP TABLE IF EXISTS gilt_plans;`
 - [x] `DATABASE_URL` is set on Northflank (user-confirmed): cache, watchlist, digests, push persist
 
 ## Blockers
