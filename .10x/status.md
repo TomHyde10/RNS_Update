@@ -24,12 +24,13 @@ Remove the tag once the user confirms or corrects each one.
 ## Open items found during discovery
 - [x] `main` is the GitHub default branch (changed by user, verified 2026-12-19)
 - [x] Old branches deleted by user (verified 2026-12-19); only `main` remains
-- [ ] No CI: tests only run locally (`npm test`)
+- [x] CI: decided against (user, 2026-12-19); run `npm test` before pushing
 - [x] README drift fixed: paging and NAV exclusion documented in the NSM section and Known limitations
 - [x] Removed `render.yaml`, `api/`, `middleware.js`; docs updated (ADR-004) — user confirmed Northflank only
 - [x] Deleted `scripts/phase0-check-headlines.js` (NAV probe)
-- [ ] No database backup policy on record (check Northflank Postgres addon backups)
-- [ ] Optional: `DROP TABLE gilt_plans;` (orphaned by ADR-005; irreversible, user's call)
+- [x] Backup policy written (README "Database backups", `decisions/sre/backups.md`)
+- [ ] User: create the two backup schedules in Northflank, then do one test restore
+- [ ] User: take a one-off backup, then run `DROP TABLE IF EXISTS gilt_plans;` (decided 2026-12-19)
 - [x] `DATABASE_URL` is set on Northflank (user-confirmed): cache, watchlist, digests, push persist
 
 ## Blockers

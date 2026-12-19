@@ -1,14 +1,16 @@
 # Handoff
 
-**From:** SDE (ADR-005 delivered) — 2026-12-19
-**To:** Whichever role the next request needs
+**From:** SRE / DBA — 2026-12-19
+**To:** User (Northflank actions), then whichever role the next request needs
 
-All discovery questions answered:
-- Northflank is the only deployment (ADR-004 removed Render/Vercel files).
-- Postgres (`DATABASE_URL`) is set in production.
-- Gilt Ladder unused and removed (ADR-005). Its `gilt_plans` table remains in Postgres, unused; dropping it is a manual, irreversible step for the user.
+Decided today:
+- No CI (user decision). Run `npm test` before pushing.
+- Backup policy: Northflank scheduled native dumps, daily/30 days + weekly/90 days. See `decisions/sre/backups.md`.
+- Drop the orphaned `gilt_plans` table.
 
-Remaining open items (see `status.md`): no CI, no DB backup policy on record,
-optional drop of the orphaned `gilt_plans` table.
+Waiting on the user (no Northflank or database access from the session):
+1. Create the daily and weekly backup schedules on the Postgres addon.
+2. Take a one-off backup, then run `DROP TABLE IF EXISTS gilt_plans;`.
+3. Do one test restore into a temporary addon.
 
 Next feature work starts at Phase 0 (Brainstorming) with a new `<feature-slug>`.

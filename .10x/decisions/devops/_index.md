@@ -4,4 +4,5 @@
 - Config: env vars or Northflank secret files at `/etc/secrets/<NAME>` (absolute mount path required).
 - Branches: `main` is the working and default branch (verified 2026-12-19). Northflank build branch not verified from here; it should be `main`.
 - Render blueprint, Vercel `api/` functions and `middleware.js` removed 2026-12-19 (ADR-004); recoverable from git history.
-- No CI/CD pipeline beyond Northflank's build-on-push; no staging; rollback = redeploy previous commit in Northflank. [DISCOVERED]
+- **No CI, by decision** (user, 2026-12-19): tests run locally with `npm test` before pushing. Don't propose CI again unless asked.
+- Deploy is Northflank's build-on-push; no staging; rollback = redeploy the previous commit in Northflank.

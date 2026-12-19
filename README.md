@@ -664,6 +664,34 @@ follows the standard, widely-used Node Docker pattern; the same "first
 real deploy is the real test" caveat applies here as everywhere else
 unverifiable from this sandbox.
 
+#### Database backups
+
+Backups use the Northflank Postgres addon's own scheduled backups (addon →
+**Backups**); nothing in this app takes them. The policy:
+
+| Schedule | Type | Time (UTC) | Retention |
+|---|---|---|---|
+| Daily | Native dump | 03:00 | 30 days |
+| Weekly | Native dump | Sunday 03:30 | 90 days |
+
+- **Native dumps**, not disk snapshots, so a backup can be downloaded and
+  imported into any Postgres, not only restored in place.
+- **Before any manual change to the data** (a `DROP`, a bulk edit), take a
+  one-off backup from the same page first.
+- **Restore once after setting this up** to prove it works: import the
+  latest dump into a new, temporary addon and check the tables are there,
+  then delete that addon.
+- Restoring over the live addon causes downtime while it runs.
+
+What's worth protecting: `watchlist_companies`, `notification_subscriptions`,
+`push_subscriptions` and `seen_reports`. `nsm_cache` rebuilds itself from
+NSM, so losing it only costs a slower first load.
+
+To run SQL against the addon by hand, forward it with the Northflank CLI
+(`northflank forward addon --projectId <project> --addonId <addon>`, also
+shown on the addon's overview page) and connect with `psql` using the
+connection string from the addon's connection details.
+
 ## Testing
 
 ```

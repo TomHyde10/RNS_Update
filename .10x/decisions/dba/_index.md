@@ -10,6 +10,7 @@ No migration tool: each module runs `CREATE TABLE IF NOT EXISTS` and additive `A
 | `seen_reports` | lib/seenStore.js | key | seen_at |
 | `notification_subscriptions` | lib/subscriptionStore.js | id | email, frequency, prefs JSONB, last_sent_at (+ALTERs) |
 | `push_subscriptions` | lib/pushStore.js | endpoint | auth, leis/categories JSONB, keyword |
-| `gilt_plans` | *(none — orphaned)* | id | Left in place by ADR-005; no code uses it. Drop manually if wanted: `DROP TABLE gilt_plans;` |
+| `gilt_plans` | *(none — orphaned)* | id | User decided to drop it (2026-12-19). Pending: one-off backup, then `DROP TABLE IF EXISTS gilt_plans;` via `northflank forward addon` + psql. |
 
-Schema/migration approach above is [DISCOVERED]: no migration tool, no backups policy on record.
+Schema/migration approach above is [DISCOVERED]: no migration tool.
+Backups: see `decisions/sre/backups.md` (Northflank scheduled native dumps).

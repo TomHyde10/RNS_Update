@@ -1,4 +1,8 @@
-# SRE — index [DISCOVERED]
+# SRE — index
+
+- [backups](backups.md): Northflank scheduled native dumps, daily/30d + weekly/90d, restore runbook (2026-12-19).
+
+## Discovered
 
 - No monitoring, alerting, health endpoint or SLOs.
 - Logging: `console.log/error` only (DB failures, NSM cache errors).
