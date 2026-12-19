@@ -22,7 +22,7 @@ Remove the tag once the user confirms or corrects each one.
 - [x] NSM paging, MCP 5-year window, NAV filings excluded app-wide — ADR-003
 
 ## Open items found during discovery
-- [ ] Set `main` as GitHub default branch (currently `claude/compact-mode-9eihjg`) — user action, needs repo settings
+- [x] `main` is the GitHub default branch (changed by user, verified 2026-12-19)
 - [ ] No CI: tests only run locally (`npm test`)
 - [x] README drift fixed: paging and NAV exclusion documented in the NSM section and Known limitations
 - [x] Removed `render.yaml`, `api/`, `middleware.js`; docs updated (ADR-004) — user confirmed Northflank only
