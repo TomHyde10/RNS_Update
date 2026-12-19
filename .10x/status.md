@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Delivered — mcp-auth (ADR-007) live and verified end to end; idle
+**Phase:** Brainstorming — frontend-refresh spec written (`specs/2026-12-19-frontend-refresh-design.md`), awaiting user review
 **Last updated:** 2026-12-19
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered

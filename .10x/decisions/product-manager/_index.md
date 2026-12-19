@@ -5,3 +5,4 @@ No product decisions recorded yet. Requirements so far live in `README.md`.
 User-stated preferences (2026-12-19):
 - NAV announcements have no value and are excluded app-wide (ADR-003).
 - Claude access via MCP; up to 5 years of history.
+- Frontend use (2026-12-19): new since last visit, one trust's history, browse all recent filings; mostly desktop. Unused: saved views, calendar/due dates, per-row Send Notification. See `specs/2026-12-19-frontend-refresh-design.md`.
