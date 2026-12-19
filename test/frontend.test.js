@@ -267,6 +267,18 @@ describe('frontend (browser)', () => {
     await page.click('#kind-switch button[data-kind="trust"]');
   });
 
+  it('removes a trust from the side panel, and it stays removed after a reload', async () => {
+    await page.goto(`${BASE}/`);
+    await page.waitForSelector(`.watchlist-item[data-lei="${FE}"]`);
+    page.once('dialog', (d) => d.accept());
+    await page.hover(`.watchlist-item[data-lei="${FE}"]`);
+    await page.click(`.watchlist-remove[data-lei="${FE}"]`);
+    await page.waitForSelector(`.watchlist-item[data-lei="${FE}"]`, { state: 'detached' });
+    await page.reload();
+    await page.waitForSelector('.watchlist-all');
+    assert.equal(await count(`.watchlist-item[data-lei="${FE}"]`), 0, 'a removed default is not added back');
+  });
+
   it('logged no console errors', () => {
     assert.deepEqual(problems, []);
   });

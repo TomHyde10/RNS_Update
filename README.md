@@ -49,12 +49,10 @@ Then open <http://localhost:3000>. No `.env` file is needed to run the core
 app — see `.env.example` for every optional variable, all of which unlock
 one specific feature and are otherwise safely left unset.
 
-`config/watchlist.js`'s companies are merged into the browser's watchlist on
-**every** page load (via `/api/watchlist`, see `initWatchlist()` in
-`app.js`), not just the first, so they're always present at startup.
-Removing one of the defaults via the page only lasts until the next reload
-— they're added back in — but companies you add beyond the defaults are
-untouched and persist normally. The watchlist otherwise lives in that
+`config/watchlist.js`'s companies seed the watchlist when it is empty (a
+first visit, or a new database), via `/api/watchlist`; see
+`initWatchlist()` in `app.js`. After that the list is yours: a removed
+default stays removed. The watchlist otherwise lives in that
 browser's `localStorage`, unless you've enabled the [shared
 watchlist](#the-shared-watchlist).
 
@@ -104,6 +102,7 @@ For companies:
 Every trust (or company) you watch, with a count of its unseen filings.
 Click one to open its [history](#a-trusts-history); "All trusts" / "All
 companies" goes back to the feed.
+Hover a row and click **×** to remove it (after a confirmation).
 
 The **+** button adds to the watchlist as a Trust or a Company (defaulting
 to the current view). Type 3 or more letters of the name to search the FCA

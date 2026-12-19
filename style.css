@@ -690,6 +690,11 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
   padding: 0.38rem 0.55rem; border-radius: 6px; color: var(--fg); font: inherit; cursor: pointer;
 }
 .watchlist-item:hover { background: var(--hover-bg); }
+.watchlist-row { display: flex; align-items: center; }
+.watchlist-remove { flex: 0 0 auto; border: none; background: none; color: var(--muted); padding: 0.2rem 0.45rem; opacity: 0; }
+.watchlist-row:hover .watchlist-remove, .watchlist-remove:focus-visible { opacity: 1; }
+.watchlist-remove:hover { color: var(--danger); }
+@media (hover: none) { .watchlist-remove { opacity: 1; } }
 .watchlist-item.is-selected { background: var(--hover-bg); box-shadow: inset 3px 0 0 var(--accent); font-weight: 600; }
 .watchlist-all { font-weight: 600; margin-bottom: 0.25rem; }
 .watchlist-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

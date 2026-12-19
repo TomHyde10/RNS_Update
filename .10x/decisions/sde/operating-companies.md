@@ -34,3 +34,6 @@
   are now dropped on read. Other related-party filings stay (trusts rely on joint circulars and FCA suspension notices).
 - Shell history showed "0 filings" under a full activity chart: the top-bar search carries into history mode (by design,
   ADR-008) and still held text. The empty message now names the search and offers "Clear search".
+- Side-panel remove (user request): × on each watchlist row (shown on hover/focus, always on touch screens), with a
+  confirm; shares `removeCompany()` with Edit companies. Defaults from `config/watchlist.js` now only seed an empty
+  watchlist; before, every load re-added a removed default, which would have undone the removal.

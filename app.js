@@ -178,11 +178,9 @@ async function initWatchlist() {
   await mergeDefaultsIntoWatchlist();
 }
 
-// Ensures the server's default companies (config/watchlist.js, via
-// /api/watchlist) are present every time the page starts up, not just on
-// first visit - any missing default is merged back in on every load, so
-// removing one via the UI only lasts until the next reload. Companies
-// you've added beyond the defaults are left untouched either way. If the
+// Loads default tickers, and seeds an empty watchlist with the server's
+// default companies (config/watchlist.js, via /api/watchlist). Only an empty
+// list is seeded, so a company removed in the page stays removed. If the
 // fetch fails, this just leaves the watchlist as initWatchlist() already
 // found it.
 async function mergeDefaultsIntoWatchlist() {
@@ -200,18 +198,7 @@ async function mergeDefaultsIntoWatchlist() {
       .filter((c) => c && typeof c.lei === 'string' && LEI_RE.test(c.lei.toUpperCase()))
       .map((c) => ({ lei: c.lei.toUpperCase(), name: (c.name || '').trim() }));
 
-    const existing = loadWatchlist();
-    const existingLeis = new Set(existing.map((c) => c.lei));
-    const merged = existing.slice();
-
-    for (const d of defaults) {
-      if (!existingLeis.has(d.lei)) {
-        merged.push(d);
-        existingLeis.add(d.lei);
-      }
-    }
-
-    if (merged.length !== existing.length) saveWatchlist(merged);
+    if (loadWatchlist().length === 0 && defaults.length) saveWatchlist(defaults);
   } catch {
     // Leave the watchlist as-is - proceed with whatever's already there.
   }
@@ -623,13 +610,7 @@ function renderEditCompanyList() {
   });
 
   listEl.querySelectorAll('.remove-company').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const remaining = loadWatchlist().filter((c) => c.lei !== btn.dataset.lei);
-      saveWatchlist(remaining);
-      renderEditCompanyList();
-      if (state.trust === btn.dataset.lei) selectTrust(null);
-      loadFeed();
-    });
+    btn.addEventListener('click', () => removeCompany(btn.dataset.lei));
   });
 
   listEl.querySelectorAll('.history-company').forEach((btn) => {
@@ -638,6 +619,13 @@ function renderEditCompanyList() {
       selectTrust(btn.dataset.lei);
     });
   });
+}
+
+function removeCompany(lei) {
+  saveWatchlist(loadWatchlist().filter((c) => c.lei !== lei));
+  renderEditCompanyList();
+  if (state.trust === lei) selectTrust(null);
+  loadFeed();
 }
 
 function addCompany(lei, name, kind = state.kind) {
@@ -1439,9 +1427,9 @@ function renderWatchlist() {
   const paused = ofKind.filter((c) => !isCompanyEnabled(c)).length;
 
   const item = (lei, name, count, extraClass = '', ticker = '') => `
-    <li><button type="button" class="watchlist-item${extraClass}${state.trust === lei ? ' is-selected' : ''}" data-lei="${escapeHtml(lei || '')}"${state.trust === lei ? ' aria-current="true"' : ''}>
+    <li class="watchlist-row"><button type="button" class="watchlist-item${extraClass}${state.trust === lei ? ' is-selected' : ''}" data-lei="${escapeHtml(lei || '')}"${state.trust === lei ? ' aria-current="true"' : ''}>
       <span class="watchlist-name">${escapeHtml(name)}</span>${ticker ? `<span class="ticker">${escapeHtml(ticker)}</span>` : ''}${count ? `<span class="watchlist-count" title="${count} unseen">${count}</span>` : ''}
-    </button></li>`;
+    </button>${lei ? `<button type="button" class="watchlist-remove" data-lei="${escapeHtml(lei)}" data-name="${escapeHtml(name)}" title="Remove ${escapeHtml(name)}" aria-label="Remove ${escapeHtml(name)}">&times;</button>` : ''}</li>`;
 
   if (ofKind.length === 0) {
     listEl.innerHTML = `<li class="hint watchlist-empty">No ${currentKind().many} yet. Use + to add some.</li>`;
@@ -1452,6 +1440,11 @@ function renderWatchlist() {
     + (paused ? `<li class="hint watchlist-paused">${paused} paused (Menu → Edit companies)</li>` : '');
   listEl.querySelectorAll('.watchlist-item').forEach((btn) => {
     btn.addEventListener('click', () => selectTrust(btn.dataset.lei || null));
+  });
+  listEl.querySelectorAll('.watchlist-remove').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (window.confirm(`Remove ${btn.dataset.name} from your ${currentKind().many}?`)) removeCompany(btn.dataset.lei);
+    });
   });
 }
 
