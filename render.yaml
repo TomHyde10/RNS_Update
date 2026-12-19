@@ -30,6 +30,11 @@ services:
       # to survive them (and work from any browser/device) to be genuinely
       # permanent rather than trapped in one browser's localStorage. Wired
       # automatically from the database block below.
+      # Enables the MCP endpoint for Claude at /mcp/<MCP_TOKEN> (see
+      # README.md's "Connecting Claude (MCP)"). Random value generated once;
+      # copy it from the dashboard to build the connector URL.
+      - key: MCP_TOKEN
+        generateValue: true
       - key: DATABASE_URL
         fromDatabase:
           name: rns-update-db

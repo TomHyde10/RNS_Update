@@ -292,6 +292,32 @@ apps. Set `VIEW_TOKEN_SECRET` to replace them with a single encrypted
   enable it, and the address bar switches to the encrypted form on the next
   load.
 
+## Connecting Claude (MCP)
+
+`server.js` exposes a small read-only [MCP](https://modelcontextprotocol.io)
+server (`lib/mcpServer.js`, Streamable HTTP, stateless) so Claude can pull
+watchlist and report data directly. Tools:
+
+- `list_companies` - the watchlist (the database one when `DATABASE_URL` is
+  set, otherwise `config/watchlist.js`).
+- `search_reports` - same search as `/api/reports`: optional `leis`, `days`
+  (1-365, default 7), `categories`, `keyword`, plus `all_types: true` to get
+  every filing in the window regardless of category.
+
+Setup:
+
+1. Set `MCP_TOKEN` to a long random value (`openssl rand -hex 32`). Render's
+   Blueprint generates one for you. The endpoint is off while it's unset.
+2. Your connector URL is `https://<your-host>/mcp/<MCP_TOKEN>`.
+3. **claude.ai / Claude desktop**: Settings → Connectors → Add custom
+   connector, paste the URL, leave OAuth fields empty.
+   **Claude Code**: `claude mcp add --transport http rns-update https://<your-host>/mcp/<MCP_TOKEN>`
+
+The token in the path is the only auth on `/mcp/` - it's exempt from
+`APP_PASSWORD` because MCP clients can't send Basic Auth. Treat the URL like
+a password; rotating `MCP_TOKEN` revokes it. Only the persistent server
+(local, Render, Northflank) serves it, not the Vercel functions.
+
 ## Deploying (Vercel)
 
 This repo needs no build step — Vercel's zero-config Node setup serves the
@@ -590,5 +616,6 @@ lib/basicAuth.js                HTTP Basic Auth check used by server.js (see "Au
 middleware.js                   Vercel Edge Middleware - the Vercel-side half of "Authentication", gates every route before it reaches api/ or the static files
 server.js                       Plain Node dev server (static files + /api/reports + /api/watchlist + /api/feed + /api/notify + /api/view)
 config/watchlist.js             Default company list - seeds a fresh browser, and fallback for /api/reports called with no `leis` param
+lib/mcpServer.js                MCP endpoint for Claude - see "Connecting Claude (MCP)"
 Dockerfile, .dockerignore       Fallback build path for Northflank (or anywhere else that wants a container) - see "Deploying (Northflank)"
 ```
