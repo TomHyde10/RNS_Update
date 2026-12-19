@@ -13,6 +13,7 @@ Remove the tag once the user confirms or corrects each one.
 |------|------|-------|
 | `rns-update` | FCA NSM filing watchlist web app (core) | Live at rns.tomhyde.co.uk (Northflank only) |
 | `notifications` | Email digests, Web Push, RSS | Built (.ics feed and per-report email removed, ADR-008) |
+| `company-tickers` | Searchable ticker per company | Built 2026-12-19; deploying |
 | `frontend-refresh` | Feed + watchlist page, trust history, new since last visit | Built and verified 2026-12-19; deploying |
 | `mcp-endpoint` | Read-only MCP server for Claude at `/mcp/<token>` | Live, 2026-12-19 |
 | `gilt-ladder` | Gilt ladder planner | Removed 2026-12-19 (ADR-005); `gilt_plans` table left in Postgres |
@@ -50,6 +51,11 @@ Report: `reviews/2026-12-19-optimisation-security-review.md`.
 - [x] README rewritten; QA + security review `reviews/2026-12-19-frontend-refresh-qa-security.md`
 - [x] Tests: 131, 130 pass, 1 skipped; browser suite 7/7
 - [ ] Live check after Northflank deploy
+
+## Company tickers (2026-12-19, ADR-009)
+- [x] Ticker column, defaults in `config/tickers.js`, page + search + MCP `tickers`
+- [x] Tests: 134, 133 pass, 1 skipped
+- [ ] User: confirm the ticker for JPMorgan Emerging Markets Dividend Income (549300OPJXU72JMCYU09) and spot-check defaults
 
 ## Blockers
 None.

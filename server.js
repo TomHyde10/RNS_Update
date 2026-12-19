@@ -31,6 +31,8 @@ for (const key of ['RESEND_API_KEY', 'NOTIFY_EMAIL_FROM', 'NOTIFY_EMAIL_TO', 'DA
 const { fetchReports, LEI_RE } = require('./lib/fetchReports');
 const { buildRssFeed } = require('./lib/buildFeed');
 const watchlist = require('./config/watchlist');
+const defaultTickers = require('./config/tickers');
+const { normaliseTicker } = require('./lib/ticker');
 const { checkBasicAuth, REALM, clientKey, retryAfterSeconds, recordFailure, recordSuccess } = require('./lib/basicAuth');
 const { sealView, openView, resolveReportQuery } = require('./lib/viewToken');
 const subscriptionStore = require('./lib/subscriptionStore');
@@ -312,7 +314,7 @@ async function handleRequest(req, res) {
 
   if (parsed.pathname === '/api/watchlist') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ companies: watchlist }));
+    res.end(JSON.stringify({ companies: watchlist, tickers: defaultTickers }));
     return;
   }
 
@@ -362,6 +364,7 @@ async function handleRequest(req, res) {
           // capped well short of any real column limit, just to stop an
           // absurdly long value from a malformed request.
           group: typeof c.group === 'string' ? c.group.trim().slice(0, 100) : '',
+          ticker: normaliseTicker(c.ticker),
         }));
       try {
         const companies = await watchlistStore.replaceCompanies(valid);

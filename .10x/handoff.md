@@ -1,14 +1,12 @@
 # Handoff
 
-**From:** QA + Security (frontend-refresh) — 2026-12-19
-**To:** DevOps/SRE: deploy and live check
+**From:** SDE (company-tickers, ADR-009) — 2026-12-19
+**To:** User check after deploy
 
-Built and verified: ADR-008 feed + watchlist page. What changed and why:
-`decisions/sde/frontend-refresh.md`. Review: `reviews/2026-12-19-frontend-refresh-qa-security.md`.
-Deploy/rollback: `decisions/devops/frontend-refresh.md`. Watch items: `decisions/sre/frontend-refresh.md`.
+Tickers built and tested: `decisions/sde/company-tickers.md`, schema note
+`decisions/dba/company-tickers.md`. Open: ticker for JPMorgan Emerging Markets
+Dividend Income (549300OPJXU72JMCYU09) is blank pending the user; defaults to be
+spot-checked in Edit companies.
 
-Live check: site is behind APP_PASSWORD, so from outside only check headers, that
-the new `index.html` is served (`id="type-chips"`), and that removed routes give
-401 (auth first), not 500. The user checks the page itself.
-
+frontend-refresh (ADR-008) is live; the user still to confirm the page.
 Still parked: backup schedules, `gilt_plans` drop, Murray International LEI.

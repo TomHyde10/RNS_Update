@@ -15,3 +15,5 @@
 - 2026-12-19: [mcp-auth](mcp-auth.md) — MCP header token + IP allowlist (ADR-007).
 
 - `frontend-refresh.md` — feed + watchlist redesign (ADR-008), 2026-12-19
+
+- `company-tickers.md` — ticker per company (ADR-009), 2026-12-19

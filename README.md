@@ -85,6 +85,12 @@ company name. If you only know an ISIN or name, look the LEI up at
 A trust with no saved name shows the name from its FCA filings, tidied
 (`MERCHANTS TRUST PLC(THE);` becomes "Merchants Trust PLC (The)").
 
+Each trust also shows its **ticker** (e.g. MRCH), in the watchlist, on feed
+rows, in its history header and in the CSV. The NSM has no ticker field, so
+defaults are kept by hand in `config/tickers.js`; set or change one in
+Edit companies (upper case, letters, digits and dots, up to 12 characters).
+Clearing a ticker shows the default again.
+
 Each company can carry a free-text **group** (e.g. "Income trusts",
 "Client A"), set in Menu → Edit companies, where you can also rename,
 disable or remove companies and export or import the list as JSON. The
@@ -103,8 +109,8 @@ a type tag and the time.
 - **Type chips**: All, Results (annual and half-year reports), Dividends,
   Portfolio, Other. The feed always loads every type (`all=1` on
   `/api/reports`), so switching chips makes no request.
-- **Search** (top bar, or press `/`): matches trust name, headline and
-  type, also without a request. Esc closes the menu or any open window.
+- **Search** (top bar, or press `/`): matches trust name, ticker, headline
+  and type, also without a request. Esc closes the menu or any open window.
 - **New since last visit**: filings you haven't opened sit in their own
   section above the feed, with **Mark all as seen**. Opening a filing
   (left or middle click, or the keyboard) marks it seen. Only filings
@@ -147,9 +153,9 @@ encrypted `v` token still open: their companies are added to your watchlist
   All and Other both give every type). Paste it into a feed reader
   (`lib/buildFeed.js`). With [encrypted view links](#encrypted-view-links)
   enabled, it carries one opaque token instead of readable LEIs.
-- **Download CSV**: the filings currently shown (trust, title, type, date,
-  link).
-- **Edit companies** and **Diagnostics** (the last request's metadata, for
+- **Download CSV**: the filings currently shown (trust, ticker, title, type,
+  date, link).
+- **Edit companies** (name, ticker, group, on/off, remove, export/import) and **Diagnostics** (the last request's metadata, for
   troubleshooting the NSM integration).
 
 ## Notifications
@@ -502,9 +508,10 @@ Content-Type: application/json
 server (`lib/mcpServer.js`, Streamable HTTP, stateless) so Claude can pull
 watchlist and report data directly. Tools:
 
-- `list_companies` - the watchlist (the database one when `DATABASE_URL` is
-  set, otherwise `config/watchlist.js`).
-- `search_reports` - same search as `/api/reports`: optional `leis`, `days`
+- `list_companies` - the watchlist with LEI, name and ticker (the database
+  one when `DATABASE_URL` is set, otherwise `config/watchlist.js`).
+- `search_reports` - same search as `/api/reports`: optional `leis` and/or
+  `tickers` (watchlist tickers; an unknown one is an error), `days`
   (1-1825, default 7), `categories`, `keyword`, plus `all_types: true` to get
   every filing in the window regardless of category.
 
@@ -677,8 +684,10 @@ lib/pushStore.js                Postgres-backed Web Push subscriptions - server.
 lib/webPush.js                  Thin VAPID/web-push wrapper - sends one push notification
 lib/sendPush.js                 Checks one push subscription for anything new and sends a push if so
 lib/basicAuth.js                HTTP Basic Auth check used by server.js
+lib/ticker.js                   Ticker validation shared by the API
 sw.js                            Service worker behind Web Push - handles 'push'/'notificationclick', nothing else
 server.js                       Plain persistent Node server: static files + every /api/* route + the digest/push scheduler + /mcp
+config/tickers.js               Default LSE ticker per LEI (ADR-009)
 config/watchlist.js             Default company list - seeds a fresh browser/shared watchlist, and the fallback for /api/reports called with no leis param
 lib/mcpServer.js                Read-only MCP endpoint for Claude (see "Connecting Claude (MCP)")
 Dockerfile, .dockerignore       Fallback build path for Northflank (or anywhere else that wants a container)

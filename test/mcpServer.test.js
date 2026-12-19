@@ -91,6 +91,14 @@ describe('/mcp', () => {
 
     const call = await (await rpc(URL_OK, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'list_companies', arguments: {} } })).json();
     assert.ok(call.result.structuredContent.companies.length > 0);
+    const merchants = call.result.structuredContent.companies.find((c) => c.lei === '5299008VJFXCUD2EG312');
+    assert.equal(merchants.ticker, 'MRCH');
+  });
+
+  it('search_reports refuses an unknown ticker before calling NSM', async () => {
+    const call = await (await rpc(URL_OK, { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'search_reports', arguments: { tickers: ['nope'] } } })).json();
+    const text = JSON.stringify(call);
+    assert.match(text, /Unknown ticker\(s\): NOPE/);
   });
 
   it('rejects GET with 405', async () => {
@@ -115,5 +123,16 @@ describe('ipAllowed', () => {
     assert.ok(ipAllowed('2001:db8::5', '2001:db8::/32'));
     assert.ok(ipAllowed('10.0.0.7', '10.0.0.7'));
     assert.ok(!ipAllowed('10.0.0.8', '10.0.0.7, junk'));
+  });
+});
+
+describe('normaliseTicker', () => {
+  const { normaliseTicker } = require('../lib/ticker.js');
+  it('upper-cases valid tickers and blanks anything else', () => {
+    assert.equal(normaliseTicker(' mrch '), 'MRCH');
+    assert.equal(normaliseTicker('BT.A'), 'BT.A');
+    assert.equal(normaliseTicker('<script>'), '');
+    assert.equal(normaliseTicker('ABCDEFGHIJKLM'), '');
+    assert.equal(normaliseTicker(42), '');
   });
 });

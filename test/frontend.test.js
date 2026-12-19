@@ -101,6 +101,23 @@ describe('frontend (browser)', () => {
     assert.equal(requests, 0);
   });
 
+  it('shows default tickers, matches them in search, and edits them', async () => {
+    assert.ok((await page.locator('.watchlist-item .ticker').allTextContents()).includes('MRCH'));
+    await page.fill('#search', 'mrch');
+    const trusts = await page.locator('#feed .filing-trust').allTextContents();
+    assert.ok(trusts.length > 0 && trusts.every((t) => t.includes('MRCH')));
+    await page.fill('#search', '');
+
+    await page.click('#menu-button');
+    await page.click('#edit-company-open');
+    const input = page.locator(`.edit-company-ticker[data-lei="${ED}"]`);
+    await input.fill(' edx ');
+    await input.dispatchEvent('change');
+    assert.equal(await input.inputValue(), 'EDX');
+    await page.keyboard.press('Escape');
+    assert.ok((await page.locator('.watchlist-item .ticker').allTextContents()).includes('EDX'));
+  });
+
   it('shows filings since tracking began as new; opening one marks it seen', async () => {
     await page.evaluate(() => localStorage.setItem('rns-tracking-since', new Date(Date.now() - 30 * 86400000).toISOString()));
     await page.reload();

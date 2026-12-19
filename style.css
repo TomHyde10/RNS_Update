@@ -213,6 +213,14 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
 .edit-company-group:hover { border-bottom-color: var(--border); }
 .edit-company-group:focus { border-bottom-color: var(--accent); outline: none; color: var(--fg); }
 
+/* Ticker (ADR-009): short, upper case, same underline treatment. */
+.edit-company-ticker {
+  flex: 0 0 4.5rem; min-width: 0; font: inherit; font-size: 0.85rem; text-transform: uppercase;
+  padding: 0.3rem 0; border: none; border-bottom: 1px solid transparent; background: none; color: var(--fg);
+}
+.edit-company-ticker:hover { border-bottom-color: var(--border); }
+.edit-company-ticker:focus { border-bottom-color: var(--accent); outline: none; }
+
 .edit-company-row .lei { color: var(--muted); font-size: 0.75rem; flex: 0 0 auto; white-space: nowrap; }
 
 .remove-company,
@@ -811,3 +819,10 @@ a.filing-title:visited { color: var(--fg); }
   .history-header:not([hidden]) ~ .feed .filing,
   .history-header:not([hidden]) ~ .new-section .filing { grid-template-columns: 0.6rem minmax(0, 1fr) auto; grid-template-areas: 'dot title time' 'dot tag tag'; }
 }
+
+/* Ticker label in the watchlist and on feed rows (ADR-009). */
+.ticker {
+  flex: 0 0 auto; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.03em;
+  color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.filing-trust .ticker { color: var(--fg); }

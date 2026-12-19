@@ -7,6 +7,8 @@ const SIDEBAR_WIDTH_DEFAULT = 280;
 const SIDEBAR_WIDTH_MIN = 200;
 const SIDEBAR_WIDTH_MAX = 480;
 const LEI_RE = /^[A-Z0-9]{20}$/;
+// Same rule as lib/ticker.js (ADR-009).
+const TICKER_RE = /^[A-Z0-9.]{1,12}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DEFAULT_CATEGORIES = ['Half-year Financial Report', 'Annual Financial Report'];
 // Seen keys kept in this browser when there's no database. The feed now
@@ -47,6 +49,9 @@ let autoRefreshTimer = null;
 // this file don't need to change - only the handful of functions that
 // populate or persist it do (this block, plus initWatchlist()).
 let watchlistCache = [];
+// LEI -> default ticker from config/tickers.js (via /api/watchlist), used
+// when a company's own ticker is blank.
+let defaultTickers = {};
 let watchlistBackend = 'local';
 
 function loadWatchlist() {
@@ -138,6 +143,10 @@ async function mergeDefaultsIntoWatchlist() {
     if (!res.ok) return;
 
     const data = await res.json();
+    if (data.tickers && typeof data.tickers === 'object') {
+      defaultTickers = Object.fromEntries(Object.entries(data.tickers)
+        .filter(([lei, t]) => LEI_RE.test(lei) && typeof t === 'string' && TICKER_RE.test(t)));
+    }
     const companies = Array.isArray(data.companies) ? data.companies : [];
     const defaults = companies
       .filter((c) => c && typeof c.lei === 'string' && LEI_RE.test(c.lei.toUpperCase()))
@@ -435,6 +444,27 @@ function renameCompany(lei, name) {
   saveWatchlist(watchlist);
 }
 
+function normaliseTicker(value) {
+  const t = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  return TICKER_RE.test(t) ? t : '';
+}
+
+// The company's own ticker, else the default; '' if neither.
+function tickerFor(lei) {
+  const company = loadWatchlist().find((c) => c.lei === lei);
+  return normaliseTicker(company && company.ticker) || defaultTickers[lei] || '';
+}
+
+// Returns the ticker actually stored, so the input can show what was kept.
+function setCompanyTicker(lei, value) {
+  const watchlist = loadWatchlist();
+  const company = watchlist.find((c) => c.lei === lei);
+  if (!company) return '';
+  company.ticker = normaliseTicker(value);
+  saveWatchlist(watchlist);
+  return company.ticker;
+}
+
 // Free-text sector/portfolio tag per company (e.g. "Income trusts",
 // "Client A") - purely a label for filtering the report list and for
 // building watchlist views (see GROUP_FILTER_KEY / views below), not a
@@ -474,7 +504,8 @@ function renderEditCompanyList() {
   const filterText = document.getElementById('edit-company-filter').value.trim().toLowerCase();
   const fullWatchlist = loadWatchlist();
   const watchlist = filterText
-    ? fullWatchlist.filter((c) => (c.name || '').toLowerCase().includes(filterText) || c.lei.toLowerCase().includes(filterText))
+    ? fullWatchlist.filter((c) => (c.name || '').toLowerCase().includes(filterText) || c.lei.toLowerCase().includes(filterText)
+      || tickerFor(c.lei).toLowerCase().includes(filterText))
     : fullWatchlist;
 
   listEl.innerHTML = '';
@@ -504,6 +535,7 @@ function renderEditCompanyList() {
     li.innerHTML = `
       <input type="checkbox" class="edit-company-toggle" data-lei="${escapeHtml(company.lei)}" ${enabled ? 'checked' : ''} aria-label="Include in searches" title="Include in searches" />
       <input type="text" class="edit-company-name" data-lei="${escapeHtml(company.lei)}" placeholder="${escapeHtml(company.lei)}" value="${escapeHtml(company.name || '')}" />
+      <input type="text" class="edit-company-ticker" data-lei="${escapeHtml(company.lei)}" placeholder="${escapeHtml(defaultTickers[company.lei] || 'Ticker')}" aria-label="Ticker" title="LSE ticker - shown in the watchlist and matched by search" maxlength="12" value="${escapeHtml(normaliseTicker(company.ticker))}" />
       <input type="text" class="edit-company-group" data-lei="${escapeHtml(company.lei)}" list="${groupListId}" placeholder="Group…" title="Sector/portfolio group - used to filter the report list and build views" value="${escapeHtml(company.group || '')}" />
       <span class="lei">${escapeHtml(company.lei)}</span>
       <button type="button" class="history-company" data-lei="${escapeHtml(company.lei)}" data-name="${escapeHtml(company.name || company.lei)}" aria-label="Filing history" title="Filing history">&#128337;</button>
@@ -523,6 +555,13 @@ function renderEditCompanyList() {
   listEl.querySelectorAll('.edit-company-name').forEach((input) => {
     input.addEventListener('change', () => {
       renameCompany(input.dataset.lei, input.value);
+      renderAll();
+    });
+  });
+
+  listEl.querySelectorAll('.edit-company-ticker').forEach((input) => {
+    input.addEventListener('change', () => {
+      input.value = setCompanyTicker(input.dataset.lei, input.value);
       renderAll();
     });
   });
@@ -859,9 +898,10 @@ function exportCsv() {
   const filings = visibleFilings();
   if (filings.length === 0) return;
 
-  const header = ['Company', 'Title', 'Category', 'Published At', 'URL'];
+  const header = ['Company', 'Ticker', 'Title', 'Category', 'Published At', 'URL'];
   const rows = filings.map((r) => [
     displayName(r.lei, r.company),
+    tickerFor(r.lei),
     r.title,
     r.category || '',
     r.publishedAt ? new Date(r.publishedAt).toLocaleString() : '',
@@ -1268,6 +1308,7 @@ function visibleFilings() {
   const q = state.q.trim().toLowerCase();
   return chipAndGroupFiltered(source, { applyGroup: !state.trust }).filter((f) => !q
     || displayName(f.lei, f.company).toLowerCase().includes(q)
+    || tickerFor(f.lei).toLowerCase().includes(q)
     || (f.title || '').toLowerCase().includes(q)
     || (f.category || '').toLowerCase().includes(q));
 }
@@ -1287,15 +1328,15 @@ function renderWatchlist() {
   const companies = loadWatchlist()
     .filter(isCompanyEnabled)
     .filter((c) => groupMatches(c.lei, groupByLei, groupFilter))
-    .map((c) => ({ lei: c.lei, name: displayName(c.lei, c.name) }))
+    .map((c) => ({ lei: c.lei, name: displayName(c.lei, c.name), ticker: tickerFor(c.lei) }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const counts = unseenCountsByLei();
   const total = companies.reduce((sum, c) => sum + (counts.get(c.lei) || 0), 0);
   const paused = loadWatchlist().filter((c) => !isCompanyEnabled(c)).length;
 
-  const item = (lei, name, count, extraClass = '') => `
+  const item = (lei, name, count, extraClass = '', ticker = '') => `
     <li><button type="button" class="watchlist-item${extraClass}${state.trust === lei ? ' is-selected' : ''}" data-lei="${escapeHtml(lei || '')}"${state.trust === lei ? ' aria-current="true"' : ''}>
-      <span class="watchlist-name">${escapeHtml(name)}</span>${count ? `<span class="watchlist-count" title="${count} unseen">${count}</span>` : ''}
+      <span class="watchlist-name">${escapeHtml(name)}</span>${ticker ? `<span class="ticker">${escapeHtml(ticker)}</span>` : ''}${count ? `<span class="watchlist-count" title="${count} unseen">${count}</span>` : ''}
     </button></li>`;
 
   if (loadWatchlist().length === 0) {
@@ -1303,7 +1344,7 @@ function renderWatchlist() {
     return;
   }
   listEl.innerHTML = item(null, 'All trusts', total, ' watchlist-all')
-    + companies.map((c) => item(c.lei, c.name, counts.get(c.lei) || 0)).join('')
+    + companies.map((c) => item(c.lei, c.name, counts.get(c.lei) || 0, '', c.ticker)).join('')
     + (paused ? `<li class="hint watchlist-paused">${paused} paused (Menu → Edit companies)</li>` : '');
   listEl.querySelectorAll('.watchlist-item').forEach((btn) => {
     btn.addEventListener('click', () => selectTrust(btn.dataset.lei || null));
@@ -1336,7 +1377,7 @@ function filingRow(f, { showTrust, byMonth }) {
   return `
     <li class="filing${unseen ? ' is-unseen' : ''}">
       <span class="filing-dot" aria-hidden="true"></span>
-      ${showTrust ? `<button type="button" class="filing-trust" data-lei="${escapeHtml(f.lei || '')}" title="Show this trust's history">${escapeHtml(displayName(f.lei, f.company))}</button>` : ''}
+      ${showTrust ? `<button type="button" class="filing-trust" data-lei="${escapeHtml(f.lei || '')}" title="Show this trust's history">${tickerFor(f.lei) ? `<span class="ticker">${escapeHtml(tickerFor(f.lei))}</span> ` : ''}${escapeHtml(displayName(f.lei, f.company))}</button>` : ''}
       ${href ? `<a class="filing-title" href="${escapeHtml(href)}" target="_blank" rel="noopener" data-key="${escapeHtml(f.key)}">${title}</a>` : `<span class="filing-title">${title}</span>`}
       <span class="tag tag-${chipFor(f.category)}" title="${escapeHtml(f.category || '')}">${escapeHtml(shortTypeLabel(f.category))}</span>
       <time class="filing-time"${valid ? ` datetime="${escapeHtml(date.toISOString())}" title="${escapeHtml(date.toLocaleString())}"` : ''}>${escapeHtml(when)}</time>
@@ -1367,7 +1408,8 @@ function renderHistoryHeader() {
   const company = loadWatchlist().find((c) => c.lei === state.trust);
   const sample = historyData.filings[0];
   document.getElementById('history-title').textContent = displayName(state.trust, (company && company.name) || (sample && sample.company));
-  document.getElementById('history-lei').textContent = `LEI ${state.trust}${company ? '' : ' · not in your watchlist'}`;
+  const ticker = tickerFor(state.trust);
+  document.getElementById('history-lei').textContent = `${ticker ? `${ticker} · ` : ''}LEI ${state.trust}${company ? '' : ' · not in your watchlist'}`;
   renderHistoryActivity(historyData.loaded ? historyData.filings : []);
 }
 
