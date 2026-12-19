@@ -602,8 +602,11 @@ figures". Stored in Postgres (`filing_figures`), so `DATABASE_URL` is needed.
   `dividend_per_share`, `gearing`, `ongoing_charge`, `nav_total_return`,
   `share_price_total_return`. Companies: `revenue`, `operating_profit`,
   `pre_tax_profit`, `eps`, `dividend_per_share`, `net_debt`. Up to 20 named
-  extras on top. Every value has a unit: `%`, `p`, `c`, `£`, `$`, `€`, `£m`,
-  `$m` or `€m`.
+  extras on top. Every value has a unit, given to the tool as a plain code
+  (`pct`, `p`, `c`, `GBP`, `USD`, `EUR`, `GBPm`, `USDm`, `EURm`) and stored and
+  shown as `%`, `p`, `c`, `£`, `$`, `€`, `£m`, `$m`, `€m`. `figures` is a list
+  of `{ id, value, unit }`; the tool definition is kept plain ASCII with flat
+  lists so every MCP client accepts it.
 - Each save names its filing, period end (YYYY-MM-DD) and period type
   (`annual`, `half-year`, `quarter`). The company must be on the watchlist.
 - Saving again for the same filing replaces the current values; the old ones

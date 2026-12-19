@@ -49,6 +49,14 @@ describe('validateFigures', () => {
     assert.deepEqual(row.extras, [{ name: 'Net assets', value: 1450, unit: '£m' }]);
   });
 
+  it('takes the MCP list form and plain unit codes, storing the symbols', () => {
+    const { row } = validateFigures({ ...base, figures: [{ id: 'nav_per_share', value: 561, unit: 'p' }, { id: 'discount', value: -4.2, unit: 'pct' }], extras: [{ name: 'Net assets', value: 830, unit: 'GBPm' }] }, 'trust');
+    assert.deepEqual(row.figures, { nav_per_share: { value: 561, unit: 'p' }, discount: { value: -4.2, unit: '%' } });
+    assert.deepEqual(row.extras, [{ name: 'Net assets', value: 830, unit: '£m' }]);
+    assert.match(validateFigures({ ...base, figures: [{ id: 'gearing', value: 1, unit: 'pct' }, { id: 'gearing', value: 2, unit: 'pct' }] }, 'trust').error, /twice/);
+    assert.match(validateFigures({ ...base, figures: 'nav 561' }, 'trust').error, /list of/);
+  });
+
   it('uses the company list for companies', () => {
     assert.ok(validateFigures({ ...base, figures: { revenue: { value: 1, unit: '$m' } } }, 'company').row);
     assert.match(validateFigures({ ...base, figures: { nav_per_share: { value: 1, unit: 'p' } } }, 'company').error, /Unknown figure "nav_per_share"/);
@@ -59,7 +67,7 @@ describe('validateFigures', () => {
     const fig = (f) => validateFigures({ ...base, figures: { eps: f } }, 'company').error;
     assert.match(fig({ value: '12', unit: 'p' }), /numeric value/);
     assert.match(fig({ value: NaN, unit: 'p' }), /numeric value/);
-    assert.match(fig({ value: 1, unit: 'GBP' }), /unit/);
+    assert.match(fig({ value: 1, unit: 'pounds' }), /unit/);
     assert.match(validateFigures({ ...base, period_end: '2026-02-30', figures: { eps: { value: 1, unit: 'p' } } }, 'company').error, /period_end/);
     assert.match(validateFigures({ ...base, period_end: '2999-01-01', figures: { eps: { value: 1, unit: 'p' } } }, 'company').error, /period_end/);
     assert.match(validateFigures({ ...base, period_type: 'monthly', figures: { eps: { value: 1, unit: 'p' } } }, 'company').error, /period_type/);

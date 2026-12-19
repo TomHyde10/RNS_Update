@@ -25,3 +25,8 @@
 - Go-live fix: `save_figures` didn't appear after deploy. `MCP_ALLOW_WRITES` wasn't in server.js's secret-file list
   (the way `MCP_TOKEN` is supplied) and only the exact value `1` counted. Now read from `/etc/secrets` too, accepts
   1/true/yes/on, and the startup log prints "MCP figure saving: on|off".
+- Go-live fix 2: with writes on, `save_figures` still didn't reach claude.ai or this session (both go through
+  Anthropic's connector service), while the other new tools did. It was the only tool with non-ASCII text (£ €),
+  a nested open-ended object schema and extra annotations. Rewritten plain: ASCII only, `figures` as a list of
+  `{ id, value, unit }`, units as codes (pct, p, c, GBP, USD, EUR, GBPm, USDm, EURm) mapped to the stored symbols;
+  only `readOnlyHint: false`. The object form is still accepted. Unconfirmed which trait was rejected.

@@ -96,11 +96,12 @@ describe('MCP key figures (ADR-012)', () => {
       const base = { lei: MRCH, filing_url: URL_OK, period_end: '2025-07-31', period_type: 'half-year' };
       const first = await call('save_figures', { ...base, figures: { nav_per_share: { value: 560.2, unit: 'p' } } });
       assert.equal(first.structuredContent.replaced, false);
-      const again = await call('save_figures', { ...base, figures: { nav_per_share: { value: 561, unit: 'p' } }, extras: [{ name: 'Net assets', value: 830, unit: '£m' }] });
+      const again = await call('save_figures', { ...base, figures: [{ id: 'nav_per_share', value: 561, unit: 'p' }], extras: [{ name: 'Net assets', value: 830, unit: 'GBPm' }] });
       assert.equal(again.structuredContent.replaced, true);
       const read = (await call('get_figures', { tickers: ['MRCH'] })).structuredContent;
       assert.equal(read.count, 1);
       assert.equal(read.figures[0].figures.nav_per_share.value, 561);
+      assert.deepEqual(read.figures[0].extras, [{ name: 'Net assets', value: 830, unit: '£m' }]);
       assert.equal(read.figures[0].name, 'Merchants Trust');
       assert.equal((await call('get_figures', { tickers: ['MRCH'], include_history: true })).structuredContent.count, 2);
     } finally {
