@@ -499,8 +499,9 @@ it if reports stop showing up.
    for) and attach browser-like headers.
 3. **Check the cache** — fresh → skip straight to step 6; stale-but-present
    → step 4 asks for only what's new; cold → step 4 asks for everything.
-4. **Call NSM** — POST the request; one call per company, never a
-   multi-company batch (batching is untested — see below).
+4. **Call NSM** — POST the request, one company at a time (never a
+   multi-company batch — batching is untested, see below), paging 1,000
+   filings per call until the window is covered.
 5. **Merge into the cache** — a delta fetch's results are merged with
    what was already cached, with the fresh copy winning on collision (e.g.
    an amended filing).
@@ -564,11 +565,18 @@ Content-Type: application/json
   Upload" PDF factsheet with `ContentVersionId`/`html_link` fields instead
   of the usual RNS/PRN shape). `normalise()` handles this by only relying on
   fields both shapes share.
-- **No pagination**: `size` per company scales with the chosen time period
-  (`resultsPerCompany()` in `lib/fetchReports.js`, ~15 items/day of
-  headroom, capped at 1000). Fine for normal filing volume, but an unusually
-  active company in a long window could still exceed it and silently miss
-  older items.
+- **Paging**: each company's filings are fetched 1,000 at a time using the
+  request's `from` offset (`fetchForLei()` in `lib/fetchReports.js`),
+  newest first, stopping at the end of the company's history or once a page
+  reaches back past the start of the requested window. NSM refuses offsets
+  beyond 10,000 filings per company, which is the hard limit. If any page
+  fails, the whole company fetch fails rather than caching a partial
+  history. A long window's first fetch can take 2–3 requests per company;
+  the cache absorbs repeats.
+- **NAV filings are excluded**: `Net Asset Value(s)` announcements are
+  dropped as they arrive from NSM and when read back from the cache
+  (`EXCLUDED_TYPES` in `lib/fetchReports.js`), so they never reach the
+  report list, digests, feeds, the calendar or MCP.
 - **Report-type matching is exact and case-insensitive**, not a substring
   match.
 - CORS headers in the real captured request (`Origin`/`Referer`) are
@@ -758,6 +766,5 @@ Dockerfile, .dockerignore       Fallback build path for Northflank (or anywhere 
   but a long time period with many watched companies could still make it
   sizeable.
 - See also [the NSM section](#api-integration-notes-the-nsm-search)'s own
-  list of caveats specific to that integration (untested batching,
-  no pagination beyond a generous cap, the occasional differently-shaped
-  filing).
+  list of caveats specific to that integration (untested batching, the
+  10,000-filing paging limit, the occasional differently-shaped filing).

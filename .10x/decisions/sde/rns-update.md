@@ -11,3 +11,8 @@
 - Also: header link (`index.html`) + `.app-link` CSS, `gilt:*` npm scripts and test glob, `.dockerignore` entry, `GILT_LADDER_DATA_DIR` in `.env.example`, README intro/contents/config rows/testing/layout/section.
 - Not done on purpose: `gilt_plans` table left in Postgres.
 - Verified: `npm test` 129 pass / 1 skipped; server serves `/`, `/app.js`, `/api/watchlist`; `/gilt-ladder/` → 404.
+
+## 2026-12-19: README paging fix, NAV script deleted
+- README: NSM step 4 now describes paging; the "No pagination" caveat replaced with how paging works (1,000/page, stop at window start, 10,000 hard limit, any failed page fails the fetch) and a new NAV-exclusion note; Known limitations cross-reference updated.
+- Deleted `scripts/phase0-check-headlines.js` (only probed NAV/dividend headlines; NAV is excluded per ADR-003). `scripts/` is now empty and gone.
+- No ADR: docs and a dead script, no architectural change. `npm test` 129 pass.

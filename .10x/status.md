@@ -24,9 +24,9 @@ Remove the tag once the user confirms or corrects each one.
 ## Open items found during discovery
 - [ ] Set `main` as GitHub default branch (currently `claude/compact-mode-9eihjg`) — user action, needs repo settings
 - [ ] No CI: tests only run locally (`npm test`)
-- [ ] README drift: "Known limitations" still says no pagination beyond a cap, and the history modal note predates paging
+- [x] README drift fixed: paging and NAV exclusion documented in the NSM section and Known limitations
 - [x] Removed `render.yaml`, `api/`, `middleware.js`; docs updated (ADR-004) — user confirmed Northflank only
-- [ ] `scripts/phase0-check-headlines.js` probes NAV data, which the app now excludes
+- [x] Deleted `scripts/phase0-check-headlines.js` (NAV probe)
 - [ ] No database backup policy on record (check Northflank Postgres addon backups)
 - [ ] Optional: `DROP TABLE gilt_plans;` (orphaned by ADR-005; irreversible, user's call)
 - [x] `DATABASE_URL` is set on Northflank (user-confirmed): cache, watchlist, digests, push persist

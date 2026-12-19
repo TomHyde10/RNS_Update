@@ -9,5 +9,4 @@
 - 2026-12-19: removed the Gilt Ladder (ADR-005). See [rns-update](rns-update.md).
 
 ## Tech debt
-- README "Known limitations" outdated after paging.
-- `scripts/phase0-check-headlines.js` targets NAV data now excluded.
+- None recorded. (README paging drift and the NAV probe script were cleared 2026-12-19.)
