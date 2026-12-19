@@ -1,11 +1,14 @@
 # Handoff
 
-**From:** Brainstorming (all roles) — 2026-12-19
-**To:** User review, then Strategy/Design for `frontend-refresh`
+**From:** QA + Security (frontend-refresh) — 2026-12-19
+**To:** DevOps/SRE: deploy and live check
 
-Spec: `.10x/specs/2026-12-19-frontend-refresh-design.md`. User choices: desktop-first;
-uses = new since last visit, one trust's history, browse all recent filings; remove
-saved views, calendar/due dates, per-row Send Notification; approach = feed + watchlist
-in plain JS. Waiting for the user to approve the spec before Phase 1.
+Built and verified: ADR-008 feed + watchlist page. What changed and why:
+`decisions/sde/frontend-refresh.md`. Review: `reviews/2026-12-19-frontend-refresh-qa-security.md`.
+Deploy/rollback: `decisions/devops/frontend-refresh.md`. Watch items: `decisions/sre/frontend-refresh.md`.
+
+Live check: site is behind APP_PASSWORD, so from outside only check headers, that
+the new `index.html` is served (`id="type-chips"`), and that removed routes give
+401 (auth first), not 500. The user checks the page itself.
 
 Still parked: backup schedules, `gilt_plans` drop, Murray International LEI.

@@ -11,3 +11,5 @@
 - External dependencies that can fail: FCA NSM search (undocumented), Resend, push services, Postgres.
 - Degradation is built in: partial NSM failure served with `failedLeis`; stale cache served when refresh fails.
 - Schedulers run in-process; a restart catches up on due digests at startup.
+
+- `frontend-refresh.md` — feed + watchlist redesign (ADR-008), 2026-12-19

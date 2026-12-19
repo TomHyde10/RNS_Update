@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Implementation — frontend-refresh (ADR-008); plan in decisions/engineering-manager/frontend-refresh.md
+**Phase:** Delivery — frontend-refresh (ADR-008); verified, pushing to main
 **Last updated:** 2026-12-19
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -12,7 +12,8 @@ Remove the tag once the user confirms or corrects each one.
 | Slug | What | State |
 |------|------|-------|
 | `rns-update` | FCA NSM filing watchlist web app (core) | Live at rns.tomhyde.co.uk (Northflank only) |
-| `notifications` | Email digests, Web Push, RSS, .ics feeds | Built |
+| `notifications` | Email digests, Web Push, RSS | Built (.ics feed and per-report email removed, ADR-008) |
+| `frontend-refresh` | Feed + watchlist page, trust history, new since last visit | Built and verified 2026-12-19; deploying |
 | `mcp-endpoint` | Read-only MCP server for Claude at `/mcp/<token>` | Live, 2026-12-19 |
 | `gilt-ladder` | Gilt ladder planner | Removed 2026-12-19 (ADR-005); `gilt_plans` table left in Postgres |
 
@@ -41,6 +42,14 @@ Report: `reviews/2026-12-19-optimisation-security-review.md`.
 - [x] mcp-auth live: `/mcp` needs Anthropic IP + header token; `/mcp/<token>` now hits the password prompt. 147 tests pass, 1 skipped.
 - [x] Connector re-added by the user with the header token; verified 2026-12-19: 30-day watchlist search (9 reports) and a 1,000-day search both work through Claude.
 - [ ] PARKED by user: watchlist LEI for Murray International (213800GCWBY7VAU5ZI70) has no FCA filings; FCA files it under 549300BP77JO5Y8LM553. Fix in the app's watchlist.
+
+## Frontend refresh (2026-12-19, ADR-008)
+- [x] Spec approved; strategy, design and planning notes written
+- [x] Server: `all=1`; due dates, calendar feed and `/api/notify` removed
+- [x] New page: watchlist, feed, chips, search, new since last visit, trust history
+- [x] README rewritten; QA + security review `reviews/2026-12-19-frontend-refresh-qa-security.md`
+- [x] Tests: 131, 130 pass, 1 skipped; browser suite 7/7
+- [ ] Live check after Northflank deploy
 
 ## Blockers
 None.

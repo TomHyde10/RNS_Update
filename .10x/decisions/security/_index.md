@@ -9,3 +9,5 @@
 - Review 2026-12-19: `reviews/2026-12-19-optimisation-security-review.md`. All findings S1–S8 fixed, plus S9 (pg pool errors crashed the app). Now: errors can't exit the process; login throttled (10/15 min per client); 1 MB body cap; nosniff/X-Frame-Options/Referrer-Policy/HSTS; push endpoints https only; DB error text not exposed.
 - Assumption to recheck if the hosting changes: the throttle trusts the rightmost X-Forwarded-For (one proxy hop).
 - 2026-12-19 mcp-auth (ADR-007): MCP token moved from URL to header; callers limited to Anthropic outbound ranges (shared by all Anthropic customers, so the token remains the access control). Live check confirmed the app sees the real client IP, which also confirms the login throttle's assumption.
+
+- `frontend-refresh.md` — feed + watchlist redesign (ADR-008), 2026-12-19

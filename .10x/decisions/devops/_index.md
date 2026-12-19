@@ -7,3 +7,5 @@
 - **No CI, by decision** (user, 2026-12-19): tests run locally with `npm test` before pushing. Don't propose CI again unless asked.
 - Deploy is Northflank's build-on-push; no staging; rollback = redeploy the previous commit in Northflank.
 - Deploy note (2026-12-19 review fixes): no new env vars. Optional `APP_URL` (e.g. `https://rns.tomhyde.co.uk`) makes RSS links exact; without it they follow `X-Forwarded-Proto`. First page load after deploy reads the cache from Postgres once.
+
+- `frontend-refresh.md` — feed + watchlist redesign (ADR-008), 2026-12-19

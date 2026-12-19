@@ -13,3 +13,5 @@
 - Login throttle assumes one proxy hop (see perf-security-pass.md).
 - None else recorded. (README paging drift and the NAV probe script were cleared 2026-12-19.)
 - 2026-12-19: [mcp-auth](mcp-auth.md) — MCP header token + IP allowlist (ADR-007).
+
+- `frontend-refresh.md` — feed + watchlist redesign (ADR-008), 2026-12-19
