@@ -25,6 +25,5 @@ module.exports = {
   '213800K6BRTXR7RNG709': 'RKW', // Rockwood Strategic
   'P31Q1NLTW35JJGHA4667': 'RCP', // RIT Capital Partners
   '213800GCWBY7VAU5ZI70': 'MYI', // Murray International
-  // 549300OPJXU72JMCYU09 (JPMorgan Emerging Markets Dividend Income): left
-  // blank until the user confirms which listed trust this is.
+  '549300OPJXU72JMCYU09': 'JEMI', // JPMorgan Emerging Markets Dividend Income (user-confirmed)
 };

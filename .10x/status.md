@@ -55,7 +55,8 @@ Report: `reviews/2026-12-19-optimisation-security-review.md`.
 ## Company tickers (2026-12-19, ADR-009)
 - [x] Ticker column, defaults in `config/tickers.js`, page + search + MCP `tickers`
 - [x] Tests: 134, 133 pass, 1 skipped
-- [ ] User: confirm the ticker for JPMorgan Emerging Markets Dividend Income (549300OPJXU72JMCYU09) and spot-check defaults
+- [x] JPMorgan Emerging Markets Dividend Income set to JEMI (user, 2026-12-19)
+- [ ] User: spot-check default tickers in Edit companies
 
 ## Blockers
 None.
