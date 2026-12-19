@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Discovery Complete — awaiting user confirmation of findings
+**Phase:** Implementation — ADR-004 (remove Render/Vercel deployment files)
 **Last updated:** 2026-12-19
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -25,7 +25,7 @@ Remove the tag once the user confirms or corrects each one.
 - [ ] Set `main` as GitHub default branch (currently `claude/compact-mode-9eihjg`) — user action, needs repo settings
 - [ ] No CI: tests only run locally (`npm test`)
 - [ ] README drift: "Known limitations" still says no pagination beyond a cap, and the history modal note predates paging
-- [ ] `render.yaml` / Vercel `api/` may be obsolete — deployment is Northflank; Vercel `api/` covers only 5 of ~25 routes
+- [ ] Remove `render.yaml`, `api/`, `middleware.js`; update docs (ADR-004) — user confirmed Northflank only
 - [ ] `scripts/phase0-check-headlines.js` probes NAV data, which the app now excludes
 - [ ] Unknown: is `DATABASE_URL` set on Northflank? Decides whether cache/watchlist/digests persist
 
