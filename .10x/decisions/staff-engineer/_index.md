@@ -9,3 +9,4 @@
 - Store modules duplicate small helpers (e.g. `sslOptions`) deliberately rather than share.
 - Tests: `node:test` + `assert/strict`; module fakes injected via `require.cache`; network mocked via `global.fetch`.
 - Known shortcuts are marked `// shortcut: <limit>, <when to upgrade>`.
+- 2026-12-19: [frontend-refresh](frontend-refresh.md) (ADR-008)

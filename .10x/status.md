@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Brainstorming — frontend-refresh spec written (`specs/2026-12-19-frontend-refresh-design.md`), awaiting user review
+**Phase:** Implementation — frontend-refresh (ADR-008); plan in decisions/engineering-manager/frontend-refresh.md
 **Last updated:** 2026-12-19
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
