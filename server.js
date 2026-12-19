@@ -1,5 +1,5 @@
 // The app's only server: serves the static frontend, every /api/* route,
-// and /mcp/<token>, and runs the background schedulers.
+// and /mcp, and runs the background schedulers.
 // Runs locally with `npm start` and in production on Northflank.
 const http = require('http');
 const fs = require('fs');
@@ -213,13 +213,21 @@ const server = http.createServer((req, res) => {
 });
 
 async function handleRequest(req, res) {
-  // MCP endpoint for Claude (lib/mcpServer.js). Checked before Basic Auth
-  // because MCP clients can't send it - the secret path token is the auth
-  // instead. Unknown/missing token gets the same 404 as any unknown path.
-  if (req.url.startsWith('/mcp/')) {
-    if (!mcpServer.tokenMatches(req.url.slice('/mcp/'.length).split('?')[0])) {
-      res.writeHead(404, { 'Content-Type': 'text/plain' });
-      res.end('Not found');
+  // MCP endpoint for Claude (lib/mcpServer.js, ADR-007). Checked before
+  // Basic Auth because MCP clients can't send it. Callers must come from an
+  // allowed IP (Anthropic's ranges by default) and send MCP_TOKEN in a header.
+  const mcpPath = req.url.split('?')[0];
+  if (mcpPath === '/mcp' || mcpPath === '/mcp/') {
+    const ip = clientKey(req);
+    if (!mcpServer.ipAllowed(ip)) {
+      console.warn(`MCP request refused: ${ip} isn't in MCP_ALLOWED_IPS`);
+      res.writeHead(403, { 'Content-Type': 'text/plain' });
+      res.end('Forbidden');
+      return;
+    }
+    if (!mcpServer.tokenMatches(mcpServer.requestToken(req.headers))) {
+      res.writeHead(401, { 'WWW-Authenticate': 'Bearer', 'Content-Type': 'text/plain' });
+      res.end('Unauthorized');
       return;
     }
     if (req.method !== 'POST') {

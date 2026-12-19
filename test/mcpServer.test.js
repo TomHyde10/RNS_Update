@@ -1,18 +1,28 @@
-// End-to-end check of the /mcp/<token> route in server.js: auth gate,
-// JSON-RPC handshake and tools/list. Doesn't call search_reports, which
+// End-to-end check of the /mcp route in server.js: IP allowlist and header
+// token (ADR-007), JSON-RPC handshake and tools/list. Doesn't call search_reports, which
 // would hit the live NSM API.
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 
 const TEST_PORT = 48174;
 const TOKEN = 'test-mcp-token-0123456789';
-const URL_OK = `http://localhost:${TEST_PORT}/mcp/${TOKEN}`;
+const URL_OK = `http://localhost:${TEST_PORT}/mcp`;
+// The server sits behind one proxy in production; the rightmost
+// X-Forwarded-For entry is the caller. This one is inside Anthropic's range.
+const ANTHROPIC_IP = '160.79.106.153';
 
-const rpc = (url, body) => fetch(url, {
+const rpc = (url, body, headers = {}) => fetch(url, {
   method: 'POST',
-  headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+  headers: {
+    'Content-Type': 'application/json',
+    Accept: 'application/json, text/event-stream',
+    'X-Forwarded-For': ANTHROPIC_IP,
+    Authorization: `Bearer ${TOKEN}`,
+    ...headers,
+  },
   body: JSON.stringify(body),
 });
+const PING = { jsonrpc: '2.0', id: 1, method: 'ping' };
 
 describe('/mcp', () => {
   let httpServer;
@@ -22,15 +32,44 @@ describe('/mcp', () => {
     process.env.MCP_TOKEN = TOKEN;
     process.env.APP_PASSWORD = 'set-so-we-know-mcp-bypasses-basic-auth';
     delete process.env.DATABASE_URL;
+    delete process.env.MCP_ALLOWED_IPS;
     httpServer = require('../server.js').server;
     if (!httpServer.listening) await new Promise((r) => httpServer.once('listening', r));
   });
 
   after(() => new Promise((resolve) => httpServer.close(resolve)));
 
-  it('404s on a wrong token', async () => {
-    const res = await rpc(`http://localhost:${TEST_PORT}/mcp/wrong`, { jsonrpc: '2.0', id: 1, method: 'ping' });
-    assert.equal(res.status, 404);
+  it('401s on a wrong or missing token', async () => {
+    assert.equal((await rpc(URL_OK, PING, { Authorization: 'Bearer wrong' })).status, 401);
+    assert.equal((await rpc(URL_OK, PING, { Authorization: '' })).status, 401);
+  });
+
+  it('accepts the token as X-Api-Key too', async () => {
+    assert.equal((await rpc(URL_OK, PING, { Authorization: '', 'X-Api-Key': TOKEN })).status, 200);
+  });
+
+  it('no longer accepts the token in the URL', async () => {
+    const res = await rpc(`http://localhost:${TEST_PORT}/mcp/${TOKEN}`, PING, { Authorization: '' });
+    assert.notEqual(res.status, 200);
+  });
+
+  it('403s callers outside the allowed IPs, even with the token', async () => {
+    assert.equal((await rpc(URL_OK, PING, { 'X-Forwarded-For': '8.8.8.8' })).status, 403);
+    // A forged Anthropic address on the left doesn't help: the proxy appends
+    // the real one on the right.
+    assert.equal((await rpc(URL_OK, PING, { 'X-Forwarded-For': `${ANTHROPIC_IP}, 8.8.8.8` })).status, 403);
+  });
+
+  it('MCP_ALLOWED_IPS overrides the ranges; "any" turns the check off', async () => {
+    process.env.MCP_ALLOWED_IPS = '8.8.8.0/24';
+    try {
+      assert.equal((await rpc(URL_OK, PING, { 'X-Forwarded-For': '8.8.8.8' })).status, 200);
+      assert.equal((await rpc(URL_OK, PING)).status, 403);
+      process.env.MCP_ALLOWED_IPS = 'any';
+      assert.equal((await rpc(URL_OK, PING, { 'X-Forwarded-For': '8.8.8.8' })).status, 200);
+    } finally {
+      delete process.env.MCP_ALLOWED_IPS;
+    }
   });
 
   it('initializes, echoing a supported protocol version', async () => {
@@ -55,6 +94,26 @@ describe('/mcp', () => {
   });
 
   it('rejects GET with 405', async () => {
-    assert.equal((await fetch(URL_OK)).status, 405);
+    const res = await fetch(URL_OK, { headers: { 'X-Forwarded-For': ANTHROPIC_IP, Authorization: `Bearer ${TOKEN}` } });
+    assert.equal(res.status, 405);
+  });
+});
+
+describe('ipAllowed', () => {
+  const { ipAllowed } = require('../lib/mcpServer.js');
+  it('matches both Anthropic ranges and IPv4-mapped IPv6', () => {
+    assert.ok(ipAllowed('160.79.104.1'));
+    assert.ok(ipAllowed('160.79.111.254'));
+    assert.ok(ipAllowed('153.61.223.9'));
+    assert.ok(ipAllowed('::ffff:160.79.106.153'));
+    assert.ok(!ipAllowed('160.79.112.1'));
+    assert.ok(!ipAllowed('127.0.0.1'));
+    assert.ok(!ipAllowed('unknown'));
+    assert.ok(!ipAllowed(''));
+  });
+  it('handles IPv6 entries and single addresses', () => {
+    assert.ok(ipAllowed('2001:db8::5', '2001:db8::/32'));
+    assert.ok(ipAllowed('10.0.0.7', '10.0.0.7'));
+    assert.ok(!ipAllowed('10.0.0.8', '10.0.0.7, junk'));
   });
 });

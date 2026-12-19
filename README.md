@@ -331,8 +331,8 @@ anything loads. Username defaults to `admin`; set `APP_USERNAME` to
 change it.
 
 `server.js` checks it on every request, before any routing
-(`lib/basicAuth.js`). The one exception is `/mcp/<MCP_TOKEN>`, which has
-its own token (see [Connecting Claude (MCP)](#connecting-claude-mcp)).
+(`lib/basicAuth.js`). The one exception is `/mcp`, which has
+its own token and IP check (see [Connecting Claude (MCP)](#connecting-claude-mcp)).
 
 Credentials are compared as SHA-256 digests in constant time, so response
 timing doesn't reveal how close a guess was. `/api/notify` also rejects any
@@ -476,7 +476,8 @@ section for full setup steps. Any of these can also be provided as a
 | `NOTIFY_EMAIL_TO` | Email recipient fallback | Required if `APP_PASSWORD` is unset. |
 | `APP_URL` | — | Adds a "manage preferences" link to digest email footers. |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | [Push notifications](#push-notifications) | Generate with `npx web-push generate-vapid-keys`. |
-| `MCP_TOKEN` | [Connecting Claude (MCP)](#connecting-claude-mcp) | Long random value; the token is the only auth on `/mcp/`. |
+| `MCP_TOKEN` | [Connecting Claude (MCP)](#connecting-claude-mcp) | Long random value, sent by Claude in a header. |
+| `MCP_ALLOWED_IPS` | [Connecting Claude (MCP)](#connecting-claude-mcp) | IPs/CIDRs allowed to call `/mcp`. Default: Anthropic's outbound ranges. `any` turns the check off. |
 | `SECRET_FILE_DIR` | — | Default `/etc/secrets`; see [secret files](#secret-files-instead-of-secret-variables). |
 
 ## API integration notes: the NSM search
@@ -594,7 +595,7 @@ watchlist and report data directly. Tools:
 - `list_companies` - the watchlist (the database one when `DATABASE_URL` is
   set, otherwise `config/watchlist.js`).
 - `search_reports` - same search as `/api/reports`: optional `leis`, `days`
-  (1-365, default 7), `categories`, `keyword`, plus `all_types: true` to get
+  (1-1825, default 7), `categories`, `keyword`, plus `all_types: true` to get
   every filing in the window regardless of category.
 
 MCP calls only go back to the NSM API for a company whose cached results
@@ -605,14 +606,26 @@ Setup:
 
 1. Set `MCP_TOKEN` to a long random value (`openssl rand -hex 32`). Add it on
    Northflank under the service's Environment (or as a secret file). The endpoint is off while it's unset.
-2. Your connector URL is `https://<your-host>/mcp/<MCP_TOKEN>`.
-3. **claude.ai / Claude desktop**: Settings → Connectors → Add custom
-   connector, paste the URL, leave OAuth fields empty.
-   **Claude Code**: `claude mcp add --transport http rns-update https://<your-host>/mcp/<MCP_TOKEN>`
+2. The connector URL is `https://<your-host>/mcp`, and the token goes in a
+   request header, never the URL: `Authorization: Bearer <MCP_TOKEN>` (or
+   `X-Api-Key: <MCP_TOKEN>`).
+3. **claude.ai / Claude desktop**: add a custom connector with that URL and
+   add the header in its settings; leave OAuth empty.
+   **Claude Code**: `claude mcp add --transport http rns-update https://<your-host>/mcp --header "Authorization: Bearer <MCP_TOKEN>"`
 
-The token in the path is the only auth on `/mcp/` - it's exempt from
-`APP_PASSWORD` because MCP clients can't send Basic Auth. Treat the URL like
-a password; rotating `MCP_TOKEN` revokes it.
+`/mcp` is exempt from `APP_PASSWORD` because MCP clients can't send Basic
+Auth. Instead (ADR-007):
+
+- Callers must come from `MCP_ALLOWED_IPS`, by default Anthropic's published
+  outbound ranges (`160.79.104.0/21`, `153.61.208.0/20`, from
+  https://platform.claude.com/docs/en/api/ip-addresses). Anyone else gets 403
+  and a `MCP request refused:` log line showing the address seen. Every
+  Anthropic customer shares those ranges, so the token is still what keeps
+  others out. If Anthropic adds ranges, set `MCP_ALLOWED_IPS` to the new list.
+- The caller's address is the rightmost `X-Forwarded-For` entry, added by
+  Northflank's proxy. If the hosting ever changes and every call gets 403,
+  set `MCP_ALLOWED_IPS=any` to switch the check off.
+- Rotating `MCP_TOKEN` revokes access; update the connector's header after.
 
 ## Deploying
 
@@ -755,7 +768,7 @@ lib/webPush.js                  Thin VAPID/web-push wrapper - sends one push not
 lib/sendPush.js                 Checks one push subscription for anything new and sends a push if so
 lib/basicAuth.js                HTTP Basic Auth check used by server.js
 sw.js                            Service worker behind Web Push - handles 'push'/'notificationclick', nothing else
-server.js                       Plain persistent Node server: static files + every /api/* route + the digest/push scheduler + /mcp/<token>
+server.js                       Plain persistent Node server: static files + every /api/* route + the digest/push scheduler + /mcp
 config/watchlist.js             Default company list - seeds a fresh browser/shared watchlist, and the fallback for /api/reports called with no leis param
 lib/mcpServer.js                Read-only MCP endpoint for Claude (see "Connecting Claude (MCP)")
 Dockerfile, .dockerignore       Fallback build path for Northflank (or anywhere else that wants a container)

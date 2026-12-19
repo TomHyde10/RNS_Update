@@ -17,8 +17,8 @@ Anthropic publishes the fixed outbound ranges connectors call from
 ## Decision
 - Endpoint moves to the fixed path `/mcp`. The token is accepted only in
   `Authorization: Bearer <MCP_TOKEN>` or `X-Api-Key: <MCP_TOKEN>`; wrong or
-  missing → 401. The old `/mcp/<token>` path is gone (404), so a token can
-  no longer appear in a URL.
+  missing → 401. The old `/mcp/<token>` path is gone (it now falls through
+  to the password prompt), so a token can no longer appear in a URL.
 - Before the token check, the caller's IP must be inside `MCP_ALLOWED_IPS`
   (comma-separated IPs/CIDRs; default = Anthropic's outbound ranges; `any`
   turns the check off). Outside → 403 and one log line with the IP seen.
