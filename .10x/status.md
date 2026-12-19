@@ -50,7 +50,7 @@ Report: `reviews/2026-12-19-optimisation-security-review.md`.
 - [x] New page: watchlist, feed, chips, search, new since last visit, trust history
 - [x] README rewritten; QA + security review `reviews/2026-12-19-frontend-refresh-qa-security.md`
 - [x] Tests: 131, 130 pass, 1 skipped; browser suite 7/7
-- [x] Live 2026-12-19: MCP `list_companies` returns `kind` (24 trusts). Page switch to be tried by the user
+- [ ] Live check after Northflank deploy
 
 ## Company tickers (2026-12-19, ADR-009)
 - [x] Ticker column, defaults in `config/tickers.js`, page + search + MCP `tickers`
