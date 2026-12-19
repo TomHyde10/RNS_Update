@@ -1,0 +1,152 @@
+// Browser test of the refreshed frontend (spec 2026-12-19, ADR-008): the real
+// server.js and index.html/app.js in headless Chromium, with a fake NSM.
+// Covers the feed, chips, search, "new" tracking, Mark all as seen, history
+// mode with Back, state in the URL, and no console errors.
+const { describe, it, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+
+const PORT = 48176;
+const BASE = `http://localhost:${PORT}`;
+const FE = '5299008VJFXCUD2EG312'; // in config/watchlist.js with no name, so the FCA name is shown tidied
+const ED = '549300HV0VXCRONER808';
+const DAY = 86400000;
+
+const ago = (ms) => new Date(Date.now() - ms).toISOString();
+const ITEMS = {
+  [FE]: [
+    { headline: 'Annual Report 2026', type: 'Annual Financial Report', at: 60 * 60 * 1000 },
+    { headline: 'Dividend Declaration', type: 'Dividend Declaration', at: DAY + 60 * 60 * 1000 },
+    { headline: 'Portfolio Update', type: 'Portfolio Update', at: 10 * DAY },
+    { headline: 'Half-year Report 2025', type: 'Half-year Financial Report', at: 200 * DAY },
+  ],
+  [ED]: [
+    { headline: 'Transaction in Own Shares', type: 'Transaction in Own Shares', at: 2 * 60 * 60 * 1000 },
+    { headline: 'Half-Year Results', type: 'Half-year Financial Report', at: 3 * DAY },
+  ],
+};
+const COMPANY = { [FE]: 'MERCHANTS TRUST PLC(THE);', [ED]: 'Edinburgh Investment Trust plc' };
+
+function fakeNsm(body) {
+  const criteria = (body.criteriaObj && body.criteriaObj.criteria) || [];
+  const leiCrit = criteria.find((c) => c.name === 'company_lei');
+  const lei = leiCrit && leiCrit.value[1];
+  const items = body.from > 0 ? [] : (ITEMS[lei] || []).map((it, i) => {
+    const when = ago(it.at);
+    return { _source: { lei, company: COMPANY[lei], headline: it.headline, type: it.type, disclosure_id: `${lei}-${i}`, publication_date: when, submitted_date: when, download_link: `NSM/test/${lei}-${i}.pdf` } };
+  });
+  return { hits: { hits: items } };
+}
+
+describe('frontend (browser)', () => {
+  let httpServer;
+  let browser;
+  let page;
+  const problems = [];
+
+  before(async () => {
+    process.env.PORT = String(PORT);
+    process.env.NSM_CACHE_TTL_MINUTES = '0';
+    delete process.env.APP_PASSWORD;
+    delete process.env.DATABASE_URL;
+    global.fetch = async (url, opts) => ({ ok: true, status: 200, json: async () => fakeNsm(JSON.parse(opts.body)) });
+    httpServer = require('../server.js').server;
+    if (!httpServer.listening) await new Promise((r) => httpServer.once('listening', r));
+
+    const { chromium } = require('playwright');
+    browser = await chromium.launch();
+    const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+    // Filing links point at data.fca.org.uk; never leave the machine.
+    await context.route(/^https?:\/\/(?!localhost)/, (route) => route.fulfill({ status: 200, body: 'ok' }));
+    page = await context.newPage();
+    page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); });
+    page.on('pageerror', (e) => problems.push(e.message));
+  });
+
+  after(async () => {
+    if (browser) await browser.close();
+    await new Promise((resolve) => httpServer.close(resolve));
+  });
+
+  const count = (sel) => page.locator(sel).count();
+  const feedRows = () => count('#feed .filing');
+  const newRows = () => count('#new-list .filing');
+
+  it('loads the feed grouped by day, with tidy names and nothing new on a first visit', async () => {
+    await page.goto(`${BASE}/`);
+    await page.waitForSelector('#feed .filing');
+    assert.equal(await feedRows(), 5); // the 200-day filing is outside 30 days
+    assert.equal(await page.isHidden('#new-section'), true);
+    assert.match(await page.textContent('#status'), /^5 filings · last 30 days/);
+    assert.ok((await page.locator('.feed-group-heading').allTextContents()).includes('Today'));
+    assert.ok((await page.locator('.watchlist-name').allTextContents()).includes('Merchants Trust PLC'));
+    assert.equal(await count('#calendar-button, #due-dates-pill, #views-manager, .send-notification'), 0);
+  });
+
+  it('filters by type chip and search without new requests, and keeps them in the URL', async () => {
+    let requests = 0;
+    const onRequest = (r) => { if (r.url().includes('/api/reports')) requests++; };
+    page.on('request', onRequest);
+    await page.click('.chip[data-type="dividends"]');
+    assert.equal(await feedRows(), 1);
+    await page.click('.chip[data-type="results"]');
+    assert.equal(await feedRows(), 2);
+    assert.match(page.url(), /type=results/);
+    await page.click('.chip[data-type="other"]');
+    assert.equal(await feedRows(), 1);
+    await page.click('.chip[data-type="all"]');
+    await page.fill('#search', 'own shares');
+    assert.equal(await feedRows(), 1);
+    await page.fill('#search', '');
+    page.off('request', onRequest);
+    assert.equal(requests, 0);
+  });
+
+  it('shows filings since tracking began as new; opening one marks it seen', async () => {
+    await page.evaluate(() => localStorage.setItem('rns-tracking-since', new Date(Date.now() - 30 * 86400000).toISOString()));
+    await page.reload();
+    await page.waitForSelector('#new-list .filing');
+    assert.equal(await newRows(), 5);
+    assert.equal(await page.textContent('.watchlist-all .watchlist-count'), '5');
+
+    const popup = page.waitForEvent('popup');
+    await page.click('#new-list a.filing-title >> nth=0');
+    await (await popup).close();
+    assert.equal(await newRows(), 4);
+    await page.reload();
+    await page.waitForSelector('#new-list .filing');
+    assert.equal(await newRows(), 4);
+  });
+
+  it('Mark all as seen clears the section and it stays cleared', async () => {
+    await page.click('#mark-seen');
+    assert.equal(await page.isHidden('#new-section'), true);
+    await page.reload();
+    await page.waitForSelector('#feed .filing');
+    assert.equal(await page.isHidden('#new-section'), true);
+    assert.equal(await count('.watchlist-count'), 0);
+  });
+
+  it('clicking a trust shows its year of history; Back returns to the feed', async () => {
+    await page.click(`.watchlist-item[data-lei="${FE}"]`);
+    await page.waitForSelector('#history-header:not([hidden])');
+    await page.waitForFunction(() => document.querySelectorAll('#feed .filing').length === 4);
+    assert.match(page.url(), new RegExp(`trust=${FE}`));
+    assert.equal(await page.textContent('#history-title'), 'Merchants Trust PLC');
+    assert.equal(await page.isHidden('#days-select'), true);
+
+    await page.goBack();
+    await page.waitForSelector('#history-header', { state: 'hidden' });
+    assert.equal(await feedRows(), 5);
+  });
+
+  it('restores history mode and chip from a bookmarked URL', async () => {
+    await page.goto(`${BASE}/?trust=${FE}&type=results`);
+    await page.waitForSelector('#history-header:not([hidden])');
+    await page.waitForFunction(() => document.querySelectorAll('#feed .filing').length === 2);
+    assert.equal(await page.getAttribute('.chip[data-type="results"]', 'aria-pressed'), 'true');
+  });
+
+  it('logged no console errors', () => {
+    assert.deepEqual(problems, []);
+  });
+});

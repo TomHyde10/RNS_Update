@@ -14,13 +14,12 @@ Static HTML/CSS/JS frontend served by a small persistent Node server
 - [Quick start](#quick-start)
 - [How it runs](#how-it-runs)
 - [Using the app](#using-the-app)
-  - [The watchlist and search settings](#the-watchlist-and-search-settings)
-  - [The report list](#the-report-list)
-  - [The filing calendar and estimated due dates](#the-filing-calendar-and-estimated-due-dates)
-  - [Sector/portfolio grouping and saved views](#sectorportfolio-grouping-and-saved-views)
-  - [Shareable links, the RSS feed, and the .ics feed](#shareable-links-the-rss-feed-and-the-ics-feed)
+  - [The watchlist](#the-watchlist)
+  - [The feed](#the-feed)
+  - [A trust's history](#a-trusts-history)
+  - [The address bar](#the-address-bar)
+  - [The menu](#the-menu)
 - [Notifications](#notifications)
-  - [Manual: the Send Notification button](#manual-the-send-notification-button)
   - [Automatic email digests](#automatic-email-digests)
   - [Push notifications](#push-notifications)
 - [Authentication](#authentication)
@@ -69,195 +68,109 @@ and hold a database connection pool for the shared watchlist, shared
 
 ## Using the app
 
-### The watchlist and search settings
+The page has three parts: a top bar, the **watchlist** on the left and the
+**feed** on the right (layout decided in `.10x/adrs/008-frontend-feed-layout.md`).
+Below 900px wide the watchlist folds away behind a "Watchlist" button and
+the feed takes the full width.
 
-Add a company by its **LEI** (Legal Entity Identifier, a 20-character
-code) — the NSM has no ISIN or ticker field at all, only LEI and company
-name, confirmed from a real search export. If you only know a company's
-ISIN or name, look up its LEI at
+### The watchlist
+
+Every trust you watch, with a count of its unseen filings. Click a trust to
+open its [history](#a-trusts-history); "All trusts" goes back to the feed.
+The **+** button adds a company by its **LEI** (Legal Entity Identifier, a
+20-character code). The NSM has no ISIN or ticker field, only LEI and
+company name. If you only know an ISIN or name, look the LEI up at
 [search.gleif.org](https://search.gleif.org/).
 
-Under "Search settings", choose a **time period** (24 hours to 90 days) and
-the **report types** to match: checkboxes for the four confirmed category
-names, plus an "Other report types" field for anything not listed
-(comma-separated, matched exactly against the filing's category — not a
-substring match, so `Half-year` alone won't match `"Half-year Financial
-Report"`). Clearing every checkbox and hitting Apply falls back to
-`"Half-year Financial Report, Annual Financial Report"` rather than
-matching nothing. These settings are saved to `localStorage` and sent to
-`/api/reports` as `days` and `categories` query params.
+A trust with no saved name shows the name from its FCA filings, tidied
+(`MERCHANTS TRUST PLC(THE);` becomes "Merchants Trust PLC (The)").
 
-### The report list
+Each company can carry a free-text **group** (e.g. "Income trusts",
+"Client A"), set in Menu → Edit companies, where you can also rename,
+disable or remove companies and export or import the list as JSON. The
+group selector under the watchlist limits both the watchlist and the feed
+to one group, or to "Ungrouped". It filters what's already loaded, so it
+makes no request. With the [shared watchlist](#the-shared-watchlist)
+enabled, groups are part of the shared rows and every visitor sees them.
 
-- **New-report highlighting** — a report that's appeared since your last
-  visit gets a "NEW" badge and a left-border highlight. Tracked as a set of
-  seen report keys: per-browser in `localStorage` by default (`SEEN_KEY` in
-  `app.js`, capped at the most recent 1000 entries), or shared across every
-  visitor when [shared "seen" tracking](#shared-seen-tracking) is enabled.
-  Either way, the very first load establishes a baseline silently — nothing
-  is flagged "new" the first time you ever see it.
-- **Cache visibility** — the status line shows a "refreshed at HH:MM:SS"
-  time and, when applicable, how many of your watched companies were served
-  from the [NSM result cache](#the-persistent-nsm-cache) rather than
-  freshly fetched.
-- **Download CSV** — exports the currently-displayed report list (company,
-  title, category, date, link) as a CSV file.
-- **Filter and sort** — a text box above the report list filters by company
-  or title client-side (no re-fetch); a dropdown reorders by date or company
-  name (persisted in `localStorage`). Both act purely on the in-memory list
-  the CSV export also reads from.
-- **Auto-refresh and in-tab notifications** — polls `/api/reports` on an
-  interval (5/15/30 minutes) via `setInterval` while the tab is open.
-  Turning it on requests browser notification permission; if granted, a
-  newly-seen report triggers an OS notification **only while the tab is in
-  the background** (a foreground tab already shows the "NEW" badge). This is
-  plain browser `Notification`, not push — it stops the moment the tab or
-  browser closes. See [Push notifications](#push-notifications) for the
-  alternative that doesn't.
-- **Per-company filing history** — the clock icon next to each watched
-  company opens a modal showing its full filing history for the last 365
-  days (every item NSM returns for it, not just ones matching your current
-  category filter).
-- **Manual theme toggle** — Auto/Light/Dark, persisted in `localStorage`,
-  overriding the `prefers-color-scheme` media query the app otherwise
-  follows.
-- **Export/import your watchlist** — "Export list" downloads your companies
-  as JSON; "Import list" reads one back in, merging new entries and skipping
-  ones you already have (by LEI) or that aren't validly formed.
+### The feed
 
-### The filing calendar and estimated due dates
+Every filing from your enabled trusts over the chosen period (1, 7, 14, 30
+or 90 days; 30 by default), newest first, grouped by day under sticky
+headings. Each row shows the trust, the headline (a link to the filing),
+a type tag and the time.
 
-The floating calendar button (bottom-right) opens a month grid
-superimposing recent filings and **estimated** Half-year/Annual due dates,
-for a user-editable subset of your watchlist and report types independent
-of the main list's own settings (`app.js`'s `openCalendarOverlay()`).
+- **Type chips**: All, Results (annual and half-year reports), Dividends,
+  Portfolio, Other. The feed always loads every type (`all=1` on
+  `/api/reports`), so switching chips makes no request.
+- **Search** (top bar, or press `/`): matches trust name, headline and
+  type, also without a request. Esc closes the menu or any open window.
+- **New since last visit**: filings you haven't opened sit in their own
+  section above the feed, with **Mark all as seen**. Opening a filing
+  (left or middle click, or the keyboard) marks it seen. Only filings
+  published after this browser started tracking (stored in
+  `localStorage` as `rns-tracking-since`, set on the first visit) can count
+  as new, so a first visit, or the first visit after this redesign, shows
+  an empty "new" section rather than months of old filings. Seen keys live
+  in `localStorage` (up to 5000) or, with a database, in
+  [shared "seen" tracking](#shared-seen-tracking).
+- **Status line**: when the list was refreshed and how many trusts came
+  from the [NSM result cache](#the-persistent-nsm-cache). The refresh
+  button in the top bar reloads.
 
-The estimate comes from `lib/dueDates.js`: this app has no visibility into
-any company's actual financial year-end, only when it last filed a
-Half-year or Annual report, so a due date is inferred from the FCA's
-Disclosure Guidance and Transparency Rules deadlines (annual within 4
-months of year-end, half-yearly within 3 months of period-end) applied to
-that company's own recurring cycle. A company with no prior filing of that
-type is flagged `unknown` rather than guessed at; otherwise it's `ok`,
-`due-soon` (within 30 days of the estimated deadline), or `overdue`. This is
-always surfaced as an estimate, never a claimed known deadline.
+### A trust's history
 
-The calendar's "Add to Calendar" link is a subscribable **`.ics` feed**
-(`lib/buildIcs.js`, served at `/api/calendar.ics`) carrying the same
-filings and due-date estimates as all-day events, so they show up
-alongside everything else in Google/Outlook/Apple Calendar too, on that
-app's own polling schedule rather than needing this site open. It uses the
-same `v`-token/readable-params handling as the RSS feed below.
+Clicking a trust (in the watchlist or on a feed row) shows its last 365
+days of filings of every type, grouped by month, with a short activity
+summary at the top. Chips and search still apply. "← All trusts", or the
+browser's Back button, returns to the feed.
 
-### Sector/portfolio grouping and saved views
+### The address bar
 
-Each company can be tagged with a free-text **group** (e.g. "Income
-trusts", "Client A", "Growth") from the Edit companies overlay, with
-autocomplete against groups already in use. A company with no group set
-shows up under "Ungrouped" wherever groups are listed. This is a label on
-the one watchlist, not a separate list — renaming a company or moving it
-between groups is a single edit, reflected everywhere that group is used.
-When the [shared watchlist](#the-shared-watchlist) is enabled, a company's
-group is part of its shared row, visible to every visitor; otherwise it
-lives alongside the rest of that browser's `localStorage` watchlist.
+The URL keeps the current view in readable params: `trust` (an LEI), `type`
+(a chip id), `days` and `q`, so a bookmark or the browser's Back button
+returns to the same view. Defaults are left out, so the plain address is
+the 30-day feed. Older links carrying `leis`/`days`/`categories` or an
+encrypted `v` token still open: their companies are added to your watchlist
+(never removed) and they're then replaced with the new params.
 
-The main report list's **Group** dropdown filters to one group (or
-"Ungrouped", or "All groups") — purely client-side over whatever's already
-loaded, the same way the text filter works.
+### The menu
 
-**Views** (the "Views" panel in the sidebar) are named, saved combinations
-of **group filter + time period + report types + keyword** — not a
-separate company list. Save the current combination, switch between saved
-views, update one to match the currently-applied settings, or delete it.
-Views live in `localStorage` only, **even when the watchlist itself is
-shared** — they're per-browser, and reference groups by name, so renaming
-or deleting the only group a view filters to leaves that view matching
-nothing until it's repointed.
-
-### Shareable links, the RSS feed, and the .ics feed
-
-The address bar always reflects your current companies/time-period/
-categories after a load (via `history.replaceState`, so it doesn't spam
-browser history) — copy it to bookmark or share a specific view. Opening
-either kind of link **only ever adds** those companies to your watchlist
-(or adopts the days/categories as your active settings) — it never removes
-or replaces anything already saved.
-
-The "RSS feed" link points at `/api/feed` with your current watchlist/
-time-period/category settings baked in — paste it into any feed reader to
-get "new report" notifications without this app needing to run its own
-pipeline (`lib/buildFeed.js`).
-
-By default both kinds of link carry your companies and settings as
-readable query params (`?leis=…&days=7&categories=…`). See [Encrypted view
-links](#encrypted-view-links) to replace that with a single opaque token.
+- **Notifications**: [automatic email digests](#automatic-email-digests).
+- **Push notifications: on/off**: see [Push notifications](#push-notifications).
+- **Auto-refresh**: reload every 5, 15 or 30 minutes while the tab is open.
+  If the browser allows notifications, a newly arrived filing raises one
+  while the tab is in the background. This is the plain browser
+  `Notification`, so it stops when the tab closes.
+- **Theme**: Auto, Light or Dark.
+- **RSS feed**: `/api/feed` for the current view (trusts, period and chip;
+  All and Other both give every type). Paste it into a feed reader
+  (`lib/buildFeed.js`). With [encrypted view links](#encrypted-view-links)
+  enabled, it carries one opaque token instead of readable LEIs.
+- **Download CSV**: the filings currently shown (trust, title, type, date,
+  link).
+- **Edit companies** and **Diagnostics** (the last request's metadata, for
+  troubleshooting the NSM integration).
 
 ## Notifications
 
-There are three separate ways this app can tell you about a report, each
-with its own requirements:
+There are three ways this app can tell you about a filing, each with its
+own requirements:
 
 | | Fires | Needs | Works with the tab/browser closed? |
 |---|---|---|---|
-| [Send Notification](#manual-the-send-notification-button) | On click, for one report | `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM` | n/a (manual) |
-| [Automatic email digests](#automatic-email-digests) | On a schedule you set | The above, plus `DATABASE_URL` | Yes — `server.js` only |
+| [Automatic email digests](#automatic-email-digests) | On a schedule you set | `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM`, `DATABASE_URL` | Yes — `server.js` only |
 | [Push notifications](#push-notifications) | The moment something new matches | `DATABASE_URL`, VAPID keys | Yes — `server.js` only |
-| Auto-refresh (see [above](#the-report-list)) | While polling | Nothing | No — stops when the tab closes |
-
-### Manual: the Send Notification button
-
-Each report in the list has a **Send Notification** button that emails a
-summary of it (company, title, type, publish date, link) on click, with the
-linked document attached as a PDF when the report has one.
-
-The attachment uses Resend's `path` attachment option — Resend fetches the
-document itself server-side from the report's `url`, rather than this app
-downloading and re-uploading it. Filename is taken from the URL when it
-looks like a real filename, otherwise falls back to `report.pdf`. Resend
-caps attachments at 40MB per email; what happens for an oversized or
-unreachable document isn't confirmed from a sandboxed environment with no
-network access — treat the first real oversized/broken link as the test.
-
-Sending goes through the [Resend](https://resend.com) API via their
-official Node SDK (`lib/sendNotification.js`, `/api/notify`), not SMTP:
-
-- **Server-side config (required)**: `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM`.
-  If either is missing, clicking the button shows an error naming which
-  one, rather than failing silently.
-- **Recipient**: the first click opens an overlay asking for the email that
-  should receive notifications, saved to that browser's `localStorage` and
-  sent as `to` on every request. **That per-browser recipient is only
-  honoured when `APP_PASSWORD` is set** — otherwise anyone with the URL
-  could use `/api/notify` to send mail from your verified domain to any
-  address. Without `APP_PASSWORD`, mail only ever goes to the server-side
-  `NOTIFY_EMAIL_TO` (required in that case), and a request naming any other
-  recipient is refused. With `APP_PASSWORD`, `NOTIFY_EMAIL_TO` becomes an
-  optional fallback for a request that doesn't supply its own `to`.
-
-**Setup**: sign up at [resend.com](https://resend.com) (free tier: 100
-emails/day, 3,000/month). For a `from` address, either use
-`onboarding@resend.dev` (Resend's shared sandbox — only delivers to the
-email you signed up with, fine for testing) or verify your own domain and
-use any address on it. Create an API key (Sending access is enough), then
-set `RESEND_API_KEY` and `NOTIFY_EMAIL_FROM` as environment variables (or
-[secret files](#deploying)). In the app's Send Notification overlay, set
-the recipient — this needs `APP_PASSWORD`; without it, set `NOTIFY_EMAIL_TO`
-instead and use that same address.
-
-This hasn't been exercised against the real Resend API from a
-network-isolated environment — the first real click after configuring
-credentials is effectively the integration test.
+| Auto-refresh (see [the menu](#the-menu)) | While polling | Nothing | No — stops when the tab closes |
 
 ### Automatic email digests
 
-The **Notifications** button (top-left) opens a subscription manager,
-independent of the manual flow above: each email address gets its own
+Menu → **Notifications** opens a subscription manager: each email address gets its own
 schedule, its own matrix of which companies and report types to watch, and
 an optional **keyword filter** (e.g. "delisting", "merger") — a filing
 mentioning that word is included even for a company/type combination the
-matrix hasn't otherwise selected (OR'd with the category match, matching
-the main report list's own Keyword field — see `matchesKeyword` in
-`lib/fetchReports.js`).
+matrix hasn't otherwise selected (OR'd with the category match — see
+`matchesKeyword` in `lib/fetchReports.js`).
 
 - **Daily** / **Monthly** send one collated email of everything matched
   since the last send, at a GMT time of day you choose (monthly always
@@ -297,11 +210,12 @@ and the browser vendor's own push service, so it keeps working with this
 site closed entirely.
 
 - **What it notifies for**: whichever companies are currently enabled in
-  your watchlist, and the current Search settings' report types/keyword.
-  Turning Push on snapshots those; changing your watchlist or settings
+  your watchlist, with the report types and keyword this browser last
+  saved (annual and half-year reports by default; since the redesign
+  these are no longer editable in the page). Changing your watchlist
   re-syncs an already-active subscription automatically
   (`maybeSyncPushSubscription()` in `app.js`). It does **not** follow the
-  Group filter or a saved view.
+  group selector or the type chips.
 - **Setup**: needs `DATABASE_URL` (subscriptions stored in Postgres, same
   database as digests — see `lib/pushStore.js`) plus a VAPID key pair:
   ```
@@ -325,7 +239,7 @@ Only relevant on `server.js` deployments, same as automatic digests.
 ## Authentication
 
 By default the whole app — every page and API route, including
-`/api/notify` — is open to anyone with the URL. Set `APP_PASSWORD` to
+is open to anyone with the URL. Set `APP_PASSWORD` to
 require an HTTP Basic Auth login (the browser's native prompt) before
 anything loads. Username defaults to `admin`; set `APP_USERNAME` to
 change it.
@@ -335,22 +249,15 @@ change it.
 its own token and IP check (see [Connecting Claude (MCP)](#connecting-claude-mcp)).
 
 Credentials are compared as SHA-256 digests in constant time, so response
-timing doesn't reveal how close a guess was. `/api/notify` also rejects any
-POST whose `Content-Type` isn't `application/json`: browsers resend cached
-Basic Auth credentials automatically, so without that check a hidden
-cross-site form could make a logged-in visitor's browser send email on
-their behalf. A JSON content type forces a CORS preflight, which this app
-never approves.
-
-Was added specifically to stop an anonymous visitor from triggering "Send
-Notification" (which sends real email from this deployment's verified
-domain) — protecting the whole app was simpler and more robust than gating
-that one endpoint alone.
+timing doesn't reveal how close a guess was. Every JSON POST route also
+rejects a `Content-Type` other than `application/json`: browsers resend
+cached Basic Auth credentials automatically, so without that check a hidden
+cross-site form could act as a logged-in visitor. A JSON content type
+forces a CORS preflight, which this app never approves.
 
 ## Encrypted view links
 
-By default, shareable links, the RSS feed URL, and the `.ics` calendar feed
-URL carry your companies and settings as readable query params. Anyone who
+By default the RSS feed URL carries your companies and settings as readable query params. Anyone who
 sees the URL can read them — including through browser history, hosting
 request logs, and link previews. Set `VIEW_TOKEN_SECRET` (at least 32
 characters, e.g. `openssl rand -base64 32`) to replace them with a single
@@ -366,11 +273,14 @@ encrypted `?v=<token>` param instead.
 - **What it doesn't do**: anyone who opens a link still sees that view —
   `APP_PASSWORD` is what controls actual access, not this. A token's length
   also hints at roughly how many companies it holds.
-- **Changing the secret breaks every existing encrypted link and RSS/`.ics`
-  subscription** — they'll show "Invalid view link" and need re-copying.
-- **Without it**, nothing changes: links stay readable, and readable links
-  keep working even after you enable it later (the address bar just
-  switches to the encrypted form on the next load).
+- **Changing the secret breaks every existing encrypted RSS subscription
+  and old encrypted bookmark** — they'll show "Invalid view link" and need
+  re-copying.
+- **Without it**, nothing changes: the link stays readable, and readable
+  links keep working after you enable it later.
+- **The address bar isn't encrypted.** Since the redesign it holds only
+  `trust`, `type`, `days` and `q` (see [The address bar](#the-address-bar)),
+  not your watchlist.
 
 ## Sharing data across browsers and devices (Postgres)
 
@@ -437,7 +347,7 @@ editable from any browser or device pointed at the same deployment:
 
 ### Shared "seen" tracking
 
-The "NEW" badge (see [The report list](#the-report-list)) is normally
+The "New since last visit" section (see [The feed](#the-feed)) is normally
 per-browser: what counts as "seen" lives in that browser's `localStorage`
 only. Setting `DATABASE_URL` makes it shared instead
 (`lib/seenStore.js`, table `seen_reports`) — a report one visitor has
@@ -472,7 +382,7 @@ section for full setup steps. Any of these can also be provided as a
 | `DATABASE_URL` | [Persistent cache, shared watchlist/seen tracking](#sharing-data-across-browsers-and-devices-postgres), [automatic digests](#automatic-email-digests), [push](#push-notifications) | Postgres connection string. |
 | `DATABASE_SSL_CA`, `DATABASE_SSL_VERIFY` | — | Only if your Postgres provider's TLS cert isn't in Node's default trust store. |
 | `NSM_CACHE_TTL_MINUTES` | — | Default `10`; `0` disables caching. |
-| `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM` | [Send Notification](#manual-the-send-notification-button), digests | Resend account + verified sender. |
+| `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM` | [Automatic email digests](#automatic-email-digests) | Resend account + verified sender. |
 | `NOTIFY_EMAIL_TO` | Email recipient fallback | Required if `APP_PASSWORD` is unset. |
 | `APP_URL` | — | Adds a "manage preferences" link to digest email footers. |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | [Push notifications](#push-notifications) | Generate with `npx web-push generate-vapid-keys`. |
@@ -577,7 +487,7 @@ Content-Type: application/json
 - **NAV filings are excluded**: `Net Asset Value(s)` announcements are
   dropped as they arrive from NSM and when read back from the cache
   (`EXCLUDED_TYPES` in `lib/fetchReports.js`), so they never reach the
-  report list, digests, feeds, the calendar or MCP.
+  feed, digests, RSS or MCP.
 - **Report-type matching is exact and case-insensitive**, not a substring
   match.
 - CORS headers in the real captured request (`Origin`/`Referer`) are
@@ -733,30 +643,30 @@ scheduler that shares its check loop:
   to run it — deliberately a separate env var from `DATABASE_URL`, so this
   suite can never accidentally run against a real database just because
   one happens to be configured for the app itself.
-- `test/fetchReports.test.js`, `test/dueDates.test.js`, `test/buildIcs.test.js`
-  — the NSM caching/delta-fetch logic, the due-date estimator, and the
-  `.ics` feed builder, all as pure functions with no network dependency.
+- `test/fetchReports.test.js` — the NSM caching/delta-fetch logic as pure
+  functions with no network dependency.
+- `test/frontend.test.js` — the page itself in headless Chromium against a
+  real in-process server with a fake NSM: feed, chips, search, new/seen,
+  history mode, bookmarked URLs and console errors.
+- `test/hardening.test.js`, `test/mcpServer.test.js` and the rest — security
+  headers, limits, removed routes, MCP auth and the smaller modules.
 
 Nothing else in the app (the NSM integration beyond what's unit-tested
-above, the frontend, CSV/RSS/`.ics` export, manual "Send Notification") has
+above, CSV/RSS export, the overlays) has
 automated coverage yet — this suite is scoped specifically to the
 recurring-notification systems and the pure logic modules that are cheap
 to test in isolation. `lib/watchlistStore.js`, `lib/seenStore.js`,
 `lib/pushStore.js`'s real Postgres CRUD, `lib/webPush.js`'s actual delivery
-through a push service, and `lib/sendNotification.js`'s send through Resend
-have no automated test of their own — the same "first real deploy/click is
+through a push service, and digest sending through Resend have no automated test of their own — the same "first real deploy/click is
 the real test" caveat as elsewhere in this document applies.
 
 ## Project layout
 
 ```
-index.html, style.css, app.js   Frontend: LEI watchlist manager + reports list (localStorage-backed unless the shared features below are enabled)
+index.html, style.css, app.js   Frontend: watchlist + filings feed + trust history (localStorage-backed unless the shared features below are enabled)
 lib/fetchReports.js             NSM search call + filtering + caching logic
-lib/viewToken.js                AES-256-GCM view tokens for shareable links, the RSS feed, and the .ics feed
+lib/viewToken.js                AES-256-GCM view tokens for the RSS feed link (and older shared links)
 lib/buildFeed.js                Builds the RSS 2.0 XML for /api/feed
-lib/buildIcs.js                 Builds the .ics calendar feed for /api/calendar.ics
-lib/dueDates.js                 Estimated Half-year/Annual due-date logic behind /api/due-dates and the filing calendar
-lib/sendNotification.js         Manual email sending via the Resend API
 lib/cacheStore.js               Optional Postgres-backed NSM cache (see "The persistent NSM cache")
 lib/watchlistStore.js           Optional Postgres-backed shared watchlist (see "The shared watchlist")
 lib/seenStore.js                Optional Postgres-backed shared "seen" tracking (see "Shared 'seen' tracking")
@@ -778,22 +688,18 @@ Dockerfile, .dockerignore       Fallback build path for Northflank (or anywhere 
 
 - **Auto-refresh's own in-tab notifications only run while the tab is
   open** — see [Notifications](#notifications) for the three alternatives
-  that don't (RSS, the `.ics` feed, and Push).
+  that don't (RSS, email digests and Push).
 - **Push notifications need both a database and a VAPID key pair** —
   without either, the Push button never appears rather than failing when
   clicked. Like automatic digests, the scheduler that checks and sends
   pushes only runs on `server.js` deployments.
-- **A push subscription mirrors your enabled watchlist and Search
-  settings, not the Group filter or a saved view.**
-- **Sector/portfolio groups and watchlist views are handled differently.**
-  A company's `group` tag is part of the shared watchlist row once
-  `DATABASE_URL` is set, and so is visible to every visitor — but **views
-  themselves always live in `localStorage`**, even then, so one browser's
-  saved views are invisible to another browser/device pointed at the same
-  shared watchlist.
+- **A push subscription mirrors your enabled watchlist and the stored
+  report types, not the group selector or the type chips.**
+- **"New since last visit" starts per browser.** The tracking start date
+  lives in `localStorage`, so a new browser or device starts with an empty
+  "new" section even when seen tracking is shared.
 - **The keyword digest filter matches only the filing's title** (NSM's
-  `headline` field), the same as the main report list's own Keyword field
-  — not the linked document's full text, which this app never downloads or
+  `headline` field) — not the linked document's full text, which this app never downloads or
   parses.
 - A stale browser `localStorage` entry from before the ISIN→LEI switch (an
   `isin` field instead of `lei`) is silently dropped on load rather than

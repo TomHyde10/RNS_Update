@@ -1,13 +1,7 @@
 const STORAGE_KEY = 'rns-watchlist';
 const SETTINGS_KEY = 'rns-settings';
 const SEEN_KEY = 'rns-seen-reports';
-const HISTORY_CACHE_KEY = 'rns-history-cache';
-const DUE_DATES_CACHE_KEY = 'rns-due-dates-cache';
-const SORT_KEY = 'rns-sort';
 const THEME_KEY = 'rns-theme';
-const NOTIFY_EMAIL_KEY = 'rns-notify-email';
-const WATCHLIST_COLLAPSED_KEY = 'rns-watchlist-collapsed';
-const SETTINGS_COLLAPSED_KEY = 'rns-settings-collapsed';
 const SIDEBAR_WIDTH_KEY = 'rns-sidebar-width';
 const SIDEBAR_WIDTH_DEFAULT = 280;
 const SIDEBAR_WIDTH_MIN = 200;
@@ -15,34 +9,34 @@ const SIDEBAR_WIDTH_MAX = 480;
 const LEI_RE = /^[A-Z0-9]{20}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DEFAULT_CATEGORIES = ['Half-year Financial Report', 'Annual Financial Report'];
-const KNOWN_CATEGORIES = ['Half-year Financial Report', 'Annual Financial Report', 'Dividend Declaration', 'Portfolio Update', 'Miscellaneous'];
-const MAX_SEEN = 1000;
-const SORT_OPTIONS = ['date-desc', 'date-asc', 'company-asc', 'company-desc'];
+// Seen keys kept in this browser when there's no database. The feed now
+// loads every filing type (ADR-008), so a 90-day window for ~25 trusts can
+// hold well over a thousand filings; a smaller cap would forget older ones
+// and show them as new again.
+const MAX_SEEN = 5000;
 const THEME_OPTIONS = ['auto', 'light', 'dark'];
-// Same TTL philosophy as the server's NSM cache (NSM_CACHE_TTL_MINUTES) but
-// entirely client-side: re-opening the same company's history within this
-// window reuses what's already in localStorage instead of hitting
-// /api/reports (and, on a cache miss server-side, the NSM API behind it)
-// again. Independent of the server cache - this is about avoiding the round
-// trip from the browser at all, not just avoiding the upstream NSM call.
-const HISTORY_CACHE_TTL_MINUTES = 10;
-const HISTORY_CACHE_TTL_MS = HISTORY_CACHE_TTL_MINUTES * 60 * 1000;
-// Entries older than this are dropped on save even if never re-requested,
-// so removing a company from your watchlist doesn't leave its history
-// cached in localStorage forever.
-const HISTORY_CACHE_PRUNE_MS = 24 * 60 * 60 * 1000;
-// Due status changes at most daily (it's derived from filing dates, not
-// anything minute-to-minute), so this is much longer-lived than the
-// history cache above - no point re-checking every page load.
-const DUE_DATES_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+const DAY_OPTIONS = [1, 7, 14, 30, 90];
+const DEFAULT_DAYS = 30;
+const HISTORY_DAYS = 365;
 
-let lastReports = [];
-let lastNewKeys = new Set();
+// Type chips (spec 2026-12-19). "Other" is everything the first three don't
+// claim; NAV filings never arrive (excluded server-side, ADR-003).
+const TYPE_CHIPS = [
+  { id: 'all', label: 'All' },
+  { id: 'results', label: 'Results', categories: ['Annual Financial Report', 'Half-year Financial Report'] },
+  { id: 'dividends', label: 'Dividends', categories: ['Dividend Declaration'] },
+  { id: 'portfolio', label: 'Portfolio', categories: ['Portfolio Update'] },
+  { id: 'other', label: 'Other' },
+];
+const SHORT_TYPE_LABELS = {
+  'annual financial report': 'Annual',
+  'half-year financial report': 'Half-year',
+  'dividend declaration': 'Dividend',
+  'portfolio update': 'Portfolio',
+};
+
 let autoRefreshTimer = null;
-let dueInfoByLei = {};
-let currentHistoryLei = null;
-let currentHistoryName = null;
-let currentHistoryItems = [];
+
 
 // Where the watchlist actually lives: 'server' once DATABASE_URL is set on
 // this deployment (shared across every visitor, survives everything - see
@@ -176,17 +170,17 @@ function loadSettings() {
       ? parseInt(parsed.autoRefreshMinutes, 10)
       : 0;
     const keyword = typeof parsed.keyword === 'string' ? parsed.keyword.trim() : '';
-    return { days: Number.isNaN(days) ? 7 : days, categories, autoRefreshMinutes, keyword };
+    return { days: parseDays(days, DEFAULT_DAYS), categories, autoRefreshMinutes, keyword };
   } catch {
-    return { days: 7, categories: DEFAULT_CATEGORIES, autoRefreshMinutes: 0, keyword: '' };
+    return { days: DEFAULT_DAYS, categories: DEFAULT_CATEGORIES, autoRefreshMinutes: 0, keyword: '' };
   }
 }
 
 function saveSettings(settings) {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   // Same reasoning as saveWatchlist()'s own call - a push subscription's
-  // categories/keyword should track Search settings, not just the
-  // companies watched.
+  // stored categories/keyword travel with it, not just the companies
+  // watched.
   maybeSyncPushSubscription();
 }
 
@@ -204,7 +198,7 @@ function reportKey(r) {
 // lib/seenStore.js), or 'local' (this browser's localStorage only)
 // otherwise. Decided once at startup by initSeenBackend() below, unlike
 // the watchlist there's no in-memory cache to keep in sync - loadSeen()/
-// saveSeen() are only ever used from the one async loadReports() flow, so
+// saveSeen() are only ever used from the async feed loads, so
 // they can just stay async themselves rather than needing that pattern.
 let seenBackend = 'local';
 
@@ -268,15 +262,6 @@ async function saveSeen(newKeys, previousSet) {
   localStorage.setItem(SEEN_KEY, JSON.stringify([...merged].slice(-MAX_SEEN)));
 }
 
-function loadSort() {
-  const v = localStorage.getItem(SORT_KEY);
-  return SORT_OPTIONS.includes(v) ? v : 'date-desc';
-}
-
-function saveSort(v) {
-  localStorage.setItem(SORT_KEY, v);
-}
-
 // Which sector/portfolio group (see setCompanyGroup() above) the main
 // report list is currently filtered to - 'all' (no filter) or one of
 // getGroups()'s values. Persisted like sort/theme, but also the thing a
@@ -306,25 +291,6 @@ function renderGroupFilterOptions() {
   if (select.value !== current) saveGroupFilter(select.value);
 }
 
-function sortReports(reports, sortBy) {
-  const arr = reports.slice();
-  switch (sortBy) {
-    case 'date-asc':
-      arr.sort((a, b) => new Date(a.publishedAt || 0) - new Date(b.publishedAt || 0));
-      break;
-    case 'company-asc':
-      arr.sort((a, b) => a.company.localeCompare(b.company));
-      break;
-    case 'company-desc':
-      arr.sort((a, b) => b.company.localeCompare(a.company));
-      break;
-    case 'date-desc':
-    default:
-      arr.sort((a, b) => new Date(b.publishedAt || 0) - new Date(a.publishedAt || 0));
-  }
-  return arr;
-}
-
 function loadTheme() {
   const t = localStorage.getItem(THEME_KEY);
   return THEME_OPTIONS.includes(t) ? t : 'auto';
@@ -346,28 +312,6 @@ function initTheme() {
   select.addEventListener('change', () => {
     localStorage.setItem(THEME_KEY, select.value);
     applyTheme(select.value);
-  });
-}
-
-// The Companies panel is a <details> element so it can be collapsed once a
-// watchlist is set up and rarely needs editing - state persisted the same
-// way as the other small UI preferences above (theme, sort, etc.).
-function initWatchlistCollapse() {
-  const details = document.getElementById('watchlist-manager');
-  details.open = localStorage.getItem(WATCHLIST_COLLAPSED_KEY) !== 'true';
-  details.addEventListener('toggle', () => {
-    localStorage.setItem(WATCHLIST_COLLAPSED_KEY, String(!details.open));
-  });
-}
-
-// Search settings is a <details> element too, but collapsed by default
-// (unlike Companies above) since it's set up once and rarely revisited -
-// only stays open across reloads once the user has explicitly opened it.
-function initSettingsCollapse() {
-  const details = document.getElementById('settings-manager');
-  details.open = localStorage.getItem(SETTINGS_COLLAPSED_KEY) === 'false';
-  details.addEventListener('toggle', () => {
-    localStorage.setItem(SETTINGS_COLLAPSED_KEY, String(!details.open));
   });
 }
 
@@ -426,605 +370,6 @@ function initSidebarResize() {
     e.preventDefault();
   });
 }
-
-function getNotifyEmail() {
-  return (localStorage.getItem(NOTIFY_EMAIL_KEY) || '').trim();
-}
-
-function setNotifyEmail(email) {
-  localStorage.setItem(NOTIFY_EMAIL_KEY, email.trim());
-}
-
-// Shows the "where should notifications go?" overlay. Resolves with the
-// saved email on Save, or null on Cancel - the caller decides what to do
-// with either outcome (e.g. proceed to send, or just leave settings as-is).
-function openNotifyEmailOverlay() {
-  return new Promise((resolve) => {
-    const overlay = document.getElementById('notify-email-overlay');
-    const form = document.getElementById('notify-email-form');
-    const input = document.getElementById('notify-email-input');
-    const errorEl = document.getElementById('notify-email-error');
-    const cancelBtn = document.getElementById('notify-email-cancel');
-
-    input.value = getNotifyEmail();
-    errorEl.hidden = true;
-    overlay.hidden = false;
-    input.focus();
-
-    function cleanup() {
-      overlay.hidden = true;
-      form.removeEventListener('submit', onSubmit);
-      cancelBtn.removeEventListener('click', onCancel);
-    }
-
-    function onSubmit(e) {
-      e.preventDefault();
-      const email = input.value.trim();
-      if (!EMAIL_RE.test(email)) {
-        errorEl.textContent = 'That doesn\'t look like a valid email address.';
-        errorEl.hidden = false;
-        return;
-      }
-      setNotifyEmail(email);
-      cleanup();
-      resolve(email);
-    }
-
-    function onCancel() {
-      cleanup();
-      resolve(null);
-    }
-
-    form.addEventListener('submit', onSubmit);
-    cancelBtn.addEventListener('click', onCancel);
-  });
-}
-
-// Per-company filing history cache, keyed by LEI: { [lei]: { items,
-// fetchedAt } }. Reused by openHistoryOverlay() to avoid re-fetching
-// /api/reports every time the same company's history is opened.
-function loadHistoryCache() {
-  try {
-    const raw = localStorage.getItem(HISTORY_CACHE_KEY);
-    const parsed = raw ? JSON.parse(raw) : {};
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveHistoryCache(cache) {
-  const now = Date.now();
-  const pruned = {};
-  for (const [lei, entry] of Object.entries(cache)) {
-    if (entry && now - entry.fetchedAt < HISTORY_CACHE_PRUNE_MS) pruned[lei] = entry;
-  }
-  localStorage.setItem(HISTORY_CACHE_KEY, JSON.stringify(pruned));
-}
-
-function loadDueDatesCache() {
-  try {
-    const raw = localStorage.getItem(DUE_DATES_CACHE_KEY);
-    const parsed = raw ? JSON.parse(raw) : null;
-    return parsed && typeof parsed === 'object' && parsed.dueInfo ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-// checkedLeis is stored alongside dueInfo (which - see lib/dueDates.js -
-// omits a LEI entirely when it genuinely has no matching filings, the same
-// shape as "never checked at all") so a newly-added company can be told
-// apart from one that was already checked and came back with nothing.
-function saveDueDatesCache(dueInfo, checkedLeis) {
-  localStorage.setItem(DUE_DATES_CACHE_KEY, JSON.stringify({ dueInfo, checkedLeis, fetchedAt: Date.now() }));
-}
-
-// Checks every enabled watchlist company's Half-year/Annual Financial
-// Report status (see lib/dueDates.js) - cached client-side since this
-// changes at most daily, so a normal page reload doesn't re-check it every
-// time. Not awaited from the startup sequence: this is a nice-to-have
-// indicator, not something the main report list should ever wait on.
-async function checkDueDates({ force = false } = {}) {
-  const enabledLeis = loadWatchlist().filter(isCompanyEnabled).map((c) => c.lei);
-  if (enabledLeis.length === 0) {
-    dueInfoByLei = {};
-    renderDueDatesPill();
-    return;
-  }
-
-  const cached = loadDueDatesCache();
-  const cacheCoversWatchlist = cached && enabledLeis.every((lei) => (cached.checkedLeis || []).includes(lei));
-  if (!force && cacheCoversWatchlist && Date.now() - cached.fetchedAt < DUE_DATES_CACHE_TTL_MS) {
-    dueInfoByLei = cached.dueInfo;
-    renderDueDatesPill();
-    return;
-  }
-
-  try {
-    const res = await fetch(`/api/due-dates?leis=${encodeURIComponent(enabledLeis.join(','))}`);
-    const { ok, data } = await parseJsonResponse(res);
-    if (!ok) return; // silently skip - this is a bonus indicator, not core functionality
-
-    dueInfoByLei = data.dueInfo || {};
-    saveDueDatesCache(dueInfoByLei, enabledLeis);
-    renderDueDatesPill();
-  } catch {
-    // Same reasoning as above - a failed due-date check shouldn't surface
-    // as an error anywhere the main report list is concerned with.
-  }
-}
-
-// Flattens dueInfoByLei into one row per flagged (due-soon/overdue)
-// report type, worst-first, with the company name resolved from the
-// current watchlist for display.
-function flaggedDueDates() {
-  const namesByLei = new Map(loadWatchlist().map((c) => [c.lei, c.name || c.lei]));
-  const rows = [];
-  for (const [lei, info] of Object.entries(dueInfoByLei)) {
-    for (const [key, label] of [['annual', 'Annual Financial Report'], ['halfYear', 'Half-year Financial Report']]) {
-      const entry = info[key];
-      if (entry && (entry.status === 'overdue' || entry.status === 'due-soon')) {
-        rows.push({ lei, name: namesByLei.get(lei) || lei, reportType: label, status: entry.status, lastFiledAt: entry.lastFiledAt });
-      }
-    }
-  }
-  rows.sort((a, b) => (a.status === b.status ? 0 : a.status === 'overdue' ? -1 : 1));
-  return rows;
-}
-
-function renderDueDatesPill() {
-  const pill = document.getElementById('due-dates-pill');
-  const rows = flaggedDueDates();
-  if (rows.length === 0) {
-    pill.hidden = true;
-    return;
-  }
-  pill.hidden = false;
-  pill.textContent = `⚠ ${rows.length} overdue/due soon`;
-}
-
-function renderDueDatesOverlay() {
-  const listEl = document.getElementById('due-dates-list');
-  const rows = flaggedDueDates();
-
-  listEl.innerHTML = '';
-  if (rows.length === 0) {
-    listEl.innerHTML = '<li class="hint">Nothing flagged right now.</li>';
-    return;
-  }
-
-  for (const row of rows) {
-    const li = document.createElement('li');
-    li.className = 'due-dates-row';
-    const lastFiled = row.lastFiledAt ? new Date(row.lastFiledAt).toLocaleDateString() : 'never seen';
-    li.innerHTML = `
-      <span class="due-dates-status due-dates-status-${row.status}">${row.status === 'overdue' ? 'Overdue' : 'Due soon'}</span>
-      <span class="due-dates-name">${escapeHtml(row.name)}</span>
-      <span class="due-dates-type">${escapeHtml(row.reportType)} - last filed ${escapeHtml(lastFiled)}</span>
-    `;
-    li.addEventListener('click', () => {
-      document.getElementById('due-dates-overlay').hidden = true;
-      openHistoryOverlay(row.lei, row.name);
-    });
-    listEl.appendChild(li);
-  }
-}
-
-document.getElementById('due-dates-pill').addEventListener('click', () => {
-  renderDueDatesOverlay();
-  document.getElementById('due-dates-overlay').hidden = false;
-});
-
-document.getElementById('due-dates-close').addEventListener('click', () => {
-  document.getElementById('due-dates-overlay').hidden = true;
-});
-
-// Filing calendar: a month grid superimposing recent filings and estimated
-// Half-year/Annual due dates (see lib/dueDates.js) for a user-editable
-// subset of the watchlist and report types - independent of the main
-// report list's own day-window/category settings, and independent of a
-// company's "enabled" checkbox in Edit companies (a company can be watched
-// here without being part of the active search). Which trusts/categories
-// are shown persists in localStorage across sessions; which month is
-// displayed does not.
-const CALENDAR_TRUSTS_KEY = 'rns-calendar-trusts';
-const CALENDAR_CATEGORIES_KEY = 'rns-calendar-categories';
-// Half-year/Annual have an actual filing deadline worth seeing at a
-// glance (see lib/dueDates.js); the other three are opt-in via the
-// category chips, since including them by default is exactly what made
-// the calendar unreadable - a handful of trusts filing NAV updates on
-// most weekdays buries everything else under "+N more".
-const CALENDAR_DEFAULT_CATEGORIES = ['Half-year Financial Report', 'Annual Financial Report'];
-// Half-year/Annual filings are sourced from calendarDueReportsByLei (up to
-// DUE_DATE_HISTORY_DAYS back - see server.js) instead of the 365-day
-// all-category fetch below, so they aren't artificially capped to the last
-// year just because every other category is.
-const CALENDAR_LONG_HISTORY_CATEGORIES = new Set(CALENDAR_DEFAULT_CATEGORIES);
-
-let calendarSelectedLeis = new Set();
-let calendarSelectedCategories = new Set();
-let calendarMonth = new Date();
-let calendarItemsByLei = {}; // lei -> this company's own filing history, last 365 days, every category
-let calendarDueReportsByLei = {}; // lei -> Half-year/Annual filings, up to several years back
-let calendarDueInfoByLei = {}; // lei -> { halfYear, annual } (see lib/dueDates.js's computeDueInfo)
-let calendarNamesByLei = {}; // lei -> best-known display name (see computeCalendarNamesByLei())
-
-function loadCalendarTrusts() {
-  try {
-    const raw = localStorage.getItem(CALENDAR_TRUSTS_KEY);
-    return raw ? new Set(JSON.parse(raw)) : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveCalendarTrusts() {
-  localStorage.setItem(CALENDAR_TRUSTS_KEY, JSON.stringify([...calendarSelectedLeis]));
-}
-
-// Only runs once, at startup - a saved selection (even an empty one, from
-// clicking "None") is always honoured as-is from then on; only a browser
-// that has never opened the calendar at all gets the "every currently
-// enabled company" default.
-function initCalendarTrusts() {
-  const saved = loadCalendarTrusts();
-  calendarSelectedLeis = saved || new Set(loadWatchlist().filter(isCompanyEnabled).map((c) => c.lei));
-}
-
-function loadCalendarCategories() {
-  try {
-    const raw = localStorage.getItem(CALENDAR_CATEGORIES_KEY);
-    return raw ? new Set(JSON.parse(raw)) : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveCalendarCategories() {
-  localStorage.setItem(CALENDAR_CATEGORIES_KEY, JSON.stringify([...calendarSelectedCategories]));
-}
-
-function initCalendarCategories() {
-  const saved = loadCalendarCategories();
-  calendarSelectedCategories = saved || new Set(CALENDAR_DEFAULT_CATEGORIES);
-}
-
-// Same cache (localStorage, keyed by LEI, see loadHistoryCache()/
-// saveHistoryCache() above) the filing history overlay uses, and the same
-// "last 365 days, every category" request shape - a trust already opened in
-// its own history view is very likely already cached here as a result, and
-// vice versa. A failed fetch falls back to whatever's cached (even if
-// stale) rather than showing nothing, and never throws - one bad LEI
-// shouldn't blank out every other selected trust's calendar entries.
-async function fetchCompanyHistoryItems(lei, { force = false } = {}) {
-  const cache = loadHistoryCache();
-  const cached = cache[lei];
-  const now = Date.now();
-  if (!force && cached && now - cached.fetchedAt < HISTORY_CACHE_TTL_MS) return cached.items;
-
-  try {
-    const query = await viewQueryString({ leis: lei, days: '365' });
-    const res = await fetch(`/api/reports?${query}`);
-    const { ok, data } = await parseJsonResponse(res);
-    if (!ok) return cached ? cached.items : [];
-
-    const items = (data.scannedItems || []).slice().sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt));
-    cache[lei] = { items, fetchedAt: now };
-    saveHistoryCache(cache);
-    return items;
-  } catch {
-    return cached ? cached.items : [];
-  }
-}
-
-async function loadCalendarData() {
-  const statusEl = document.getElementById('calendar-status');
-  const leis = [...calendarSelectedLeis];
-
-  if (leis.length === 0) {
-    calendarItemsByLei = {};
-    calendarDueReportsByLei = {};
-    calendarDueInfoByLei = {};
-    statusEl.hidden = false;
-    statusEl.textContent = 'No trusts selected - tick at least one below.';
-    return;
-  }
-
-  statusEl.hidden = false;
-  statusEl.textContent = 'Loading…';
-  try {
-    // /api/due-dates fetches Half-year/Annual over several years (see
-    // server.js's DUE_DATE_HISTORY_DAYS) and returns both the full filing
-    // list and the per-company "next due" summary in one call - the
-    // per-LEI fetch below stays at 365 days since it covers every other
-    // category too and those don't need years of backlog.
-    const [itemsPerLei, dueResult] = await Promise.all([
-      Promise.all(leis.map((lei) => fetchCompanyHistoryItems(lei))),
-      fetch(`/api/due-dates?leis=${encodeURIComponent(leis.join(','))}`)
-        .then(parseJsonResponse)
-        .catch(() => ({ ok: false, data: {} })),
-    ]);
-
-    calendarItemsByLei = {};
-    leis.forEach((lei, i) => { calendarItemsByLei[lei] = itemsPerLei[i]; });
-
-    calendarDueReportsByLei = {};
-    for (const r of (dueResult.ok && dueResult.data.reports) || []) {
-      if (!calendarDueReportsByLei[r.lei]) calendarDueReportsByLei[r.lei] = [];
-      calendarDueReportsByLei[r.lei].push(r);
-    }
-    calendarDueInfoByLei = (dueResult.ok && dueResult.data.dueInfo) || {};
-    calendarNamesByLei = computeCalendarNamesByLei(leis);
-    statusEl.hidden = true;
-  } catch (err) {
-    statusEl.hidden = false;
-    statusEl.textContent = `Failed to load: ${err.message || err}`;
-  }
-}
-
-// A trust with no name set in the watchlist (an empty name field) would
-// otherwise show as its bare 20-character LEI everywhere in this overlay -
-// falls back to the company name NSM itself returned on any of its already-
-// fetched filings (same idea as loadReports()'s own company-name
-// resolution), and only to the LEI if truly nothing else is known yet
-// (e.g. a trust with no filings at all in the fetched window).
-function computeCalendarNamesByLei(leis) {
-  const watchlistNames = new Map(loadWatchlist().map((c) => [c.lei, (c.name || '').trim()]));
-  const names = {};
-  for (const lei of leis) {
-    const watchlistName = watchlistNames.get(lei);
-    if (watchlistName) {
-      names[lei] = watchlistName;
-      continue;
-    }
-    const fromItems = (calendarItemsByLei[lei] || []).find((i) => i.company);
-    const fromDue = (calendarDueReportsByLei[lei] || []).find((r) => r.company);
-    names[lei] = (fromItems && fromItems.company) || (fromDue && fromDue.company) || lei;
-  }
-  return names;
-}
-
-function calendarDayKey(date) {
-  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-}
-
-// One entry per (trust, day) - a real filing on the day it published, or an
-// estimated due date (Half-year/Annual only) on the day it's estimated for,
-// whether that's already in the past (overdue) or still ahead - filtered
-// down to calendarSelectedCategories throughout, so an unticked category
-// contributes neither its filed dots nor (for Half-year/Annual) its due
-// estimate. Grouped by day key for O(1) lookup while building the grid.
-function buildCalendarDayEvents() {
-  const byDay = new Map();
-
-  const addEvent = (date, event) => {
-    if (!date || Number.isNaN(date.getTime())) return;
-    const key = calendarDayKey(date);
-    if (!byDay.has(key)) byDay.set(key, []);
-    byDay.get(key).push(event);
-  };
-
-  for (const lei of calendarSelectedLeis) {
-    const name = calendarNamesByLei[lei] || lei;
-
-    for (const item of calendarItemsByLei[lei] || []) {
-      if (CALENDAR_LONG_HISTORY_CATEGORIES.has(item.type)) continue;
-      if (!calendarSelectedCategories.has(item.type)) continue;
-      addEvent(item.publishedAt ? new Date(item.publishedAt) : null, {
-        type: 'filed', lei, name, category: item.type, url: item.url,
-      });
-    }
-
-    for (const report of calendarDueReportsByLei[lei] || []) {
-      if (!calendarSelectedCategories.has(report.category)) continue;
-      addEvent(report.publishedAt ? new Date(report.publishedAt) : null, {
-        type: 'filed', lei, name, category: report.category, url: report.url,
-      });
-    }
-
-    const due = calendarDueInfoByLei[lei];
-    if (!due) continue;
-    for (const [key, label] of [['halfYear', 'Half-year Financial Report'], ['annual', 'Annual Financial Report']]) {
-      if (!calendarSelectedCategories.has(label)) continue;
-      const entry = due[key];
-      if (entry && entry.dueDate) {
-        addEvent(new Date(entry.dueDate), { type: 'due', lei, name, category: label, status: entry.status });
-      }
-    }
-  }
-  return byDay;
-}
-
-// Renders the currently selected month only - Monday-start (weekday header
-// is static markup in index.html), padded with the trailing days of the
-// previous/next month so every week row is a full 7 days.
-function renderCalendarGrid() {
-  const year = calendarMonth.getFullYear();
-  const month = calendarMonth.getMonth();
-  document.getElementById('calendar-month-label').textContent = calendarMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-
-  const byDay = buildCalendarDayEvents();
-  const firstWeekday = (new Date(year, month, 1).getDay() + 6) % 7; // Mon=0..Sun=6
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const totalCells = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
-  const today = new Date();
-
-  const gridEl = document.getElementById('calendar-grid');
-  gridEl.innerHTML = '';
-
-  const maxShown = 3;
-  for (let i = 0; i < totalCells; i++) {
-    const cellDate = new Date(year, month, i - firstWeekday + 1);
-    const inMonth = cellDate.getMonth() === month;
-    const events = byDay.get(calendarDayKey(cellDate)) || [];
-    const shown = events.slice(0, maxShown);
-
-    const cell = document.createElement('div');
-    cell.className = `calendar-cell${inMonth ? '' : ' calendar-cell-out'}${inMonth && cellDate.toDateString() === today.toDateString() ? ' calendar-cell-today' : ''}`;
-    cell.innerHTML = `
-      <span class="calendar-cell-date">${cellDate.getDate()}</span>
-      <div class="calendar-cell-events">
-        ${shown.map((e) => `
-          <button type="button" class="calendar-event" data-lei="${escapeHtml(e.lei)}" data-name="${escapeHtml(e.name)}" title="${escapeHtml(e.name)} - ${escapeHtml(e.category || '')}${e.type === 'due' ? ' (estimated)' : ''}">
-            <span class="calendar-dot calendar-dot-${e.type === 'due' ? 'due' : 'filed'}"></span>${escapeHtml(e.name)}
-          </button>
-        `).join('')}
-        ${events.length > maxShown ? `<span class="calendar-more">+${events.length - maxShown} more</span>` : ''}
-      </div>
-    `;
-    gridEl.appendChild(cell);
-  }
-
-  // Opens that trust's full history, same as clicking a due-dates-overlay
-  // row does - closes this overlay first rather than stacking, since
-  // there's nothing left to do here once you've jumped to one trust's
-  // detail view.
-  gridEl.querySelectorAll('.calendar-event').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.getElementById('calendar-overlay').hidden = true;
-      openHistoryOverlay(btn.dataset.lei, btn.dataset.name);
-    });
-  });
-}
-
-// Toggle chips rather than the old checkbox-per-row list - a wrapped row
-// of pills reads as a compact filter strip under the grid (see
-// .calendar-trusts in style.css), matching the category chips above it,
-// instead of a second tall panel competing with the grid for space.
-function renderCalendarTrustsList() {
-  const listEl = document.getElementById('calendar-trusts-list');
-  const watchlist = loadWatchlist();
-
-  listEl.innerHTML = '';
-  if (watchlist.length === 0) {
-    listEl.innerHTML = '<li class="hint">Add companies to your watchlist first.</li>';
-    return;
-  }
-
-  for (const company of watchlist) {
-    const isActive = calendarSelectedLeis.has(company.lei);
-    const name = company.name || calendarNamesByLei[company.lei] || company.lei;
-    const li = document.createElement('li');
-    li.innerHTML = `<button type="button" class="calendar-trust-chip${isActive ? ' is-active' : ''}" data-lei="${escapeHtml(company.lei)}">${escapeHtml(name)}</button>`;
-    listEl.appendChild(li);
-  }
-
-  listEl.querySelectorAll('.calendar-trust-chip').forEach((chip) => {
-    chip.addEventListener('click', async () => {
-      const lei = chip.dataset.lei;
-      if (calendarSelectedLeis.has(lei)) calendarSelectedLeis.delete(lei);
-      else calendarSelectedLeis.add(lei);
-      chip.classList.toggle('is-active');
-      saveCalendarTrusts();
-      await loadCalendarData();
-      renderCalendarTrustsList();
-      renderCalendarGrid();
-      updateCalendarIcsLink();
-    });
-  });
-}
-
-function renderCalendarCategoryChips() {
-  document.querySelectorAll('.calendar-category-chip').forEach((chip) => {
-    chip.classList.toggle('is-active', calendarSelectedCategories.has(chip.dataset.category));
-  });
-}
-
-// Keeps "Add to Calendar" pointed at exactly the current trust/category
-// selection - reusing viewQueryString() so an encrypted `v` token is used
-// when VIEW_TOKEN_SECRET is set, same as the main report list's own RSS
-// feed link. Disabled (no href, dimmed via [aria-disabled] - see
-// style.css) rather than pointing at an empty feed when nothing is
-// selected to subscribe to.
-async function updateCalendarIcsLink() {
-  const linkEl = document.getElementById('calendar-ics-link');
-  const leis = [...calendarSelectedLeis].join(',');
-  const categories = [...calendarSelectedCategories].join(',');
-
-  if (!leis || !categories) {
-    linkEl.removeAttribute('href');
-    linkEl.setAttribute('aria-disabled', 'true');
-    return;
-  }
-
-  try {
-    const query = await viewQueryString({ leis, days: '365', categories });
-    linkEl.href = `/api/calendar.ics?${query}`;
-    linkEl.removeAttribute('aria-disabled');
-  } catch {
-    linkEl.removeAttribute('href');
-    linkEl.setAttribute('aria-disabled', 'true');
-  }
-}
-
-async function openCalendarOverlay() {
-  document.getElementById('calendar-overlay').hidden = false;
-  renderCalendarTrustsList();
-  renderCalendarCategoryChips();
-  await loadCalendarData();
-  renderCalendarTrustsList();
-  renderCalendarGrid();
-  updateCalendarIcsLink();
-}
-
-document.getElementById('calendar-button').addEventListener('click', openCalendarOverlay);
-
-document.getElementById('calendar-close').addEventListener('click', () => {
-  document.getElementById('calendar-overlay').hidden = true;
-});
-
-document.getElementById('calendar-prev').addEventListener('click', () => {
-  calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1);
-  renderCalendarGrid();
-});
-
-document.getElementById('calendar-next').addEventListener('click', () => {
-  calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1);
-  renderCalendarGrid();
-});
-
-document.getElementById('calendar-today').addEventListener('click', () => {
-  calendarMonth = new Date();
-  renderCalendarGrid();
-});
-
-document.getElementById('calendar-trusts-all').addEventListener('click', async () => {
-  calendarSelectedLeis = new Set(loadWatchlist().map((c) => c.lei));
-  saveCalendarTrusts();
-  renderCalendarTrustsList();
-  await loadCalendarData();
-  renderCalendarTrustsList();
-  renderCalendarGrid();
-  updateCalendarIcsLink();
-});
-
-document.getElementById('calendar-trusts-none').addEventListener('click', async () => {
-  calendarSelectedLeis = new Set();
-  saveCalendarTrusts();
-  renderCalendarTrustsList();
-  await loadCalendarData();
-  renderCalendarTrustsList();
-  renderCalendarGrid();
-  updateCalendarIcsLink();
-});
-
-// Category chips are static markup (unlike the trust chips above, never
-// re-created), so their listeners are wired once here - purely a
-// client-side filter over already-loaded data, so no re-fetch needed, just
-// a grid re-render (updateCalendarIcsLink() still needs the network,
-// since the ics feed's `categories` param changes).
-document.querySelectorAll('.calendar-category-chip').forEach((chip) => {
-  chip.addEventListener('click', () => {
-    const category = chip.dataset.category;
-    if (calendarSelectedCategories.has(category)) calendarSelectedCategories.delete(category);
-    else calendarSelectedCategories.add(category);
-    saveCalendarCategories();
-    renderCalendarCategoryChips();
-    renderCalendarGrid();
-    updateCalendarIcsLink();
-  });
-});
 
 // Reads a fetch Response as JSON, but tolerates a body that isn't valid
 // JSON (a plain-text 404 from a route that doesn't exist - e.g. a dev
@@ -1124,28 +469,6 @@ function companyGroupByLei() {
 // searches, greyed out when off), an editable name field (renaming wasn't
 // possible at all before - only add/remove), the LEI for reference, and
 // the history/remove actions.
-// A rename only changes which name a company's already-fetched reports
-// display under - it doesn't change what reports exist - so this patches
-// lastReports in place and re-renders, instead of the full loadReports()
-// network round-trip every other watchlist edit (add/remove/toggle) needs.
-// That full reload firing on every single name field's blur is what made
-// the report table behind the Edit companies overlay visibly reload/flicker
-// while renaming several companies in a row.
-function updateReportsCompanyName(lei, name) {
-  if (lastReports.length === 0) return;
-  const resolved = name.trim();
-  let changed = false;
-  for (const report of lastReports) {
-    if (report.lei !== lei) continue;
-    const nextCompany = resolved || report.rawCompany || report.company;
-    if (report.company !== nextCompany) {
-      report.company = nextCompany;
-      changed = true;
-    }
-  }
-  if (changed) renderReportsList();
-}
-
 function renderEditCompanyList() {
   const listEl = document.getElementById('edit-company-list');
   const filterText = document.getElementById('edit-company-filter').value.trim().toLowerCase();
@@ -1193,14 +516,14 @@ function renderEditCompanyList() {
     checkbox.addEventListener('change', () => {
       setCompanyEnabled(checkbox.dataset.lei, checkbox.checked);
       checkbox.closest('.edit-company-row').classList.toggle('is-disabled', !checkbox.checked);
-      loadReports();
+      loadFeed();
     });
   });
 
   listEl.querySelectorAll('.edit-company-name').forEach((input) => {
     input.addEventListener('change', () => {
       renameCompany(input.dataset.lei, input.value);
-      updateReportsCompanyName(input.dataset.lei, input.value);
+      renderAll();
     });
   });
 
@@ -1208,7 +531,7 @@ function renderEditCompanyList() {
     input.addEventListener('change', () => {
       setCompanyGroup(input.dataset.lei, input.value);
       renderGroupFilterOptions();
-      renderReportsList();
+      renderAll();
     });
   });
 
@@ -1217,13 +540,15 @@ function renderEditCompanyList() {
       const remaining = loadWatchlist().filter((c) => c.lei !== btn.dataset.lei);
       saveWatchlist(remaining);
       renderEditCompanyList();
-      loadReports();
+      if (state.trust === btn.dataset.lei) selectTrust(null);
+      loadFeed();
     });
   });
 
   listEl.querySelectorAll('.history-company').forEach((btn) => {
     btn.addEventListener('click', () => {
-      openHistoryOverlay(btn.dataset.lei, btn.dataset.name);
+      document.getElementById('edit-company-overlay').hidden = true;
+      selectTrust(btn.dataset.lei);
     });
   });
 }
@@ -1378,9 +703,9 @@ async function fetchPushConfig() {
 }
 
 // The prefs a push subscription is created/updated with - the current
-// enabled watchlist's LEIs plus the current Search settings' categories/
-// keyword, i.e. "notify for whatever the main report list would currently
-// show". Recomputed fresh every sync rather than editable in its own UI.
+// enabled watchlist's LEIs plus the stored categories/keyword. Those two are
+// no longer editable since the feed redesign (ADR-008), so they keep
+// whatever a browser last saved, else DEFAULT_CATEGORIES and no keyword.
 function currentPushPrefs() {
   const leis = loadWatchlist().filter(isCompanyEnabled).map((c) => c.lei);
   const settings = loadSettings();
@@ -1433,7 +758,7 @@ function maybeSyncPushSubscription() {
 
 function updatePushToggleButton(enabled) {
   const btn = document.getElementById('push-toggle');
-  btn.textContent = enabled ? 'Push: On' : 'Push: Off';
+  btn.textContent = enabled ? 'Push notifications: on' : 'Push notifications: off';
   btn.classList.toggle('is-active', enabled);
   btn.title = enabled
     ? 'Push notifications are on for this browser - notifies for whatever the main list currently shows, even with this tab/browser closed. Click to turn off.'
@@ -1512,6 +837,7 @@ async function initPushControl() {
   if (subscription) syncPushSubscription(subscription); // picks up any watchlist/settings changes made since this browser's last visit
 }
 
+
 function toCsvField(value) {
   const s = String(value == null ? '' : value);
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -1530,11 +856,12 @@ function downloadBlob(content, mime, filename) {
 }
 
 function exportCsv() {
-  if (lastReports.length === 0) return;
+  const filings = visibleFilings();
+  if (filings.length === 0) return;
 
   const header = ['Company', 'Title', 'Category', 'Published At', 'URL'];
-  const rows = lastReports.map((r) => [
-    r.company,
+  const rows = filings.map((r) => [
+    displayName(r.lei, r.company),
     r.title,
     r.category || '',
     r.publishedAt ? new Date(r.publishedAt).toLocaleString() : '',
@@ -1587,151 +914,14 @@ async function importWatchlistFile(file) {
     renderEditCompanyList();
     const skipped = parsed.length - valid.length;
     statusEl.textContent = `Imported ${added} new compan${added === 1 ? 'y' : 'ies'} (${valid.length - added} already in your list${skipped ? `, ${skipped} invalid entr${skipped === 1 ? 'y' : 'ies'} skipped` : ''}).`;
-    if (added > 0) loadReports();
+    if (added > 0) loadFeed();
   } catch (err) {
     statusEl.textContent = `Failed to import: ${err.message || err}`;
   }
 }
 
-function renderReportsList() {
-  const listEl = document.getElementById('reports');
-  const filterInput = document.getElementById('report-filter');
-  const sortSelect = document.getElementById('sort-select');
-
-  if (lastReports.length === 0) {
-    listEl.innerHTML = '<tr><td colspan="5" class="empty">No matching reports in the selected time period.</td></tr>';
-    return;
-  }
-
-  const filterText = filterInput.value.trim().toLowerCase();
-  const groupFilter = loadGroupFilter();
-
-  let visible = lastReports.filter(
-    (r) => !filterText || r.company.toLowerCase().includes(filterText) || r.title.toLowerCase().includes(filterText)
-  );
-  if (groupFilter !== 'all') {
-    // Only built when actually filtering by group - renderReportsList()
-    // runs on every keystroke in the text filter above, and most of those
-    // calls have no group filter active at all.
-    const groupByLei = companyGroupByLei();
-    visible = visible.filter((r) => {
-      const group = groupByLei.get(r.lei) || '';
-      return groupFilter === '__ungrouped' ? !group : group === groupFilter;
-    });
-  }
-  visible = sortReports(visible, sortSelect.value);
-
-  listEl.innerHTML = '';
-  if (visible.length === 0) {
-    listEl.innerHTML = '<tr><td colspan="5" class="empty">No reports match your filter.</td></tr>';
-    return;
-  }
-
-  for (const report of visible) {
-    const key = reportKey(report);
-    const isNew = lastNewKeys.has(key);
-    const tr = document.createElement('tr');
-    tr.className = isNew ? 'report-row report-row-new' : 'report-row';
-    const date = report.publishedAt ? new Date(report.publishedAt).toLocaleString() : 'Unknown date';
-    const titleHref = safeHref(report.url);
-    const titleHtml = titleHref
-      ? `<a href="${escapeHtml(titleHref)}" target="_blank" rel="noopener" class="report-title-link">${escapeHtml(report.title)}</a>`
-      : escapeHtml(report.title);
-
-    tr.innerHTML = `
-      <td class="col-company"><button type="button" class="company-link">${escapeHtml(report.company)}</button></td>
-      <td class="col-title">${titleHtml}${isNew ? '<span class="pill pill-new">New</span>' : ''}</td>
-      <td class="col-category">${escapeHtml(report.category || '')}</td>
-      <td class="col-published">${escapeHtml(date)}</td>
-      <td class="col-actions">
-        <div class="actions-inner">
-          <button type="button" class="send-notification">Send Notification</button>
-          <span class="notify-status"></span>
-        </div>
-      </td>
-    `;
-
-    tr.querySelector('.company-link').addEventListener('click', () => {
-      openHistoryOverlay(report.lei, report.company);
-    });
-
-    tr.querySelector('.send-notification').addEventListener('click', async (e) => {
-      const btn = e.currentTarget;
-      const statusSpan = tr.querySelector('.notify-status');
-
-      let email = getNotifyEmail();
-      if (!email) {
-        email = await openNotifyEmailOverlay();
-        if (!email) return; // cancelled - leave the report row as-is
-      }
-
-      btn.disabled = true;
-      statusSpan.textContent = 'Sending…';
-
-      try {
-        const res = await fetch('/api/notify', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          // Only identifiers + recipient - the server re-derives the actual
-          // email content from a fresh NSM lookup rather than trusting
-          // anything else this client might send (see lib/sendNotification.js).
-          body: JSON.stringify({ lei: report.lei, id: report.id, title: report.title, publishedAt: report.publishedAt, to: email }),
-        });
-        const { data } = await parseJsonResponse(res);
-        statusSpan.textContent = data.ok ? 'Notification sent' : `Failed: ${data.error || res.status}`;
-      } catch (err) {
-        statusSpan.textContent = `Failed: ${err}`;
-      } finally {
-        btn.disabled = false;
-      }
-    });
-
-    listEl.appendChild(tr);
-  }
-}
-
-// Encrypted view links (lib/viewToken.js): when the deployment has
-// VIEW_TOKEN_SECRET set, the address bar, the RSS feed link, and this app's
-// own /api/reports requests all carry one opaque `v` token instead of
-// readable leis/days/categories params. POST /api/view returning a null
-// token means no secret is configured, so readable params are used for the
-// rest of the session.
-let viewTokensAvailable = true;
-const viewTokenCache = new Map(); // JSON of a view -> its token, so an unchanged view keeps the same link
-let urlViewError = null;
-
-// `view` is { leis, days, categories } as strings (any may be omitted).
-// Returns the query string to use for it: `v=<token>`, or readable params.
-async function viewQueryString(view) {
-  const readable = new URLSearchParams(view).toString();
-  if (!viewTokensAvailable) return readable;
-
-  const key = JSON.stringify(view);
-  if (!viewTokenCache.has(key)) {
-    const res = await fetch('/api/view', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: key });
-    const { ok, status, data } = await parseJsonResponse(res);
-    if (!ok) throw new Error(data.error || `Couldn't create a view link (${status})`);
-    if (!data.token) {
-      viewTokensAvailable = false;
-      return readable;
-    }
-    viewTokenCache.set(key, data.token);
-  }
-  return new URLSearchParams({ v: viewTokenCache.get(key) }).toString();
-}
-
-// Appends `keyword` to an already-built query string (from viewQueryString
-// above) rather than being part of the `view` it encrypts - see the
-// matching comment on resolveReportQuery() in lib/viewToken.js for why.
-function withKeyword(query, keyword) {
-  if (!keyword) return query;
-  const params = new URLSearchParams(query);
-  params.set('keyword', keyword);
-  return params.toString();
-}
-
 // Merges companies/settings carried in the URL - a `v` token or readable
-// params (see syncUrlWithState, called on every loadReports())
+// params, from links made before the 2026-12-19 refresh
 // into whatever's already saved - purely additive for companies (never
 // removes or replaces an existing one), so opening someone's shared link
 // can only add to your list, never silently clobber it. Settings
@@ -1740,6 +930,8 @@ function withKeyword(query, keyword) {
 function parseLeisFromParam(param) {
   return [...new Set((param || '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => LEI_RE.test(s)))];
 }
+
+let urlViewError = null;
 
 async function adoptUrlParams() {
   const params = new URLSearchParams(window.location.search);
@@ -1760,8 +952,6 @@ async function adoptUrlParams() {
       leisValue = data.leis.join(',');
       daysValue = String(data.days);
       categoriesValue = data.categories.join(',');
-      // Reopening your own link then keeps the same token in the address bar.
-      viewTokenCache.set(JSON.stringify({ leis: leisValue, days: daysValue, categories: categoriesValue }), token);
     } catch (err) {
       urlViewError = `Couldn't open this link (${err.message || err}) - showing your saved view instead.`;
       return;
@@ -1794,134 +984,6 @@ async function adoptUrlParams() {
       keyword: keywordValue != null ? keywordValue.trim() : settings.keyword,
       autoRefreshMinutes: settings.autoRefreshMinutes,
     });
-  }
-}
-
-// The last report query, so Diagnostics can fetch the full scanned list on
-// demand - the main list asks the server to leave it out (scanned=0).
-let lastReportsQuery = null;
-
-function syncUrlWithState(query) {
-  window.history.replaceState(null, '', `${window.location.pathname}?${query}`);
-}
-
-async function loadReports() {
-  const statusEl = document.getElementById('status');
-  const listEl = document.getElementById('reports');
-  const debugEl = document.getElementById('debug');
-  const feedLink = document.getElementById('feed-link');
-  const watchlist = loadWatchlist();
-  // Deselected companies (the checkbox in the Edit companies overlay) stay
-  // in the watchlist but are left out of the search entirely - not just
-  // filtered out of the results afterwards.
-  const activeWatchlist = watchlist.filter(isCompanyEnabled);
-  const settings = loadSettings();
-
-  listEl.innerHTML = '';
-  debugEl.textContent = '';
-  lastReports = [];
-  lastNewKeys = new Set();
-  document.getElementById('mark-seen').hidden = true;
-
-  if (watchlist.length === 0) {
-    statusEl.textContent = 'No companies in your watchlist yet - use Add companies to get started.';
-    feedLink.removeAttribute('href');
-    return;
-  }
-
-  if (activeWatchlist.length === 0) {
-    statusEl.textContent = 'All companies are deselected - enable at least one in Edit companies to see its reports.';
-    feedLink.removeAttribute('href');
-    return;
-  }
-
-  statusEl.textContent = 'Loading…';
-
-  try {
-    const leis = activeWatchlist.map((c) => c.lei).join(',');
-    const query = withKeyword(await viewQueryString({
-      leis,
-      days: String(settings.days),
-      categories: settings.categories.join(','),
-    }), settings.keyword);
-    feedLink.href = `/api/feed?${query}`;
-    syncUrlWithState(query);
-    lastReportsQuery = query;
-
-    const res = await fetch(`/api/reports?${query}&scanned=0`);
-    const { ok, status, data } = await parseJsonResponse(res);
-
-    if (!ok) {
-      statusEl.textContent = `Error: ${data.error || status}`;
-      if (data.details) debugEl.textContent = JSON.stringify(data.details, null, 2);
-      return;
-    }
-
-    const namesByLei = new Map(watchlist.map((c) => [c.lei, c.name]));
-    const resolvedReports = data.reports.map((r) => ({
-      ...r,
-      // rawCompany keeps the NSM-supplied name around after `company` is
-      // overwritten below, so a later rename (see updateReportsCompanyName())
-      // can still fall back to it correctly if the custom name is cleared,
-      // without needing a fresh fetch to know what it originally was.
-      rawCompany: r.company,
-      company: (namesByLei.get(r.lei) || '').trim() || r.company,
-    }));
-    lastReports = resolvedReports;
-
-    const seenBefore = await loadSeen();
-    const isBaseline = seenBefore.size === 0;
-    const newReports = resolvedReports.filter((r) => !seenBefore.has(reportKey(r)));
-    lastNewKeys = isBaseline ? new Set() : new Set(newReports.map(reportKey));
-
-    // Leads with the one number that matters (how many reports), a
-    // same-line "N new" callout when there's something to see, and pushes
-    // everything else (scan scope, cache) down into a smaller detail line -
-    // a KPI-first layout instead of one dense run-on sentence that buries
-    // the headline count in prose. "Last updated" itself lives with the
-    // Refresh button in the header instead, not here.
-    const cachedCount = (data.cachedLeis || []).length;
-    // A delta fetch still hit NSM, just for the gap since it was last
-    // cached rather than a full re-fetch - broken out from a plain "loaded
-    // from NSM" company so the status line reflects that most of that
-    // company's reports actually came from the cache/db too.
-    const deltaCount = (data.deltaLeis || []).length;
-    const nsmCount = activeWatchlist.length - cachedCount - deltaCount;
-    // "db" only when a cache hit is genuinely Postgres-backed (survives a
-    // restart) - otherwise it's the in-memory fallback (DATABASE_URL isn't
-    // set), which "db" would misleadingly imply is persistent when it isn't.
-    const cacheLabel = data.cacheBackend === 'postgres' ? 'db' : 'memory';
-    const refreshedAt = new Date().toLocaleTimeString();
-    const newCount = !isBaseline ? newReports.length : 0;
-    const keywordNote = data.keyword ? ` or mentioning "${escapeHtml(data.keyword)}"` : '';
-    const deltaNote = deltaCount ? `, ${deltaCount} updated from NSM` : '';
-    statusEl.innerHTML = `
-      <span class="stat-figure">${data.count}</span> report${data.count === 1 ? '' : 's'}${newCount ? ` <span class="stat-new">${newCount} new</span>` : ''}
-      <span class="stat-meta">last ${data.days} day${data.days === 1 ? '' : 's'} · ${activeWatchlist.length} compan${activeWatchlist.length === 1 ? 'y' : 'ies'} · ${data.scanned} scanned · matching ${escapeHtml(data.categories.join(', '))}${keywordNote}</span>
-      <span class="stat-meta stat-source">${cachedCount} compan${cachedCount === 1 ? 'y' : 'ies'} loaded from ${cacheLabel}${deltaNote}, ${nsmCount} loaded from NSM</span>
-    `;
-
-    const lastUpdatedEl = document.getElementById('last-updated');
-    lastUpdatedEl.textContent = `Updated ${refreshedAt}`;
-
-    document.getElementById('mark-seen').hidden = lastNewKeys.size === 0;
-
-    renderGroupFilterOptions();
-    renderReportsList();
-
-    saveSeen(resolvedReports.map(reportKey), seenBefore);
-
-    if (!isBaseline && newReports.length > 0) {
-      notifyNewReports(newReports, settings);
-    }
-
-    // Not awaited - a nice-to-have indicator, not something a report
-    // reload should ever wait on. Cheap on every call after the first:
-    // checkDueDates() itself bails out fast once the watchlist's already
-    // covered by a fresh-enough cache.
-    checkDueDates();
-  } catch (err) {
-    statusEl.textContent = `Failed to load: ${err}`;
   }
 }
 
@@ -1976,167 +1038,571 @@ function renderHistoryActivity(items) {
   containerEl.hidden = false;
 }
 
-// Builds the "Type" filter's options from whatever categories actually
-// appear in this company's own filing history, instead of the fixed
-// sidebar category list - a company that's never filed a "Dividend
-// Declaration" shouldn't offer it as a (permanently empty) choice here.
-// Keeps the current selection if it's still a valid option.
-function populateHistoryTypeFilter(items) {
-  const select = document.getElementById('history-filter-type');
-  const previous = select.value;
-  const types = [...new Set(items.map((item) => item.type).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+// ---------------------------------------------------------------------------
+// Feed, watchlist and history mode (spec 2026-12-19, ADR-008).
+//
+// One loaded set per view - the main feed (every enabled trust, state.days)
+// and, while a trust is selected, its history (that trust, 365 days). Both
+// hold every filing type; chips, search and group only filter what's already
+// loaded, so none of them make a request.
+// ---------------------------------------------------------------------------
 
-  select.innerHTML = '<option value="all">All types</option>'
-    + types.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
-  select.value = types.includes(previous) ? previous : 'all';
+const state = { trust: null, type: 'all', days: DEFAULT_DAYS, q: '' };
+const feedData = { filings: [], meta: null, loaded: false, error: null, loading: false };
+const historyData = { lei: null, filings: [], meta: null, loaded: false, error: null, loading: false };
+let seenSet = new Set();
+// Keys that were already unseen at the previous load, so an auto-refresh
+// only raises a browser notification for filings that are genuinely new.
+let previouslyUnseen = null;
+
+function chipFor(category) {
+  const c = (category || '').toLowerCase();
+  const chip = TYPE_CHIPS.find((t) => t.categories && t.categories.some((x) => x.toLowerCase() === c));
+  return chip ? chip.id : 'other';
 }
 
-// Applies the date range/type/quantity filter controls to the currently-
-// loaded 365-day item set and re-renders the chart, list, and status line -
-// entirely client-side, since every filing in range is already loaded, the
-// same "fetch once, filter locally" pattern the main report table uses.
-function renderHistoryView(statusSuffix = '') {
-  const statusEl = document.getElementById('history-status');
-  const listEl = document.getElementById('history-list');
+function shortTypeLabel(category) {
+  return SHORT_TYPE_LABELS[(category || '').toLowerCase()] || category || 'Filing';
+}
 
-  const days = parseInt(document.getElementById('history-filter-days').value, 10);
-  const type = document.getElementById('history-filter-type').value;
-  const limit = document.getElementById('history-filter-limit').value;
+// FCA company strings come as e.g. "MERCHANTS TRUST PLC(THE);" - tidied to
+// "Merchants Trust PLC" when they're all capitals, otherwise only trimmed.
+const LOWER_WORDS = new Set(['of', 'and', 'the', 'for', 'in', '&']);
+const UPPER_WORDS = new Set(['plc', 'uk', 'us', 'jpm', 'jpmorgan', 'bny', 'ii', 'iii']);
+function tidyFcaName(raw) {
+  let name = (raw || '').replace(/;\s*$/, '').replace(/\s*\(THE\)\s*$/i, '').trim();
+  if (name && name === name.toUpperCase()) {
+    name = name.toLowerCase().split(/\s+/).map((w, i) => {
+      if (UPPER_WORDS.has(w)) return w === 'jpmorgan' ? 'JPMorgan' : w.toUpperCase();
+      if (i > 0 && LOWER_WORDS.has(w)) return w;
+      return w.charAt(0).toUpperCase() + w.slice(1);
+    }).join(' ');
+  }
+  return name;
+}
 
-  const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
-  const matched = currentHistoryItems.filter((item) => {
-    const published = item.publishedAt ? new Date(item.publishedAt).getTime() : NaN;
-    if (Number.isNaN(published) || published < cutoff) return false;
-    return type === 'all' || item.type === type;
-  });
+// Best FCA name seen for each LEI in anything loaded, for trusts whose
+// watchlist entry has no name.
+const fcaNameByLei = new Map();
+function rememberFcaNames(filings) {
+  for (const f of filings) if (f.lei && f.company && !fcaNameByLei.has(f.lei)) fcaNameByLei.set(f.lei, f.company);
+}
 
-  const dayLabel = { 30: 'last 30 days', 90: 'last 90 days', 180: 'last 180 days', 365: 'last 365 days' }[days] || `last ${days} days`;
-  statusEl.textContent = (matched.length
-    ? `${matched.length} filing${matched.length === 1 ? '' : 's'} in the ${dayLabel}.`
-    : `No filings found in the ${dayLabel}.`) + statusSuffix;
+// The watchlist's own name wins; then the FCA's (tidied); then the LEI.
+function displayName(lei, fallback) {
+  const company = loadWatchlist().find((c) => c.lei === lei);
+  const name = company && (company.name || '').trim();
+  return name || tidyFcaName(fcaNameByLei.get(lei) || fallback) || lei || '';
+}
 
-  renderHistoryActivity(matched);
+function parseDays(value, fallback) {
+  const n = parseInt(value, 10);
+  return DAY_OPTIONS.includes(n) ? n : fallback;
+}
 
-  const shown = limit === 'all' ? matched : matched.slice(0, parseInt(limit, 10));
+function readStateFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const trust = (params.get('trust') || '').toUpperCase();
+  const type = params.get('type');
+  state.trust = LEI_RE.test(trust) ? trust : null;
+  state.type = TYPE_CHIPS.some((t) => t.id === type) ? type : 'all';
+  state.days = parseDays(params.get('days'), loadSettings().days);
+  state.q = params.get('q') || '';
+}
 
-  listEl.innerHTML = '';
-  for (const item of shown) {
-    const li = document.createElement('li');
-    const date = item.publishedAt ? new Date(item.publishedAt).toLocaleDateString() : 'Unknown date';
-    const typeHref = safeHref(item.url);
-    const typeHtml = typeHref
-      ? `<a href="${escapeHtml(typeHref)}" target="_blank" rel="noopener">${escapeHtml(item.type || 'Unknown type')}</a>`
-      : escapeHtml(item.type || 'Unknown type');
-    li.innerHTML = `
-      <span class="history-date">${escapeHtml(date)}</span> ·
-      <span class="history-type">${typeHtml}</span><br>
-      <span class="history-headline">${escapeHtml(item.headline || '')}</span>
-    `;
-    listEl.appendChild(li);
+// pushState for a trust change (so Back leaves history mode), replaceState
+// for everything else (so typing in search doesn't flood the history).
+function writeStateToUrl({ push = false } = {}) {
+  const params = new URLSearchParams();
+  if (state.trust) params.set('trust', state.trust);
+  if (state.type !== 'all') params.set('type', state.type);
+  if (state.days !== DEFAULT_DAYS) params.set('days', String(state.days));
+  if (state.q) params.set('q', state.q);
+  const qs = params.toString();
+  const url = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+  if (push) window.history.pushState(null, '', url);
+  else window.history.replaceState(null, '', url);
+}
+
+function activeLeis() {
+  return loadWatchlist().filter(isCompanyEnabled).map((c) => c.lei);
+}
+
+function feedQuery({ leis, days, rss = false }) {
+  const params = new URLSearchParams({ leis: leis.join(','), days: String(days) });
+  const chip = TYPE_CHIPS.find((t) => t.id === state.type);
+  // RSS can't filter "Other" by category, so All and Other both get every type.
+  if (rss && chip && chip.categories) params.set('categories', chip.categories.join(','));
+  else params.set('all', '1');
+  return params.toString();
+}
+
+async function fetchFilings(leis, days) {
+  const res = await fetch(`/api/reports?${feedQuery({ leis, days })}`);
+  const { ok, status, data } = await parseJsonResponse(res);
+  if (!ok) throw new Error(data.error || `HTTP ${status}`);
+  const { reports, ...meta } = data;
+  const filings = (reports || []).map((r) => ({ ...r, key: reportKey(r) }));
+  filings.sort((a, b) => new Date(b.publishedAt || 0) - new Date(a.publishedAt || 0));
+  return { filings, meta };
+}
+
+// Only filings published after this browser started tracking can be "new".
+// Set on the first visit after the 2026-12-19 refresh: before it, only the
+// selected report types were ever marked seen, and history covers a year
+// the feed never loaded, so without this cut-off most of both would show as
+// new. A first-ever visit gets the same treatment.
+const TRACKING_SINCE_KEY = 'rns-tracking-since';
+let trackingSinceMs = null;
+function trackingSince() {
+  if (trackingSinceMs !== null) return trackingSinceMs;
+  let since = Date.parse(localStorage.getItem(TRACKING_SINCE_KEY) || '');
+  if (Number.isNaN(since)) {
+    since = Date.now();
+    localStorage.setItem(TRACKING_SINCE_KEY, new Date(since).toISOString());
+  }
+  trackingSinceMs = since;
+  return since;
+}
+
+async function refreshSeen() {
+  seenSet = await loadSeen();
+}
+
+function markSeen(keys) {
+  const fresh = [...new Set(keys)].filter((k) => k && !seenSet.has(k));
+  if (fresh.length === 0) return;
+  const before = new Set(seenSet);
+  fresh.forEach((k) => seenSet.add(k));
+  saveSeen(fresh, before);
+  renderAll();
+}
+
+function isUnseen(filing) {
+  const published = Date.parse(filing.publishedAt || '');
+  return published > trackingSince() && !seenSet.has(filing.key);
+}
+
+async function loadFeed() {
+  const leis = activeLeis();
+  feedData.loading = true;
+  feedData.error = null;
+  if (!state.trust) renderFeed();
+  if (leis.length === 0) {
+    Object.assign(feedData, { filings: [], meta: null, loaded: true, loading: false });
+    renderAll();
+    return;
+  }
+  try {
+    const { filings, meta } = await fetchFilings(leis, state.days);
+    rememberFcaNames(filings);
+    await refreshSeen();
+    Object.assign(feedData, { filings, meta, loaded: true });
+    document.getElementById('last-updated').textContent = `Updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+
+    const unseen = filings.filter(isUnseen);
+    if (previouslyUnseen) {
+      const arrived = unseen.filter((f) => !previouslyUnseen.has(f.key));
+      if (arrived.length) notifyNewReports(arrived, loadSettings());
+    }
+    previouslyUnseen = new Set(unseen.map((f) => f.key));
+  } catch (err) {
+    feedData.error = err.message || String(err);
+  } finally {
+    feedData.loading = false;
+    renderAll();
   }
 }
 
-async function openHistoryOverlay(lei, displayName, { force = false } = {}) {
-  currentHistoryLei = lei;
-  currentHistoryName = displayName;
+async function loadHistory(lei) {
+  Object.assign(historyData, { lei, filings: [], meta: null, loaded: false, error: null, loading: true });
+  renderAll();
+  try {
+    const { filings, meta } = await fetchFilings([lei], HISTORY_DAYS);
+    if (historyData.lei !== lei) return; // another trust was picked meanwhile
+    rememberFcaNames(filings);
+    await refreshSeen();
+    Object.assign(historyData, { filings, meta, loaded: true });
+  } catch (err) {
+    if (historyData.lei === lei) historyData.error = err.message || String(err);
+  } finally {
+    if (historyData.lei === lei) historyData.loading = false;
+    renderAll();
+  }
+}
 
-  const overlay = document.getElementById('history-overlay');
-  const titleEl = document.getElementById('history-title');
-  const leiEl = document.getElementById('history-lei');
-  const statusEl = document.getElementById('history-status');
+function reloadCurrent() {
+  loadFeed();
+  if (state.trust) loadHistory(state.trust);
+}
 
-  titleEl.textContent = displayName;
-  leiEl.textContent = `LEI: ${lei}`;
-  // A fresh history-back-button entry per open, not per refresh/filter
-  // change - so one Back press (or the on-page Back button, which just
-  // calls history.back()) always returns to the report list in one step.
-  if (overlay.hidden) history.pushState({ historyOverlay: true }, '');
-  overlay.hidden = false;
+function selectTrust(lei) {
+  const next = lei || null;
+  if (next === state.trust) return;
+  state.trust = next;
+  writeStateToUrl({ push: true });
+  closeWatchlistOnNarrow();
+  if (next) loadHistory(next);
+  renderAll();
+  document.getElementById('feed').scrollTop = 0;
+  window.scrollTo(0, 0);
+}
 
-  const cache = loadHistoryCache();
-  const cached = cache[lei];
-  const now = Date.now();
+function groupMatches(lei, groupByLei, groupFilter) {
+  if (groupFilter === 'all') return true;
+  const group = groupByLei.get(lei) || '';
+  return groupFilter === '__ungrouped' ? !group : group === groupFilter;
+}
 
-  if (!force && cached && now - cached.fetchedAt < HISTORY_CACHE_TTL_MS) {
-    currentHistoryItems = cached.items;
-    populateHistoryTypeFilter(currentHistoryItems);
-    const cachedAt = new Date(cached.fetchedAt).toLocaleTimeString();
-    renderHistoryView(` (cached, loaded at ${cachedAt} — hit Refresh for the latest)`);
+// Filters shared by the feed list and the watchlist counts: group (feed mode
+// only) and type chip. Search is applied on top, for the feed list only.
+function chipAndGroupFiltered(filings, { applyGroup }) {
+  const groupFilter = loadGroupFilter();
+  const groupByLei = applyGroup && groupFilter !== 'all' ? companyGroupByLei() : null;
+  return filings.filter((f) => (state.type === 'all' || chipFor(f.category) === state.type)
+    && (!groupByLei || groupMatches(f.lei, groupByLei, groupFilter)));
+}
+
+function visibleFilings() {
+  const source = state.trust ? historyData.filings : feedData.filings;
+  const q = state.q.trim().toLowerCase();
+  return chipAndGroupFiltered(source, { applyGroup: !state.trust }).filter((f) => !q
+    || displayName(f.lei, f.company).toLowerCase().includes(q)
+    || (f.title || '').toLowerCase().includes(q)
+    || (f.category || '').toLowerCase().includes(q));
+}
+
+function unseenCountsByLei() {
+  const counts = new Map();
+  for (const f of chipAndGroupFiltered(feedData.filings, { applyGroup: false })) {
+    if (isUnseen(f)) counts.set(f.lei, (counts.get(f.lei) || 0) + 1);
+  }
+  return counts;
+}
+
+function renderWatchlist() {
+  const listEl = document.getElementById('watchlist-list');
+  const groupFilter = loadGroupFilter();
+  const groupByLei = companyGroupByLei();
+  const companies = loadWatchlist()
+    .filter(isCompanyEnabled)
+    .filter((c) => groupMatches(c.lei, groupByLei, groupFilter))
+    .map((c) => ({ lei: c.lei, name: displayName(c.lei, c.name) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const counts = unseenCountsByLei();
+  const total = companies.reduce((sum, c) => sum + (counts.get(c.lei) || 0), 0);
+  const paused = loadWatchlist().filter((c) => !isCompanyEnabled(c)).length;
+
+  const item = (lei, name, count, extraClass = '') => `
+    <li><button type="button" class="watchlist-item${extraClass}${state.trust === lei ? ' is-selected' : ''}" data-lei="${escapeHtml(lei || '')}"${state.trust === lei ? ' aria-current="true"' : ''}>
+      <span class="watchlist-name">${escapeHtml(name)}</span>${count ? `<span class="watchlist-count" title="${count} unseen">${count}</span>` : ''}
+    </button></li>`;
+
+  if (loadWatchlist().length === 0) {
+    listEl.innerHTML = '<li class="hint watchlist-empty">No trusts yet. Use + to add some.</li>';
+    return;
+  }
+  listEl.innerHTML = item(null, 'All trusts', total, ' watchlist-all')
+    + companies.map((c) => item(c.lei, c.name, counts.get(c.lei) || 0)).join('')
+    + (paused ? `<li class="hint watchlist-paused">${paused} paused (Menu → Edit companies)</li>` : '');
+  listEl.querySelectorAll('.watchlist-item').forEach((btn) => {
+    btn.addEventListener('click', () => selectTrust(btn.dataset.lei || null));
+  });
+}
+
+function startOfDay(d) {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+function groupHeading(date, byMonth) {
+  if (!date) return 'Undated';
+  if (byMonth) return date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const days = Math.round((startOfDay(new Date()) - startOfDay(date)) / 86400000);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) });
+}
+
+function filingRow(f, { showTrust, byMonth }) {
+  const date = f.publishedAt ? new Date(f.publishedAt) : null;
+  const valid = date && !Number.isNaN(date.getTime());
+  const when = !valid ? '' : byMonth
+    ? date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+    : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const href = safeHref(f.url);
+  const title = escapeHtml(f.title || '(untitled)');
+  const unseen = isUnseen(f);
+  return `
+    <li class="filing${unseen ? ' is-unseen' : ''}">
+      <span class="filing-dot" aria-hidden="true"></span>
+      ${showTrust ? `<button type="button" class="filing-trust" data-lei="${escapeHtml(f.lei || '')}" title="Show this trust's history">${escapeHtml(displayName(f.lei, f.company))}</button>` : ''}
+      ${href ? `<a class="filing-title" href="${escapeHtml(href)}" target="_blank" rel="noopener" data-key="${escapeHtml(f.key)}">${title}</a>` : `<span class="filing-title">${title}</span>`}
+      <span class="tag tag-${chipFor(f.category)}" title="${escapeHtml(f.category || '')}">${escapeHtml(shortTypeLabel(f.category))}</span>
+      <time class="filing-time"${valid ? ` datetime="${escapeHtml(date.toISOString())}" title="${escapeHtml(date.toLocaleString())}"` : ''}>${escapeHtml(when)}</time>
+      ${unseen ? '<span class="visually-hidden">(new)</span>' : ''}
+    </li>`;
+}
+
+function renderGroups(filings, opts) {
+  const groups = [];
+  for (const f of filings) {
+    const d = f.publishedAt ? new Date(f.publishedAt) : null;
+    const heading = groupHeading(d && !Number.isNaN(d.getTime()) ? d : null, opts.byMonth);
+    const last = groups[groups.length - 1];
+    if (last && last.heading === heading) last.items.push(f);
+    else groups.push({ heading, items: [f] });
+  }
+  return groups.map((g) => `
+    <section class="feed-group">
+      <h3 class="feed-group-heading">${escapeHtml(g.heading)}</h3>
+      <ul class="filing-list">${g.items.map((f) => filingRow(f, opts)).join('')}</ul>
+    </section>`).join('');
+}
+
+function renderHistoryHeader() {
+  const header = document.getElementById('history-header');
+  header.hidden = !state.trust;
+  if (!state.trust) return;
+  const company = loadWatchlist().find((c) => c.lei === state.trust);
+  const sample = historyData.filings[0];
+  document.getElementById('history-title').textContent = displayName(state.trust, (company && company.name) || (sample && sample.company));
+  document.getElementById('history-lei').textContent = `LEI ${state.trust}${company ? '' : ' · not in your watchlist'}`;
+  renderHistoryActivity(historyData.loaded ? historyData.filings : []);
+}
+
+function renderStatus(visible, data) {
+  const el = document.getElementById('status');
+  if (data.loading && !data.loaded) { el.textContent = 'Loading…'; return; }
+  if (data.error) { el.textContent = ''; return; }
+  const unseen = visible.filter(isUnseen).length;
+  const period = state.trust ? 'last 12 months' : state.days === 1 ? 'last 24 hours' : `last ${state.days} days`;
+  const failed = (data.meta && data.meta.failedLeis) || [];
+  const parts = [`${visible.length} filing${visible.length === 1 ? '' : 's'}`];
+  if (unseen) parts.push(`${unseen} new`);
+  parts.push(period);
+  if (data.loading) parts.push('refreshing…');
+  if (failed.length) parts.push(`${failed.length} trust${failed.length === 1 ? '' : 's'} couldn't be loaded (see Diagnostics)`);
+  el.textContent = parts.join(' · ');
+}
+
+function renderFeed() {
+  const data = state.trust ? historyData : feedData;
+  const feedEl = document.getElementById('feed');
+  const newSection = document.getElementById('new-section');
+  const visible = visibleFilings();
+  const byMonth = Boolean(state.trust);
+  const opts = { showTrust: !state.trust, byMonth };
+
+  renderHistoryHeader();
+  renderStatus(visible, data);
+  document.querySelectorAll('#type-chips .chip').forEach((chip) => {
+    const active = chip.dataset.type === state.type;
+    chip.classList.toggle('is-active', active);
+    chip.setAttribute('aria-pressed', String(active));
+  });
+  document.getElementById('days-select').hidden = Boolean(state.trust);
+  updateFeedLink();
+
+  if (data.error) {
+    newSection.hidden = true;
+    feedEl.innerHTML = `<div class="feed-message feed-error">Couldn't load filings: ${escapeHtml(data.error)}. <button type="button" id="feed-retry">Retry</button></div>`;
+    document.getElementById('feed-retry').addEventListener('click', reloadCurrent);
+    return;
+  }
+  if (!data.loaded) {
+    newSection.hidden = true;
+    feedEl.innerHTML = '<div class="feed-message">Loading filings…</div>';
+    return;
+  }
+  if (!state.trust && loadWatchlist().length === 0) {
+    newSection.hidden = true;
+    feedEl.innerHTML = '<div class="feed-message">Your watchlist is empty. Use <strong>+</strong> beside Watchlist to add trusts by LEI.</div>';
     return;
   }
 
-  currentHistoryItems = [];
-  document.getElementById('history-list').innerHTML = '';
-  document.getElementById('history-activity').hidden = true;
-  statusEl.textContent = 'Loading…';
+  const unseen = visible.filter(isUnseen);
+  const rest = visible.filter((f) => !isUnseen(f));
+  newSection.hidden = unseen.length === 0;
+  document.getElementById('new-count').textContent = String(unseen.length);
+  document.getElementById('new-list').innerHTML = unseen.map((f) => filingRow(f, { ...opts, byMonth: true })).join('');
 
+  if (visible.length === 0) {
+    const filtered = state.q || state.type !== 'all' || (!state.trust && loadGroupFilter() !== 'all');
+    feedEl.innerHTML = `<div class="feed-message">${filtered
+      ? 'No filings match these filters.'
+      : state.trust ? 'No filings from this trust in the last 12 months.' : `No filings in the ${state.days === 1 ? 'last 24 hours' : `last ${state.days} days`}. Try a longer period.`}</div>`;
+    return;
+  }
+  feedEl.innerHTML = rest.length ? renderGroups(rest, opts) : '<div class="feed-message">Nothing else in this period.</div>';
+}
+
+function renderAll() {
+  renderWatchlist();
+  renderFeed();
+}
+
+// With VIEW_TOKEN_SECRET set, the RSS link carries one encrypted `v` token
+// (lib/viewToken.js) instead of readable LEIs; `all` stays a plain param.
+// A null token means no secret is configured, so stop asking.
+let viewTokensAvailable = true;
+const viewTokenCache = new Map();
+async function updateFeedLink() {
+  const link = document.getElementById('feed-link');
+  const leis = state.trust ? [state.trust] : activeLeis();
+  if (leis.length === 0) { link.removeAttribute('href'); return; }
+  const readable = new URLSearchParams(feedQuery({ leis, days: state.trust ? HISTORY_DAYS : state.days, rss: true }));
+  link.href = `/api/feed?${readable}`;
+  if (!viewTokensAvailable) return;
+  const view = JSON.stringify({ leis: readable.get('leis'), days: readable.get('days'), categories: readable.get('categories') || '' });
   try {
-    const query = await viewQueryString({ leis: lei, days: '365' });
-    const res = await fetch(`/api/reports?${query}`);
-    const { ok, status, data } = await parseJsonResponse(res);
+    if (!viewTokenCache.has(view)) {
+      const res = await fetch('/api/view', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: view });
+      const { ok, data } = await parseJsonResponse(res);
+      if (!ok) return; // the readable link still works
+      if (!data.token) { viewTokensAvailable = false; return; }
+      viewTokenCache.set(view, data.token);
+    }
+    const sealed = new URLSearchParams({ v: viewTokenCache.get(view) });
+    if (readable.get('all')) sealed.set('all', '1');
+    // A later call may have moved the view on while this one waited.
+    if (link.href.endsWith(`/api/feed?${readable}`)) link.href = `/api/feed?${sealed}`;
+  } catch (err) {
+    // Network trouble: keep the readable link.
+  }
+}
 
-    if (!ok) {
-      statusEl.textContent = `Error: ${data.error || status}`;
+// Opening a filing (left, middle or keyboard) marks it seen; delegated so
+// every re-render is covered.
+function onFilingActivate(e) {
+  const link = e.target.closest('a.filing-title');
+  if (link && link.dataset.key) { markSeen([link.dataset.key]); return; }
+  const trust = e.target.closest('.filing-trust');
+  if (trust && e.type === 'click') selectTrust(trust.dataset.lei);
+}
+
+function closeWatchlistOnNarrow() {
+  document.querySelector('.layout').classList.remove('watchlist-open');
+  document.getElementById('watchlist-toggle').setAttribute('aria-expanded', 'false');
+}
+
+function initFeedControls() {
+  const chipsEl = document.getElementById('type-chips');
+  chipsEl.innerHTML = TYPE_CHIPS.map((t) => `<button type="button" class="chip" data-type="${t.id}" aria-pressed="false">${escapeHtml(t.label)}</button>`).join('');
+  chipsEl.addEventListener('click', (e) => {
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    state.type = chip.dataset.type;
+    writeStateToUrl();
+    renderAll();
+  });
+
+  const daysSelect = document.getElementById('days-select');
+  daysSelect.value = String(state.days);
+  daysSelect.addEventListener('change', () => {
+    state.days = parseDays(daysSelect.value, DEFAULT_DAYS);
+    saveSettings({ ...loadSettings(), days: state.days });
+    writeStateToUrl();
+    loadFeed();
+  });
+
+  const search = document.getElementById('search');
+  search.value = state.q;
+  search.addEventListener('input', () => {
+    state.q = search.value;
+    writeStateToUrl();
+    renderFeed();
+  });
+
+  for (const id of ['feed', 'new-list']) {
+    const el = document.getElementById(id);
+    el.addEventListener('click', onFilingActivate);
+    el.addEventListener('auxclick', onFilingActivate);
+  }
+
+  document.getElementById('mark-seen').addEventListener('click', () => {
+    markSeen(visibleFilings().filter(isUnseen).map((f) => f.key));
+  });
+  document.getElementById('history-exit').addEventListener('click', () => selectTrust(null));
+  document.getElementById('refresh').addEventListener('click', reloadCurrent);
+  document.getElementById('export-csv').addEventListener('click', () => { closeMenu(); exportCsv(); });
+  document.getElementById('group-filter').addEventListener('change', (e) => {
+    saveGroupFilter(e.target.value);
+    renderAll();
+  });
+  document.getElementById('watchlist-toggle').addEventListener('click', (e) => {
+    const open = document.querySelector('.layout').classList.toggle('watchlist-open');
+    e.currentTarget.setAttribute('aria-expanded', String(open));
+  });
+
+  window.addEventListener('popstate', () => {
+    const before = state.trust;
+    readStateFromUrl();
+    search.value = state.q;
+    daysSelect.value = String(state.days);
+    if (state.trust && state.trust !== before) loadHistory(state.trust);
+    if (state.days !== feedData.meta?.days && !state.trust) loadFeed();
+    renderAll();
+  });
+}
+
+// ---- Menu -------------------------------------------------------------------
+
+function closeMenu() {
+  const menu = document.getElementById('menu');
+  if (menu.hidden) return;
+  menu.hidden = true;
+  document.getElementById('menu-button').setAttribute('aria-expanded', 'false');
+}
+
+function initMenu() {
+  const button = document.getElementById('menu-button');
+  const menu = document.getElementById('menu');
+  button.addEventListener('click', (e) => {
+    e.stopPropagation();
+    menu.hidden = !menu.hidden;
+    button.setAttribute('aria-expanded', String(!menu.hidden));
+    if (!menu.hidden) menu.querySelector('button, a, select').focus();
+  });
+  document.addEventListener('click', (e) => {
+    if (!menu.hidden && !menu.contains(e.target)) closeMenu();
+  });
+  // Items that open a window close the menu first.
+  menu.querySelectorAll('[data-closes-menu]').forEach((el) => el.addEventListener('click', closeMenu));
+}
+
+function initKeyboard() {
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeMenu();
+      document.querySelectorAll('.overlay:not([hidden])').forEach((o) => { o.hidden = true; });
       return;
     }
-
-    const items = (data.scannedItems || []).slice().sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt));
-
-    cache[lei] = { items, fetchedAt: now };
-    saveHistoryCache(cache);
-
-    currentHistoryItems = items;
-    populateHistoryTypeFilter(currentHistoryItems);
-    renderHistoryView('');
-  } catch (err) {
-    statusEl.textContent = `Failed to load: ${err}`;
-  }
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+    if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      document.getElementById('search').focus();
+    }
+  });
 }
 
-function closeHistoryOverlay() {
-  document.getElementById('history-overlay').hidden = true;
-}
+// ---- Diagnostics --------------------------------------------------------------
 
-// Routes through history.back() rather than closing directly, so the
-// on-page Back button and the browser/OS back button behave identically -
-// both end up here via the popstate listener below.
-document.getElementById('history-back').addEventListener('click', () => {
-  history.back();
-});
-
-window.addEventListener('popstate', () => {
-  if (!document.getElementById('history-overlay').hidden) closeHistoryOverlay();
-});
-
-document.getElementById('history-refresh').addEventListener('click', () => {
-  if (currentHistoryLei) openHistoryOverlay(currentHistoryLei, currentHistoryName, { force: true });
-});
-
-['history-filter-days', 'history-filter-type', 'history-filter-limit'].forEach((id) => {
-  document.getElementById(id).addEventListener('change', () => renderHistoryView());
-});
-
-// Every item the NSM search returned for these companies in the selected
-// time period (matched or not), fetched when Diagnostics is opened rather
-// than with every report load. loadReports() clears it on each reload; an
-// error there may already have filled it with details, which are kept.
-document.getElementById('debug-button').addEventListener('click', async () => {
+document.getElementById('debug-button').addEventListener('click', () => {
+  const data = state.trust ? historyData : feedData;
+  document.getElementById('debug').textContent = JSON.stringify({
+    view: state.trust ? `history ${state.trust}` : 'feed',
+    loadedFilings: data.filings.length,
+    error: data.error,
+    ...(data.meta || {}),
+  }, null, 2);
   document.getElementById('debug-overlay').hidden = false;
-  const debugEl = document.getElementById('debug');
-  if (debugEl.textContent || !lastReportsQuery) return;
-  debugEl.textContent = 'Loading…';
-  try {
-    const res = await fetch(`/api/reports?${lastReportsQuery}`);
-    const { ok, status, data } = await parseJsonResponse(res);
-    debugEl.textContent = ok ? JSON.stringify(data.scannedItems || [], null, 2) : `Error: ${data.error || status}`;
-  } catch (err) {
-    debugEl.textContent = `Failed to load: ${err}`;
-  }
 });
 
 document.getElementById('debug-close').addEventListener('click', () => {
   document.getElementById('debug-overlay').hidden = true;
 });
+
 
 document.getElementById('add-company-open').addEventListener('click', () => {
   document.getElementById('lei-error').hidden = true;
@@ -2159,7 +1625,7 @@ document.getElementById('add-company-form').addEventListener('submit', (e) => {
     leiInput.value = '';
     nameInput.value = '';
     leiInput.focus();
-    loadReports();
+    loadFeed();
   }
 });
 
@@ -2167,7 +1633,7 @@ document.getElementById('bulk-add-btn').addEventListener('click', () => {
   const textarea = document.getElementById('bulk-add-input');
   if (bulkAddCompanies(textarea.value) > 0) {
     textarea.value = '';
-    loadReports();
+    loadFeed();
   }
 });
 
@@ -2183,19 +1649,6 @@ document.getElementById('edit-company-close').addEventListener('click', () => {
 
 document.getElementById('edit-company-filter').addEventListener('input', renderEditCompanyList);
 
-document.getElementById('refresh').addEventListener('click', loadReports);
-
-// Clears the "New" badges/highlight for whatever's currently on screen
-// without waiting for the next load - lastReports is already marked seen
-// (server or localStorage, see saveSeen()) as of the load that produced
-// it, so this only needs to reset the in-memory set that drives this
-// render.
-document.getElementById('mark-seen').addEventListener('click', () => {
-  lastNewKeys = new Set();
-  document.getElementById('mark-seen').hidden = true;
-  renderReportsList();
-});
-document.getElementById('export-csv').addEventListener('click', exportCsv);
 
 document.getElementById('watchlist-export').addEventListener('click', exportWatchlist);
 document.getElementById('watchlist-import-btn').addEventListener('click', () => {
@@ -2207,69 +1660,13 @@ document.getElementById('watchlist-import-file').addEventListener('change', (e) 
   e.target.value = ''; // allow re-importing the same file again later
 });
 
-document.getElementById('report-filter').addEventListener('input', renderReportsList);
-document.getElementById('sort-select').addEventListener('change', () => {
-  saveSort(document.getElementById('sort-select').value);
-  renderReportsList();
-});
-document.getElementById('group-filter').addEventListener('change', () => {
-  saveGroupFilter(document.getElementById('group-filter').value);
-  renderReportsList();
-});
-
 function setupAutoRefresh(settings) {
   if (autoRefreshTimer) {
     clearInterval(autoRefreshTimer);
     autoRefreshTimer = null;
   }
   if (!settings.autoRefreshMinutes) return;
-  autoRefreshTimer = setInterval(loadReports, settings.autoRefreshMinutes * 60 * 1000);
-}
-
-// Populates the Search settings form's fields from `settings` (without
-// touching autoRefreshMinutes, which lives in its own header control) -
-// pulled out of initSettingsForm() so applyViewSnapshot() below can reuse
-// it when switching views, without re-binding the form's submit listener a
-// second time.
-function populateSettingsForm(settings) {
-  document.getElementById('days-select').value = String(settings.days);
-  document.getElementById('keyword-input').value = settings.keyword;
-
-  const knownLower = new Set(KNOWN_CATEGORIES.map((c) => c.toLowerCase()));
-  for (const value of KNOWN_CATEGORIES) {
-    const checkbox = document.querySelector(`#categories-fieldset input[value="${CSS.escape(value)}"]`);
-    if (checkbox) checkbox.checked = settings.categories.some((c) => c.toLowerCase() === value.toLowerCase());
-  }
-  document.getElementById('categories-other-input').value = settings.categories.filter((c) => !knownLower.has(c.toLowerCase())).join(', ');
-}
-
-function initSettingsForm() {
-  const daysSelect = document.getElementById('days-select');
-  const categoriesOtherInput = document.getElementById('categories-other-input');
-  const keywordInput = document.getElementById('keyword-input');
-  populateSettingsForm(loadSettings());
-
-  function gatherCategories() {
-    const checked = [...document.querySelectorAll('#categories-fieldset input:checked')].map((el) => el.value);
-    const other = categoriesOtherInput.value.split(',').map((s) => s.trim()).filter(Boolean);
-    const combined = [...checked, ...other];
-    return combined.length ? combined : DEFAULT_CATEGORIES;
-  }
-
-  document.getElementById('settings-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    // Auto-refresh lives in its own header control now (initAutoRefreshControl)
-    // and applies itself immediately on change - carry its current value
-    // through unchanged rather than this form having any say over it.
-    const newSettings = {
-      days: parseInt(daysSelect.value, 10),
-      categories: gatherCategories(),
-      keyword: keywordInput.value.trim(),
-      autoRefreshMinutes: loadSettings().autoRefreshMinutes,
-    };
-    saveSettings(newSettings);
-    loadReports();
-  });
+  autoRefreshTimer = setInterval(reloadCurrent, settings.autoRefreshMinutes * 60 * 1000);
 }
 
 // Small icon dropdown in the header (top-right) instead of a labelled
@@ -2293,143 +1690,12 @@ function initAutoRefreshControl() {
   });
 }
 
-function initReportControls() {
-  document.getElementById('sort-select').value = loadSort();
-}
-
-// Multiple watchlist views: a saved view is just a named snapshot of
-// {groupFilter, days, categories, keyword} - not a separate list of
-// companies. Switching views re-filters the one shared, tagged watchlist
-// (see setCompanyGroup()/getGroups() above) rather than duplicating company
-// entries across views, so renaming a company or moving it between groups
-// is a single edit that every view relying on that group immediately
-// reflects. Entirely client-side (localStorage), like settings/sort/theme -
-// no server round trip, and per-browser like the rest of those.
-const VIEWS_KEY = 'rns-views';
-const ACTIVE_VIEW_KEY = 'rns-active-view';
-
-function loadViews() {
-  try {
-    const raw = localStorage.getItem(VIEWS_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveViews(views) {
-  localStorage.setItem(VIEWS_KEY, JSON.stringify(views));
-}
-
-function loadActiveViewId() {
-  return localStorage.getItem(ACTIVE_VIEW_KEY) || '';
-}
-
-function saveActiveViewId(id) {
-  if (id) localStorage.setItem(ACTIVE_VIEW_KEY, id);
-  else localStorage.removeItem(ACTIVE_VIEW_KEY);
-}
-
-function currentViewSnapshot() {
-  const settings = loadSettings();
-  return { days: settings.days, categories: settings.categories, keyword: settings.keyword, groupFilter: loadGroupFilter() };
-}
-
-// Applies a saved view's snapshot to the actual settings/group-filter
-// storage the report list reads from, and reflects it back into the
-// visible form controls - the same three things loadReports() itself
-// already depends on, so no other code needs to know a "view" exists.
-function applyViewSnapshot(snapshot) {
-  const settings = loadSettings();
-  saveSettings({ ...settings, days: snapshot.days, categories: snapshot.categories, keyword: snapshot.keyword });
-  saveGroupFilter(snapshot.groupFilter || 'all');
-  populateSettingsForm(loadSettings());
-  renderGroupFilterOptions();
-}
-
-function showViewsStatus(message) {
-  const el = document.getElementById('views-status');
-  el.hidden = !message;
-  el.textContent = message || '';
-}
-
-function renderViewSelect() {
-  const select = document.getElementById('view-select');
-  const views = loadViews();
-  const activeId = loadActiveViewId();
-  select.innerHTML = '<option value="">— All (no view) —</option>'
-    + views.map((v) => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.name)}</option>`).join('');
-  select.value = views.some((v) => v.id === activeId) ? activeId : '';
-  if (select.value !== activeId) saveActiveViewId(select.value);
-
-  const hasSelection = Boolean(select.value);
-  document.getElementById('view-update').disabled = !hasSelection;
-  document.getElementById('view-delete').disabled = !hasSelection;
-  document.getElementById('view-name-input').value = hasSelection
-    ? (views.find((v) => v.id === select.value) || {}).name || ''
-    : '';
-}
-
-function initViewsPanel() {
-  renderViewSelect();
-
-  document.getElementById('view-select').addEventListener('change', (e) => {
-    const id = e.target.value;
-    saveActiveViewId(id);
-    const view = loadViews().find((v) => v.id === id);
-    renderViewSelect();
-    showViewsStatus('');
-    if (view) applyViewSnapshot(view);
-    else { saveGroupFilter('all'); renderGroupFilterOptions(); }
-    loadReports();
-  });
-
-  document.getElementById('view-save-new').addEventListener('click', () => {
-    const name = document.getElementById('view-name-input').value.trim();
-    if (!name) {
-      showViewsStatus('Give the view a name first.');
-      return;
-    }
-    const views = loadViews();
-    const view = { id: crypto.randomUUID(), name, ...currentViewSnapshot() };
-    views.push(view);
-    saveViews(views);
-    saveActiveViewId(view.id);
-    renderViewSelect();
-    showViewsStatus(`Saved "${name}".`);
-  });
-
-  document.getElementById('view-update').addEventListener('click', () => {
-    const id = loadActiveViewId();
-    const views = loadViews();
-    const view = views.find((v) => v.id === id);
-    if (!view) return;
-    const name = document.getElementById('view-name-input').value.trim() || view.name;
-    Object.assign(view, { name, ...currentViewSnapshot() });
-    saveViews(views);
-    renderViewSelect();
-    showViewsStatus(`Updated "${name}".`);
-  });
-
-  document.getElementById('view-delete').addEventListener('click', () => {
-    const id = loadActiveViewId();
-    const views = loadViews();
-    const view = views.find((v) => v.id === id);
-    if (!view) return;
-    saveViews(views.filter((v) => v.id !== id));
-    saveActiveViewId('');
-    renderViewSelect();
-    showViewsStatus(`Deleted "${view.name}".`);
-  });
-}
-
 // Automatic email digests: unlike the ad-hoc "Send Notification" flow above
 // (one report, typed-in-the-moment email, sent immediately), these are
 // server-side subscriptions - one row per email address, each with its own
 // send frequency and its own per-trust/per-report-type selection - stored
 // in Postgres and sent by a scheduler in server.js even with no browser tab
-// open. Fixed to the same five categories as Search settings' checkboxes.
+// open. Fixed to these five categories.
 const NOTIFICATION_CATEGORIES = ['Half-year Financial Report', 'Annual Financial Report', 'Dividend Declaration', 'Portfolio Update', 'Miscellaneous'];
 const NOTIFICATION_CATEGORY_LABELS = {
   'Half-year Financial Report': 'Half-year',
@@ -2941,33 +2207,24 @@ document.getElementById('notifications-email-add').addEventListener('click', asy
 
 (async () => {
   initTheme();
-  initWatchlistCollapse();
-  initSettingsCollapse();
   initSidebarResize();
-  // initWatchlist() (which decides which backend the watchlist lives in
-  // and populates the in-memory cache from it) and initSeenBackend() are
-  // independent of each other, but adoptUrlParams() below reads/writes
-  // the watchlist cache (merging any LEIs from a shared link), so it
-  // needs initWatchlist() done first - not the other way around.
+  initMenu();
+  initKeyboard();
+  // adoptUrlParams() merges LEIs from an old shared link into the watchlist,
+  // so the watchlist must be loaded first.
   await Promise.all([initWatchlist(), initSeenBackend()]);
-  initCalendarTrusts();
-  initCalendarCategories();
   await adoptUrlParams();
-  initSettingsForm();
+  if (urlViewError) console.warn(urlViewError);
+  readStateFromUrl();
+  writeStateToUrl(); // drops legacy leis/v/categories params from the address bar
+  renderGroupFilterOptions();
+  initFeedControls();
   initAutoRefreshControl();
-  initReportControls();
-  initViewsPanel();
-  await loadReports();
-  initPushControl(); // not awaited - a background enhancement, not something the initial report load should wait on
-  if (urlViewError) {
-    const statusEl = document.getElementById('status');
-    statusEl.textContent = `${urlViewError} ${statusEl.textContent}`;
-  }
+  renderAll();
+  if (state.trust) loadHistory(state.trust);
+  await loadFeed();
+  initPushControl(); // not awaited - a background enhancement
 
-  // Lets a digest email's "Manage notification preferences" footer link
-  // (see lib/sendDigest.js's wrapEmail()) open straight into this overlay
-  // instead of just landing on the plain report list.
-  if (window.location.hash === '#notifications') {
-    openNotificationsOverlay();
-  }
+  // A digest email's "Manage notification preferences" link lands here.
+  if (window.location.hash === '#notifications') openNotificationsOverlay();
 })();

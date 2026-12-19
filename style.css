@@ -70,91 +70,10 @@ body {
   overflow: hidden;
 }
 
-header { margin-bottom: 0.75rem; flex: 0 0 auto; }
-header h1 { margin: 0; font-size: 1.25rem; font-weight: 700; letter-spacing: -0.01em; }
-
-.header-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-  padding-bottom: 0.75rem;
-  border-bottom: 1px solid var(--border);
-}
-
-/* Top-left: the Notifications entry point sits right beside the title,
-   the most prominent spot on the page short of the title itself. */
-.title-row {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.notifications-button {
-  border: none;
-  background: none;
-  padding: 0.2rem 0.6rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--accent);
-  border: 1px solid var(--accent);
-  border-radius: 4px;
-}
-.notifications-button:hover { background: var(--hover-bg); }
-
-/* Top-right cluster: plain text controls (no button chrome) so unrelated
-   actions - diagnostics, theme - read as one quiet row instead of boxed
-   pills. */
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  flex-wrap: wrap;
-  flex: 0 0 auto;
-  /* Without this, a flex item that wraps onto its own line (via
-     .header-top's own flex-wrap) still sizes to its full natural content
-     width regardless of viewport - so on a narrow screen this row's own
-     `flex-wrap: wrap` above never had a reason to trigger for its
-     children, and the whole cluster ran off the right edge instead of
-     wrapping internally once there were enough items to no longer fit. */
-  max-width: 100%;
-}
-
-.diagnostics-button {
-  border: none;
-  background: none;
-  padding: 0;
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-
-.diagnostics-button:hover { color: var(--fg); }
-
 /* "Push: On" state (#push-toggle, which reuses .diagnostics-button's base
    look) - same accent used for the "N new" status callout elsewhere. */
 #push-toggle.is-active { color: var(--accent); font-weight: 600; }
 #push-toggle:disabled { opacity: 0.6; }
-
-.header-last-updated { font-size: 0.8rem; color: var(--muted); }
-
-.theme-toggle {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.8rem;
-  color: var(--muted);
-  flex: 0 0 auto;
-}
-
-.theme-toggle select {
-  font: inherit;
-  padding: 0.2rem 0.3rem;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: none;
-  color: var(--fg);
-}
 
 button {
   font: inherit;
@@ -176,126 +95,6 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
    flex-shrink: 0 comment on .notifications-email-list above for why this
    matters here too, not just for cosmetic spacing. */
 #notifications-status, #notifications-editing-label { flex-shrink: 0; }
-
-/* Two-column layout: sidebar (companies + settings) beside the reports
-   list, instead of everything stacked in one narrow column. Collapses to a
-   single column below the tablet breakpoint. */
-/* Sidebar width is user-adjustable (see the drag handle below) and
-   persisted per-browser - --sidebar-width is set inline by app.js, with a
-   plain fallback here so the layout is still correct before that runs. */
-.layout {
-  display: grid;
-  grid-template-columns: var(--sidebar-width, 280px) 6px 1fr;
-  gap: 1rem;
-  align-items: start;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-.sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-  height: 100%;
-  overflow-y: auto;
-  padding-right: 0.25rem;
-  min-width: 0;
-}
-
-/* Drag handle between the sidebar and the reports table - a thin visible
-   line with a wider invisible hit area either side of it, since a
-   1px-wide click/drag target is unusably fiddly. */
-.sidebar-resizer {
-  align-self: stretch;
-  position: relative;
-  cursor: col-resize;
-  touch-action: none;
-}
-.sidebar-resizer::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 1px;
-  background: var(--border);
-  transform: translateX(-50%);
-}
-.sidebar-resizer:hover::after,
-.sidebar-resizer.is-dragging::after,
-.sidebar-resizer:focus-visible::after {
-  background: var(--accent);
-  width: 2px;
-}
-.sidebar-resizer:focus-visible { outline: none; }
-
-/* Grid items default to min-width:auto (content-based), so a wide
-   descendant (the reports table below its 640px breakpoint) would
-   otherwise blow out this column's width instead of scrolling within it. */
-.main-content {
-  min-width: 0;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-#reports-header, #reports-controls { flex: 0 0 auto; }
-
-@media (max-width: 860px) {
-  body { height: auto; overflow: visible; }
-  .layout { grid-template-columns: 1fr; height: auto; }
-  .sidebar { height: auto; overflow-y: visible; }
-  .sidebar-resizer { display: none; }
-  .main-content { height: auto; }
-}
-
-/* Sidebar sections are unboxed - a small caps label plus a bottom divider
-   stands in for what used to be a bordered card, so the eye reads them as
-   plain page sections rather than nested panels. */
-.panel {
-  border: none;
-  border-bottom: 1px solid var(--border);
-  padding: 0 0 1.25rem;
-}
-
-.panel h2 {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  margin: 0 0 0.6rem;
-}
-
-/* Collapsible panels (Companies, Search settings) use <summary> instead of
-   <h2> for the heading - styled to match, plus a lightweight rotating
-   marker instead of the browser's default triangle. */
-.panel > summary {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  cursor: pointer;
-  list-style: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.panel > summary::-webkit-details-marker { display: none; }
-.panel > summary::after {
-  content: '';
-  width: 0.4rem;
-  height: 0.4rem;
-  border-right: 1.5px solid var(--muted);
-  border-bottom: 1.5px solid var(--muted);
-  transform: rotate(-45deg);
-  transition: transform 0.15s ease;
-}
-.panel[open] > summary { margin-bottom: 0.75rem; }
-.panel[open] > summary::after { transform: rotate(45deg); }
 
 #add-company-form {
   display: flex;
@@ -342,15 +141,6 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
   margin-top: 0.5rem;
 }
 #bulk-add-input:focus { border-color: var(--accent); outline: none; }
-
-/* The Companies panel itself holds no list any more - just Add/Edit
-   entry points into the two overlays (see .edit-company-list below, the
-   only place the watchlist is actually shown). */
-.watchlist-actions {
-  display: flex;
-  gap: 0.5rem;
-}
-.watchlist-actions button { flex: 1 1 0; }
 
 /* One row per company in the Edit companies overlay: a checkbox to
    include/exclude the company from searches without removing it, an
@@ -453,188 +243,6 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
   word-break: break-word;
 }
 
-#settings-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-#settings-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-
-#settings-form select,
-#settings-form input {
-  font: inherit;
-  padding: 0.35rem 0;
-  border: none;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  background: none;
-  color: var(--fg);
-}
-
-#settings-form select:focus,
-#settings-form input:focus { border-bottom-color: var(--accent); outline: none; }
-
-#settings-form .hint { margin: -0.3rem 0 0; }
-
-/* No border box around the report-type checkboxes - the legend alone,
-   styled like the other small caps labels, is enough to group them. */
-#categories-fieldset {
-  border: none;
-  padding: 0;
-  margin: 0;
-}
-
-#categories-fieldset legend {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 0 0 0.4rem;
-}
-
-.checkbox-row {
-  display: flex !important;
-  flex-direction: row !important;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.85rem;
-  color: var(--fg) !important;
-  padding: 0.2rem 0;
-}
-
-.checkbox-row input { width: auto; }
-
-.settings-buttons {
-  display: flex;
-  gap: 0.5rem;
-}
-
-#views-manager select,
-#views-manager input {
-  font: inherit;
-  width: 100%;
-  padding: 0.35rem 0;
-  border: none;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  background: none;
-  color: var(--fg);
-  margin-top: 0.4rem;
-}
-#views-manager select:focus,
-#views-manager input:focus { border-bottom-color: var(--accent); outline: none; }
-.views-buttons { margin-top: 0.5rem; }
-.views-buttons button:disabled { opacity: 0.45; cursor: default; }
-
-#reports-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 0.85rem;
-  flex-wrap: wrap;
-}
-
-.reports-status-group {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.1rem;
-}
-
-.reports-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-  /* Lines up with the bold figure on line 1 of #status, not the whole
-     two-line block, so Refresh - the primary action - sits level with the
-     one number a glance actually lands on. */
-  padding-top: 0.1rem;
-}
-
-.reports-header-actions a {
-  font-size: 0.82rem;
-  color: var(--accent);
-  padding: 0.35rem 0.5rem;
-}
-
-.reports-header-actions button { font-size: 0.82rem; }
-
-/* The one primary action in the view - visually distinct (filled, not
-   just outlined) so it reads as the default thing to do, the way a
-   dashboard's refresh/apply action usually stands apart from secondary
-   export/subscribe links beside it. */
-#refresh {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--bg);
-  font-weight: 600;
-}
-#refresh:hover { background: var(--accent); opacity: 0.85; }
-
-#status { color: var(--muted); margin: 0; font-size: 0.85rem; line-height: 1.5; }
-
-/* Headline count leads, sized and weighted like a KPI figure rather than
-   just another word in a sentence - "N new" (when there is any) sits right
-   beside it since it's the other number worth a glance. Scan scope, cache
-   state and refresh time drop to a small muted line underneath instead of
-   competing for the same attention. */
-.stat-figure { font-size: 1.15rem; font-weight: 700; color: var(--fg); }
-.stat-new {
-  margin-left: 0.3rem;
-  font-weight: 700;
-  font-size: 0.78rem;
-  color: var(--accent);
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-}
-.stat-meta { display: block; margin-top: 0.15rem; font-size: 0.78rem; color: var(--muted); }
-
-.due-dates-pill {
-  font: inherit;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--warning);
-  background: none;
-  border: 1px solid var(--warning);
-  border-radius: 12px;
-  padding: 0.2rem 0.6rem;
-  margin-top: 0.35rem;
-  cursor: pointer;
-}
-.due-dates-pill:hover { background: var(--hover-bg); }
-
-#reports-controls {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  flex-wrap: wrap;
-  margin-bottom: 0.6rem;
-}
-
-#report-filter {
-  font: inherit;
-  padding: 0.35rem 0;
-  border: none;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  background: none;
-  color: var(--fg);
-  flex: 1 1 14rem;
-  min-width: 0;
-}
-
-#report-filter:focus { border-bottom-color: var(--accent); outline: none; }
-
 #sort-select,
 #group-filter {
   font: inherit;
@@ -644,136 +252,6 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
   background: none;
   color: var(--fg);
 }
-
-/* The report list as a plain data table - just a header rule and row
-   dividers, no enclosing card - so it reads as the page's main content
-   instead of another boxed widget. */
-.reports-table-wrap {
-  overflow-y: auto;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-.reports-table thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--bg);
-}
-
-.reports-table {
-  width: 100%;
-  border-collapse: collapse;
-  /* Auto layout sizes columns from content, which starves Title (the
-     longest text) in favour of Company/Category - fixed layout with
-     explicit percentages below keeps proportions predictable at every
-     viewport width instead of just accidentally working on wide screens. */
-  table-layout: fixed;
-}
-
-.reports-table th:nth-child(1), .reports-table td:nth-child(1) { width: 18%; }
-.reports-table th:nth-child(2), .reports-table td:nth-child(2) { width: 34%; }
-.reports-table th:nth-child(3), .reports-table td:nth-child(3) { width: 18%; }
-.reports-table th:nth-child(4), .reports-table td:nth-child(4) { width: 14%; }
-.reports-table th:nth-child(5), .reports-table td:nth-child(5) { width: 16%; }
-
-.reports-table th {
-  text-align: left;
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  padding: 0 0.9rem 0.6rem 0;
-  border-bottom: 1px solid var(--border);
-  white-space: nowrap;
-}
-
-.reports-table td {
-  padding: 0.65rem 0.9rem 0.65rem 0;
-  border-bottom: 1px solid var(--border);
-  vertical-align: middle;
-  font-size: 0.85rem;
-  /* A company with no display name falls back to its raw 20-character LEI
-     (no spaces) - without this, that alone would overflow a fixed-width
-     column instead of wrapping. */
-  overflow-wrap: anywhere;
-}
-
-.reports-table tbody tr:last-child td { border-bottom: none; }
-.reports-table tbody tr:hover td { background: var(--hover-bg); }
-
-.col-company { color: var(--muted); }
-.col-title { font-weight: 500; }
-.col-category { color: var(--muted); }
-.col-published { color: var(--muted); }
-
-.report-title-link {
-  color: var(--fg);
-  text-decoration: underline;
-  text-decoration-style: dotted;
-  text-decoration-color: var(--muted);
-  text-underline-offset: 3px;
-}
-
-.report-title-link:hover {
-  color: var(--accent);
-  text-decoration-style: solid;
-  text-decoration-color: var(--accent);
-}
-
-/* Reset from a <button> (needed for keyboard/click semantics, unlike a
-   plain span) back down to look like inline text matching .col-company's
-   existing muted colour, styled as a link only on hover so the table
-   doesn't read as a wall of link-blue company names. */
-.company-link {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: none;
-  padding: 0;
-  margin: 0;
-  cursor: pointer;
-  text-decoration: underline;
-  text-decoration-style: dotted;
-  text-decoration-color: var(--muted);
-  text-underline-offset: 3px;
-}
-
-.company-link:hover {
-  color: var(--accent);
-  text-decoration-style: solid;
-  text-decoration-color: var(--accent);
-}
-
-.report-row-new td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
-
-/* A plain bold accent label instead of a filled pill badge - one fewer
-   color block on a page that already flags new rows with the left bar
-   above. */
-.pill {
-  display: inline-block;
-  font-size: 0.68rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  margin-left: 0.5rem;
-  vertical-align: middle;
-}
-
-.pill-new { color: var(--accent); }
-
-.actions-inner {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-
-.actions-inner .send-notification { font-size: 0.78rem; padding: 0.25rem 0.55rem; }
-.notify-status { font-size: 0.78rem; color: var(--muted); }
-
-.empty { color: var(--muted); text-align: center; padding: 1.5rem !important; font-size: 0.85rem; }
 
 .overlay {
   position: fixed;
@@ -791,13 +269,6 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
    the cascade regardless of source order - so the hidden attribute alone
    wouldn't actually hide it without this override. */
 .overlay[hidden] { display: none; }
-
-/* Filing history can be opened from inside the Edit companies overlay (its
-   history button) - equal z-index would let source order decide which one
-   paints on top, and Edit companies comes later in the document, so
-   History would render underneath it. Bumped above the rest so it always
-   wins regardless of which overlay it was opened from. */
-#history-overlay { z-index: 110; }
 
 /* The one place a border earns its keep: floating content with no page
    flow around it to divide it from the backdrop needs a visible edge. */
@@ -845,24 +316,6 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
 .overlay-card h2 { margin: 0 0 0.5rem; font-size: 1.05rem; font-weight: 600; }
 .overlay-header h2 { margin: 0; }
 
-#notify-email-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-}
-
-#notify-email-input {
-  font: inherit;
-  padding: 0.4rem 0;
-  border: none;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  background: none;
-  color: var(--fg);
-}
-
-#notify-email-input:focus { border-bottom-color: var(--accent); outline: none; }
-
 .overlay-close {
   border: none;
   background: transparent;
@@ -877,109 +330,9 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
 }
 .overlay-close:hover { background: var(--hover-bg); color: var(--fg); }
 
-/* The filing history overlay behaves like its own page (opened by clicking
-   a company, closed with Back - see history-back's click handler and the
-   popstate listener in app.js) rather than a small dismissible dialog, so
-   it gets a text "← Back" instead of the other overlays' "×" icon. */
-.overlay-back {
-  border: none;
-  background: transparent;
-  border-radius: 4px;
-  padding: 0.3rem 0.5rem;
-  margin: -0.3rem 0 -0.3rem -0.5rem;
-  font: inherit;
-  font-weight: 600;
-  color: var(--fg);
-  flex: 0 0 auto;
-}
-.overlay-back:hover { background: var(--hover-bg); }
-
-.history-company-info { margin: 0.75rem 0 0; flex: 0 0 auto; }
-.history-lei { margin: 0 0 0.35rem; color: var(--muted); font-size: 0.8rem; font-family: var(--mono-font, monospace); }
-
-.history-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin: 0.75rem 0;
-  flex: 0 0 auto;
-}
-.history-filters label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  font-size: 0.75rem;
-  color: var(--muted);
-}
-.history-filters select {
-  font: inherit;
-  font-size: 0.85rem;
-  padding: 0.3rem 0.4rem;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: none;
-  color: var(--fg);
-}
-
 .history-activity { margin: 0.5rem 0; flex: 0 0 auto; }
 .history-activity-label { margin: 0 0 0.25rem; }
 .history-activity svg { display: block; }
-
-.history-list {
-  list-style: none;
-  padding: 0;
-  margin: 0.5rem 0 0;
-  overflow-y: auto;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-.history-list li {
-  border-bottom: 1px solid var(--border);
-  padding: 0.6rem 0;
-  font-size: 0.85rem;
-}
-.history-list li:last-child { border-bottom: none; }
-
-.history-date { color: var(--muted); font-size: 0.8rem; }
-.history-type { font-weight: 600; }
-.history-headline { color: var(--muted); }
-
-.due-dates-list {
-  list-style: none;
-  padding: 0;
-  margin: 0.75rem 0 0;
-  max-height: 60vh;
-  overflow-y: auto;
-}
-
-.due-dates-row {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  border-bottom: 1px solid var(--border);
-  padding: 0.6rem 0;
-  font-size: 0.85rem;
-  cursor: pointer;
-}
-.due-dates-row:last-child { border-bottom: none; }
-.due-dates-row:hover { background: var(--hover-bg); }
-
-.due-dates-status {
-  flex: 0 0 auto;
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-  padding: 0.15rem 0.45rem;
-  border-radius: 10px;
-}
-.due-dates-status-overdue { color: var(--danger); border: 1px solid var(--danger); }
-.due-dates-status-due-soon { color: var(--warning); border: 1px solid var(--warning); }
-
-.due-dates-name { font-weight: 600; }
-.due-dates-type { color: var(--muted); }
 
 #debug {
   white-space: pre-wrap;
@@ -1203,259 +556,258 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
   color: var(--fg);
 }
 
-/* Narrow screens: 5 columns of real content can't fit a phone width even
-   with wrapping (tried it - a narrow Actions column wrapped the button
-   label one letter per line). Scroll horizontally instead, with a
-   min-width generous enough that each fixed-% column (see table-layout:
-   fixed above) gets a usable amount of space. */
-@media (max-width: 640px) {
-  .reports-table-wrap { overflow-x: auto; }
-  .reports-table { min-width: 700px; }
+/* ---------------------------------------------------------------------------
+   Frontend refresh (spec 2026-12-19): top bar, watchlist, feed.
+   --------------------------------------------------------------------------- */
+
+:root {
+  --tag-results: #1a5fb4;
+  --tag-dividends: #2f7d32;
+  --tag-portfolio: #8a4baf;
+  --tag-other: #71717a;
+  --unseen: #1a5fb4;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --tag-results: #6ba8f5;
+    --tag-dividends: #6cc070;
+    --tag-portfolio: #c391e6;
+    --tag-other: #a1a1aa;
+    --unseen: #6ba8f5;
+  }
+}
+:root[data-theme="dark"] {
+  --tag-results: #6ba8f5;
+  --tag-dividends: #6cc070;
+  --tag-portfolio: #c391e6;
+  --tag-other: #a1a1aa;
+  --unseen: #6ba8f5;
 }
 
-/* Fixed, always-on-screen regardless of scroll position - unlike every
-   other button in the header/sidebar, this one needs to stay reachable
-   while scrolled deep into a long report list, so it isn't anchored in
-   normal page flow at all. z-index above the report table's own sticky
-   header but below every overlay (100+), so an open overlay always covers
-   it rather than floating on top. */
-.calendar-fab {
-  position: fixed;
-  right: 1.25rem;
-  bottom: 1.25rem;
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.settings-buttons { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+
+/* Top bar */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border);
+  flex: 0 0 auto;
+}
+.brand { margin: 0; font-size: 1.2rem; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
+.search-wrap { flex: 1 1 auto; max-width: 34rem; }
+#search {
+  width: 100%;
+  font: inherit;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+}
+#search:focus { border-color: var(--accent); outline: none; }
+.topbar-actions { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; }
+.last-updated { color: var(--muted); font-size: 0.8rem; white-space: nowrap; }
+.icon-button { min-width: 2rem; padding: 0.3rem 0.55rem; font-size: 1rem; line-height: 1; }
+
+.menu-wrap { position: relative; }
+.menu-button { font-weight: 600; }
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.35rem);
   z-index: 50;
-  width: 3rem;
-  height: 3rem;
-  border-radius: 50%;
-  border: 1px solid var(--border);
+  min-width: 15rem;
+  padding: 0.35rem;
   background: var(--bg);
-  color: var(--fg);
-  font-size: 1.3rem;
-  line-height: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-  cursor: pointer;
-}
-.calendar-fab:hover { background: var(--hover-bg); }
-
-/* Wider than the default .overlay-card-xl (860px) - the month grid reads
-   as a cramped 7-column table at that width once the trust picker moved
-   out from beside it to below (see .calendar-trusts). */
-.calendar-card { max-width: 1080px; }
-
-.calendar-main {
-  flex: 1 1 auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
   display: flex;
   flex-direction: column;
-  min-height: 0;
 }
-
-.calendar-nav {
+.menu[hidden] { display: none; }
+.menu-item {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 0.75rem;
-  margin: 0.2rem 0 0.6rem;
-}
-
-.calendar-month-label { font-weight: 600; min-width: 9rem; text-align: center; }
-
-/* Category filter chips (which report types populate the grid at all) and
-   the Filed/Estimated due legend (what a dot's own shape means) share one
-   row - two different questions about the same dots, so keeping them
-   together reads better than two separate rows competing for attention. */
-.calendar-category-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin-bottom: 0.6rem;
-}
-
-.calendar-category-label { font-size: 0.78rem; color: var(--muted); margin-right: 0.2rem; }
-
-.calendar-category-chip {
-  font: inherit;
-  font-size: 0.78rem;
-  padding: 0.25rem 0.6rem;
-  border-radius: 999px;
-  border: 1px solid var(--border);
+  width: 100%;
+  text-align: left;
+  border: none;
   background: none;
+  padding: 0.45rem 0.6rem;
+  border-radius: 5px;
   color: var(--fg);
+  text-decoration: none;
+  font: inherit;
   cursor: pointer;
 }
-.calendar-category-chip.is-active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--bg);
-  font-weight: 600;
-}
+.menu-item:hover { background: var(--hover-bg); }
+.menu-item[hidden] { display: none; }
+.menu-field { cursor: default; }
+.menu-field select { font: inherit; }
+.menu-separator { height: 1px; background: var(--border); margin: 0.3rem 0.2rem; }
+#push-toggle.is-active { color: var(--accent); font-weight: 600; }
 
-.calendar-legend {
-  display: flex;
-  gap: 0.9rem;
-  margin-left: auto;
-  font-size: 0.75rem;
-  color: var(--muted);
-}
-.calendar-legend-item { display: flex; align-items: center; gap: 0.3rem; }
-
-.calendar-dot {
-  display: inline-block;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  flex: 0 0 auto;
-}
-.calendar-dot-filed { background: var(--accent); }
-.calendar-dot-due { background: none; border: 1.5px solid var(--warning); }
-
-.calendar-weekdays {
+/* Layout: watchlist | resizer | feed, each scrolling on its own. */
+.layout {
+  --sidebar-width: 280px;
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-  text-align: center;
-  padding-bottom: 0.3rem;
-}
-
-.calendar-grid {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  grid-auto-rows: minmax(5rem, 1fr);
-  gap: 1px;
-  background: var(--border);
-  border: 1px solid var(--border);
-  overflow-y: auto;
+  grid-template-columns: var(--sidebar-width) 6px minmax(0, 1fr);
   flex: 1 1 auto;
   min-height: 0;
-}
-
-.calendar-cell {
-  background: var(--bg);
-  padding: 0.3rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.calendar-cell-out { background: var(--hover-bg); }
-.calendar-cell-out .calendar-cell-date { color: var(--muted); }
-
-.calendar-cell-today { box-shadow: inset 0 0 0 2px var(--accent); }
-
-.calendar-cell-date { font-size: 0.78rem; font-weight: 600; }
-
-.calendar-cell-events {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  overflow: hidden;
-}
-
-.calendar-event {
-  display: flex;
-  align-items: center;
-  gap: 0.3rem;
-  font: inherit;
-  font-size: 0.7rem;
-  text-align: left;
-  background: none;
-  border: none;
-  padding: 0;
-  color: var(--fg);
-  cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.calendar-event:hover { color: var(--accent); }
-
-.calendar-more { font-size: 0.68rem; color: var(--muted); }
-
-/* Below the grid rather than beside it (see .calendar-card's widened
-   max-width) - a capped-height, scrollable strip of toggle chips reads as
-   a compact filter, not a second panel competing with the grid for space.
-   Wrapped flex chips instead of the old vertical checkbox list, matching
-   the category chips above for one consistent "toggle" visual language
-   throughout this overlay. */
-.calendar-trusts {
-  flex: 0 0 auto;
-  border-top: 1px solid var(--border);
   margin-top: 0.75rem;
-  padding-top: 0.6rem;
-  max-height: 6.5rem;
+}
+
+.watchlist { display: flex; flex-direction: column; min-height: 0; padding-right: 0.5rem; }
+.watchlist-header { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; }
+.watchlist-heading {
+  margin: 0; flex: 1 1 auto;
+  font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
+}
+.watchlist-toggle { display: none; }
+.watchlist-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1 1 auto; min-height: 0; }
+.watchlist-item {
+  display: flex; align-items: center; gap: 0.5rem; width: 100%;
+  border: none; background: none; text-align: left;
+  padding: 0.38rem 0.55rem; border-radius: 6px; color: var(--fg); font: inherit; cursor: pointer;
+}
+.watchlist-item:hover { background: var(--hover-bg); }
+.watchlist-item.is-selected { background: var(--hover-bg); box-shadow: inset 3px 0 0 var(--accent); font-weight: 600; }
+.watchlist-all { font-weight: 600; margin-bottom: 0.25rem; }
+.watchlist-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.watchlist-count {
+  flex: 0 0 auto; min-width: 1.4rem; padding: 0.05rem 0.4rem; border-radius: 999px;
+  background: var(--unseen); color: #fff; font-size: 0.72rem; font-weight: 700; text-align: center;
+}
+:root[data-theme="dark"] .watchlist-count { color: #0b1a2e; }
+.watchlist-empty, .watchlist-paused { padding: 0.4rem 0.55rem; }
+.watchlist-group {
+  display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; padding-top: 0.5rem;
+  border-top: 1px solid var(--border); font-size: 0.8rem; color: var(--muted);
+}
+.watchlist-group select { flex: 1 1 auto; font: inherit; }
+
+.sidebar-resizer { cursor: col-resize; position: relative; }
+.sidebar-resizer::after {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 2px; width: 1px; background: var(--border);
+}
+.sidebar-resizer:hover::after, .sidebar-resizer.is-dragging::after, .sidebar-resizer:focus-visible::after {
+  left: 1px; width: 3px; background: var(--accent);
+}
+.sidebar-resizer:focus-visible { outline: none; }
+
+/* Feed */
+.feed-pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; padding-left: 1rem; }
+.feed-controls { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; flex: 0 0 auto; }
+.feed-controls select { font: inherit; margin-left: auto; }
+.chips { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+.chip { border-radius: 999px; padding: 0.3rem 0.8rem; font-size: 0.85rem; }
+.chip.is-active { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.status { color: var(--muted); font-size: 0.82rem; margin: 0.5rem 0 0.25rem; flex: 0 0 auto; }
+
+.history-header { flex: 0 0 auto; margin-bottom: 0.75rem; }
+.history-header[hidden] { display: none; }
+.history-header h2 { margin: 0.25rem 0 0; font-size: 1.15rem; }
+.history-header .hint { margin: 0.1rem 0 0; font-variant-numeric: tabular-nums; }
+.link-button {
+  border: none; background: none; padding: 0.15rem 0; color: var(--accent); font: inherit; cursor: pointer;
+}
+.link-button:hover { background: none; text-decoration: underline; }
+
+.new-section {
+  flex: 0 0 auto;
+  margin: 0.5rem 0 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--unseen);
+  border-radius: 8px;
+  max-height: 40vh;
   overflow-y: auto;
 }
-
-.calendar-trusts-header {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.78rem;
-  color: var(--muted);
-  margin-bottom: 0.4rem;
+.new-section[hidden] { display: none; }
+.new-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.new-header h3 { margin: 0; font-size: 0.85rem; }
+.count-badge {
+  display: inline-block; margin-left: 0.3rem; padding: 0 0.45rem; border-radius: 999px;
+  background: var(--unseen); color: #fff; font-size: 0.72rem; vertical-align: 1px;
 }
-.calendar-trusts-header span:first-child { flex: 1 1 auto; }
+:root[data-theme="dark"] .count-badge { color: #0b1a2e; }
 
-.calendar-trusts-toggle {
-  font-size: 0.72rem;
-  padding: 0.15rem 0.45rem;
-  flex: 0 0 auto;
+.feed { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-bottom: 2rem; }
+.feed-group-heading {
+  position: sticky; top: 0; z-index: 1;
+  margin: 0; padding: 0.7rem 0 0.3rem;
+  background: var(--bg);
+  font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
 }
+.filing-list { list-style: none; margin: 0; padding: 0; }
+.filing {
+  display: grid;
+  grid-template-columns: 0.6rem minmax(9rem, 14rem) minmax(0, 1fr) auto 4.2rem;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.5rem 0.25rem;
+  border-bottom: 1px solid var(--border);
+}
+.filing:hover { background: var(--hover-bg); }
+.history-header:not([hidden]) ~ .feed .filing,
+.history-header:not([hidden]) ~ .new-section .filing { grid-template-columns: 0.6rem minmax(0, 1fr) auto 4.2rem; }
+.filing-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; align-self: center; }
+.filing.is-unseen .filing-dot { background: var(--unseen); }
+.filing-trust {
+  border: none; background: none; padding: 0; text-align: left; font: inherit;
+  color: var(--muted); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.filing-trust:hover { background: none; color: var(--fg); text-decoration: underline; }
+.filing-title { color: var(--fg); text-decoration: none; font-weight: 500; overflow-wrap: anywhere; }
+a.filing-title:hover { color: var(--accent); text-decoration: underline; }
+a.filing-title:visited { color: var(--fg); }
+.filing.is-unseen .filing-title { font-weight: 650; }
+.filing-time { color: var(--muted); font-size: 0.8rem; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tag {
+  font-size: 0.72rem; font-weight: 600; padding: 0.1rem 0.5rem; border-radius: 999px; white-space: nowrap;
+  border: 1px solid currentColor; max-width: 11rem; overflow: hidden; text-overflow: ellipsis;
+}
+.tag-results { color: var(--tag-results); }
+.tag-dividends { color: var(--tag-dividends); }
+.tag-portfolio { color: var(--tag-portfolio); }
+.tag-other { color: var(--tag-other); border-color: transparent; font-weight: 500; padding-left: 0; padding-right: 0; }
+.feed-message { color: var(--muted); padding: 2rem 0.5rem; text-align: center; }
+.feed-error { color: var(--danger); }
 
-/* #calendar-ics-link reuses .calendar-trusts-toggle for sizing/spacing,
-   but as an <a> it doesn't pick up the global `button` element rule's
-   chrome (border/radius/cursor) the way the All/None buttons beside it do
-   - restated here so it reads as the same kind of control, not a bare
-   text link. [aria-disabled] (no trusts/categories selected, so there's
-   nothing to subscribe to yet) dims it and blocks the click rather than
-   navigating to a feed with an empty view. */
-a.calendar-trusts-toggle {
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  text-decoration: none;
-  color: var(--fg);
-  cursor: pointer;
-}
-a.calendar-trusts-toggle:hover { background: var(--hover-bg); }
-a.calendar-trusts-toggle[aria-disabled="true"] { opacity: 0.5; pointer-events: none; }
-
-.calendar-trusts-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-
-.calendar-trust-chip {
-  font: inherit;
-  font-size: 0.76rem;
-  padding: 0.2rem 0.6rem;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: none;
-  color: var(--fg);
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-.calendar-trust-chip.is-active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--bg);
-  font-weight: 600;
-}
-
-@media (max-width: 640px) {
-  .calendar-grid { grid-auto-rows: minmax(4rem, 1fr); }
-  .calendar-legend { margin-left: 0; }
+/* Narrow screens: one column, page scrolls, watchlist folds above the feed. */
+@media (max-width: 900px) {
+  body { height: auto; overflow: visible; padding: 0.75rem; }
+  .topbar { flex-wrap: wrap; }
+  .search-wrap { order: 3; flex-basis: 100%; max-width: none; }
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .watchlist, .feed-pane { min-width: 0; }
+  .sidebar-resizer { display: none; }
+  .watchlist { padding-right: 0; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; margin-bottom: 0.75rem; }
+  .watchlist-heading { display: none; }
+  .watchlist-toggle { display: inline-flex; flex: 1 1 auto; font-weight: 600; }
+  .watchlist-toggle::after { content: ' \25be'; }
+  .layout:not(.watchlist-open) .watchlist-list,
+  .layout:not(.watchlist-open) .watchlist-group { display: none; }
+  .watchlist-list { max-height: 50vh; }
+  .feed-pane { padding-left: 0; }
+  .feed, .new-section { overflow: visible; max-height: none; }
+  .filing { grid-template-columns: 0.6rem minmax(0, 1fr) auto; grid-template-areas: 'dot trust time' 'dot title title' 'dot tag tag'; row-gap: 0.2rem; }
+  .filing-dot { grid-area: dot; align-self: start; margin-top: 0.4rem; }
+  .filing-trust { grid-area: trust; }
+  .filing-title { grid-area: title; }
+  .tag { grid-area: tag; justify-self: start; }
+  .filing-time { grid-area: time; }
+  .history-header:not([hidden]) ~ .feed .filing,
+  .history-header:not([hidden]) ~ .new-section .filing { grid-template-columns: 0.6rem minmax(0, 1fr) auto; grid-template-areas: 'dot title time' 'dot tag tag'; }
 }
