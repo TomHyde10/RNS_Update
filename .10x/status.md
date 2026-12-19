@@ -36,7 +36,9 @@ Remove the tag once the user confirms or corrects each one.
 ## Optimisation and security review (2026-12-19)
 Report: `reviews/2026-12-19-optimisation-security-review.md`.
 - [x] All 13 findings fixed, plus S9 (pg pool errors crashed the app), found during verification. ADR-006. Tests: 141 pass, 1 skipped.
-- [ ] Not verifiable here: S3/S7 behaviour behind Northflank's proxy; check after deploy.
+- [x] Live check 2026-12-19 after deploy: security headers on every response; MCP search over 365 days for 24 companies returns 76 reports from the Postgres cache.
+- [ ] Still unverified: which X-Forwarded-For value the login throttle keys on behind Northflank (needs the password).
+- [ ] Data issue found (user action): watchlist LEI for Murray International (213800GCWBY7VAU5ZI70) has no FCA filings; FCA files it under 549300BP77JO5Y8LM553. Fix in the app's watchlist.
 
 ## Blockers
 None.
