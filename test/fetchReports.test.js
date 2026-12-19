@@ -66,8 +66,8 @@ describe('catchUpSize', () => {
     assert.equal(catchUpSize(10 * 24 * 60 * 60 * 1000), 150); // resultsPerCompany(10) = max(100, 150)
   });
 
-  it('is capped the same way resultsPerCompany caps a full fetch', () => {
-    assert.equal(catchUpSize(200 * 24 * 60 * 60 * 1000), 1000); // resultsPerCompany(200) = min(1000, 3000)
+  it('is capped at one NSM page', () => {
+    assert.equal(catchUpSize(200 * 24 * 60 * 60 * 1000), 1000); // min(NSM_PAGE_SIZE, resultsPerCompany(200) = 3000)
   });
 });
 
@@ -253,5 +253,29 @@ describe('fetchReports caching end-to-end (mocked NSM, in-memory cache)', () => 
     } finally {
       Date.now = realDateNow;
     }
+  });
+
+  it('pages through NSM until it passes the window start, and drops NAV filings', async () => {
+    const LEI3 = 'CCCCCCCCCCCCCCCCCCCC';
+    const DAY = 24 * 60 * 60 * 1000;
+    const requests = [];
+    // Page 1: 1,000 filings over the last ~100 days, half of them NAVs.
+    // Page 2: 1,000 more running back past the 365-day window, so paging
+    // should stop there rather than ask for a third page.
+    global.fetch = async (url, opts) => {
+      const { from, size } = JSON.parse(opts.body);
+      requests.push({ from, size });
+      const hits = Array.from({ length: size }, (_, i) => {
+        const n = from + i;
+        const when = new Date(Date.now() - (n < 1000 ? n / 10 : 100 + (n - 1000) / 3) * DAY);
+        return { _source: { lei: LEI3, company: 'Pager Co', headline: `R${n}`, type: n % 2 ? 'Net Asset Value(s)' : 'Dividend Declaration', disclosure_id: `p${n}`, publication_date: when.toISOString(), submitted_date: when.toISOString() } };
+      });
+      return { ok: true, json: async () => ({ hits: { hits } }) };
+    };
+
+    const { body } = await fetchReports({ leis: LEI3, days: 365, categories: 'Dividend Declaration' });
+    assert.deepEqual(requests, [{ from: 0, size: 1000 }, { from: 1000, size: 1000 }]);
+    assert.ok(body.scannedItems.every((i) => i.type !== 'Net Asset Value(s)'), 'NAV filings must never come back');
+    assert.ok(body.count > 500, `expected dividend filings from both pages (got ${body.count})`);
   });
 });

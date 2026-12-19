@@ -52,10 +52,8 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // since a company that files these only 1-2 times a year needs several
 // years of history to say anything meaningful, and the filing calendar
 // (app.js) wants real history for these two categories specifically, not
-// just the most recent one. Still bounded by the same
-// MAX_RESULTS_PER_COMPANY cap every other fetch uses, so a very
-// high-frequency filer's oldest Half-year/Annual reports could still fall
-// outside what's returned - best-effort, not a guarantee of full coverage.
+// just the most recent one. lib/fetchReports.js pages through NSM until it
+// reaches this far back, so coverage is complete for this window.
 const DUE_DATE_HISTORY_DAYS = 5 * 365;
 
 // Validated the same way at both the POST and PUT routes below, so an

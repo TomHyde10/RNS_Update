@@ -15,7 +15,7 @@ const SIDEBAR_WIDTH_MAX = 480;
 const LEI_RE = /^[A-Z0-9]{20}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DEFAULT_CATEGORIES = ['Half-year Financial Report', 'Annual Financial Report'];
-const KNOWN_CATEGORIES = ['Half-year Financial Report', 'Annual Financial Report', 'Net Asset Value(s)', 'Dividend Declaration', 'Portfolio Update', 'Miscellaneous'];
+const KNOWN_CATEGORIES = ['Half-year Financial Report', 'Annual Financial Report', 'Dividend Declaration', 'Portfolio Update', 'Miscellaneous'];
 const MAX_SEEN = 1000;
 const SORT_OPTIONS = ['date-desc', 'date-asc', 'company-asc', 'company-desc'];
 const THEME_OPTIONS = ['auto', 'light', 'dark'];
@@ -631,7 +631,7 @@ document.getElementById('due-dates-close').addEventListener('click', () => {
 const CALENDAR_TRUSTS_KEY = 'rns-calendar-trusts';
 const CALENDAR_CATEGORIES_KEY = 'rns-calendar-categories';
 // Half-year/Annual have an actual filing deadline worth seeing at a
-// glance (see lib/dueDates.js); the other four are opt-in via the
+// glance (see lib/dueDates.js); the other three are opt-in via the
 // category chips, since including them by default is exactly what made
 // the calendar unreadable - a handful of trusts filing NAV updates on
 // most weekdays buries everything else under "+N more".
@@ -2416,12 +2416,11 @@ function initViewsPanel() {
 // server-side subscriptions - one row per email address, each with its own
 // send frequency and its own per-trust/per-report-type selection - stored
 // in Postgres and sent by a scheduler in server.js even with no browser tab
-// open. Fixed to the same six categories as Search settings' checkboxes.
-const NOTIFICATION_CATEGORIES = ['Half-year Financial Report', 'Annual Financial Report', 'Net Asset Value(s)', 'Dividend Declaration', 'Portfolio Update', 'Miscellaneous'];
+// open. Fixed to the same five categories as Search settings' checkboxes.
+const NOTIFICATION_CATEGORIES = ['Half-year Financial Report', 'Annual Financial Report', 'Dividend Declaration', 'Portfolio Update', 'Miscellaneous'];
 const NOTIFICATION_CATEGORY_LABELS = {
   'Half-year Financial Report': 'Half-year',
   'Annual Financial Report': 'Annual',
-  'Net Asset Value(s)': 'NAV',
   'Dividend Declaration': 'Dividend',
   'Portfolio Update': 'Portfolio',
   'Miscellaneous': 'Misc',
@@ -2444,7 +2443,7 @@ const DEFAULT_SEND_TIME_UTC = '08:00';
 // subscription only ever notifies for these two, since they're the only
 // ones with an actual filing deadline worth hearing about the moment they
 // land (see lib/dueDates.js). Enforced here too (not just server-side) so
-// the matrix simply doesn't offer the other four as options for it.
+// the matrix simply doesn't offer the other three as options for it.
 const IMMEDIATE_CATEGORIES = ['Half-year Financial Report', 'Annual Financial Report'];
 
 // Which categories a given subscription may select at all - every category
@@ -2522,7 +2521,7 @@ function setCategoryForAllTrusts(category, checked) {
 }
 
 // The master "select everything" action - every category for every trust
-// in one click, rather than clicking each of the six category chips (or
+// in one click, rather than clicking each of the five category chips (or
 // each trust's own row checkbox) in turn.
 function setAllCategoriesForAllTrusts(checked) {
   const subscription = currentSubscription();
@@ -2551,7 +2550,7 @@ function setAllCategoriesForAllTrusts(checked) {
 function updateNotificationsBulkChips(subscription, watchlist) {
   const eligibleCategories = categoriesForSchedule(subscription);
   document.querySelectorAll('.notifications-bulk-chip[data-category]').forEach((chip) => {
-    // "As they occur" only accepts Half-year/Annual - the other four chips
+    // "As they occur" only accepts Half-year/Annual - the other three chips
     // are disabled rather than hidden, so the row layout doesn't jump
     // around when switching a subscription's schedule type back and forth.
     if (!eligibleCategories.includes(chip.dataset.category)) {
@@ -2591,7 +2590,7 @@ function updateNotificationsBulkChips(subscription, watchlist) {
 
 // One collapsed line per trust by default - just its name, an "all types"
 // checkbox, and a count of how many report types it's watching - instead
-// of always showing all six category checkboxes for all 20+ trusts at
+// of always showing all five category checkboxes for all 20+ trusts at
 // once. Expanding a row (notificationsExpandedLeis) reveals its individual
 // category checkboxes for fine-grained selection.
 function renderNotificationsMatrix(subscription) {
