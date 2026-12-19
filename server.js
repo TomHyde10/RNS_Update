@@ -1,5 +1,5 @@
 // The app's only server: serves the static frontend, every /api/* route,
-// /mcp/<token> and the Gilt Ladder, and runs the background schedulers.
+// and /mcp/<token>, and runs the background schedulers.
 // Runs locally with `npm start` and in production on Northflank.
 const http = require('http');
 const fs = require('fs');
@@ -42,7 +42,6 @@ const seenStore = require('./lib/seenStore');
 const pushStore = require('./lib/pushStore');
 const webPush = require('./lib/webPush');
 const { sendPushForSubscription } = require('./lib/sendPush');
-const giltLadder = require('./gilt-ladder/router');
 const mcpServer = require('./lib/mcpServer');
 
 const PORT = process.env.PORT || 3000;
@@ -157,14 +156,6 @@ const server = http.createServer(async (req, res) => {
   }
 
   const parsed = new URL(req.url, `http://${req.headers.host}`);
-
-  // The Gilt Ladder (gilt-ladder/) owns everything under its own prefix -
-  // its frontend and its /gilt-ladder/api/* routes - behind the same Basic
-  // Auth gate above. See gilt-ladder/README.md.
-  if (giltLadder.owns(parsed.pathname)) {
-    await giltLadder.handle(req, res, parsed);
-    return;
-  }
 
   if (parsed.pathname === '/api/reports') {
     const resolved = resolveReportQuery((key) => parsed.searchParams.get(key));
@@ -766,35 +757,8 @@ async function scheduleNextDigestCheck() {
   digestCheckTimer = setTimeout(async () => {
     await runDueDigests();
     await runDuePush();
-    await runGiltRecosting();
     scheduleNextDigestCheck();
   }, intervalMs).unref();
-}
-
-// The Gilt Ladder decides which saved plans are due to be re-costed and what
-// is worth saying about a move (gilt-ladder/lib/recost.js, unit-tested there
-// against fakes). It requires no RNS code, so the transport is supplied from
-// here instead: it states the policy, this wires in the means.
-//
-// Recipient and threshold are deployment settings, not per-plan ones - which
-// plans are watched is per-plan, and lives on the plan itself.
-function sendGiltAlert({ subject, text }) {
-  const to = process.env.GILT_ALERT_EMAIL || process.env.NOTIFY_EMAIL_TO;
-  const from = process.env.NOTIFY_EMAIL_FROM;
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!to || !from || !apiKey) {
-    throw new Error('email is not configured (needs RESEND_API_KEY, NOTIFY_EMAIL_FROM and GILT_ALERT_EMAIL)');
-  }
-  const { Resend } = require('resend');
-  return new Resend(apiKey).emails.send({ from, to, subject, text });
-}
-
-function runGiltRecosting() {
-  const threshold = Number(process.env.GILT_ALERT_THRESHOLD_PERCENT);
-  return giltLadder.checkRecosting({
-    send: sendGiltAlert,
-    thresholdPercent: Number.isFinite(threshold) ? threshold : undefined,
-  });
 }
 
 server.listen(PORT, () => {
@@ -803,16 +767,7 @@ server.listen(PORT, () => {
     runDueDigests(); // catch up on anything due right after a cold start
     runDuePush();
     scheduleNextDigestCheck();
-  } else if (require.main === module) {
-    // No digests to poll for, but saved gilt plans may still want re-costing,
-    // so the loop still has to turn. Hourly is plenty: re-costing is once a
-    // day, gated on the curve having been published.
-    setInterval(runGiltRecosting, 60 * 60 * 1000).unref();
   }
-  // Only when run directly - test/subscriptionsApi.test.js also starts this
-  // server, and its curve warm-up would otherwise reach out to the Bank of
-  // England and hold the test process open until that fetch finished.
-  if (require.main === module) giltLadder.start();
 });
 
 // Not used by the app itself (nothing else requires this file) - only so

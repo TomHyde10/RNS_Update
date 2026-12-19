@@ -9,12 +9,6 @@ disclosures. No API key, no account, no cost.
 Static HTML/CSS/JS frontend served by a small persistent Node server
 (`server.js`), deployed on Northflank (see [How it runs](#how-it-runs)).
 
-This repository also hosts **Gilt Ladder** (`gilt-ladder/`), a separate,
-self-contained tool that builds a bond portfolio to fund dated liabilities.
-It's mounted at `/gilt-ladder/` by the same server, behind the same login.
-See ["Gilt Ladder"](#gilt-ladder) below and
-[gilt-ladder/README.md](gilt-ladder/README.md) for the whole thing.
-
 ## Contents
 
 - [Quick start](#quick-start)
@@ -43,7 +37,6 @@ See ["Gilt Ladder"](#gilt-ladder) below and
 - [Testing](#testing)
 - [Project layout](#project-layout)
 - [Known limitations](#known-limitations)
-- [Gilt Ladder](#gilt-ladder)
 
 ## Quick start
 
@@ -70,7 +63,7 @@ watchlist](#the-shared-watchlist).
 Everything runs in one persistent Node process, **`server.js`**: locally
 (`npm start`), in the **Docker** image, and in production on
 **Northflank**. Because the process stays alive between requests, it can
-run background loops (email digests, push checks, Gilt Ladder re-costing)
+run background loops (email digests, push checks)
 and hold a database connection pool for the shared watchlist, shared
 "seen" tracking, and the persistent cache.
 
@@ -286,8 +279,7 @@ as "automatic". `server.js` runs a self-rescheduling loop
 (`lib/digestScheduler.js`'s `runDueDigests()`, driven from `server.js`)
 that checks every 5 minutes normally, or every minute while any
 subscription is set to "as they occur" — the same loop also drives [push
-notifications](#push-notifications) and the Gilt Ladder's daily plan
-re-costing, so all three tighten their cadence together. Without
+notifications](#push-notifications), so both tighten their cadence together. Without
 `DATABASE_URL`, the Notifications overlay explains that a database is
 needed and `/api/subscriptions` is a no-op.
 
@@ -480,13 +472,12 @@ section for full setup steps. Any of these can also be provided as a
 | `DATABASE_URL` | [Persistent cache, shared watchlist/seen tracking](#sharing-data-across-browsers-and-devices-postgres), [automatic digests](#automatic-email-digests), [push](#push-notifications) | Postgres connection string. |
 | `DATABASE_SSL_CA`, `DATABASE_SSL_VERIFY` | — | Only if your Postgres provider's TLS cert isn't in Node's default trust store. |
 | `NSM_CACHE_TTL_MINUTES` | — | Default `10`; `0` disables caching. |
-| `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM` | [Send Notification](#manual-the-send-notification-button), digests, gilt alerts | Resend account + verified sender. |
+| `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM` | [Send Notification](#manual-the-send-notification-button), digests | Resend account + verified sender. |
 | `NOTIFY_EMAIL_TO` | Email recipient fallback | Required if `APP_PASSWORD` is unset. |
 | `APP_URL` | — | Adds a "manage preferences" link to digest email footers. |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | [Push notifications](#push-notifications) | Generate with `npx web-push generate-vapid-keys`. |
 | `MCP_TOKEN` | [Connecting Claude (MCP)](#connecting-claude-mcp) | Long random value; the token is the only auth on `/mcp/`. |
 | `SECRET_FILE_DIR` | — | Default `/etc/secrets`; see [secret files](#secret-files-instead-of-secret-variables). |
-| `GILT_LADDER_DATA_DIR`, `GILT_ALERT_EMAIL`, `GILT_ALERT_THRESHOLD_PERCENT` | Gilt Ladder | See [gilt-ladder/README.md](gilt-ladder/README.md). |
 
 ## API integration notes: the NSM search
 
@@ -671,7 +662,7 @@ unverifiable from this sandbox.
 npm test
 ```
 
-Runs `node --test` over both `test/` and `gilt-ladder/test/` (Node's
+Runs `node --test` over `test/` (Node's
 built-in test runner, no extra dependency). The root suite covers the
 automatic email digest system end to end, including the push-notification
 scheduler that shares its check loop:
@@ -696,10 +687,6 @@ scheduler that shares its check loop:
 - `test/fetchReports.test.js`, `test/dueDates.test.js`, `test/buildIcs.test.js`
   — the NSM caching/delta-fetch logic, the due-date estimator, and the
   `.ics` feed builder, all as pure functions with no network dependency.
-
-`gilt-ladder/test/` covers the Gilt Ladder's bond maths, calendar, curve
-parsing, ladder construction, and its mount under `/gilt-ladder/` — see
-[gilt-ladder/README.md](gilt-ladder/README.md).
 
 Nothing else in the app (the NSM integration beyond what's unit-tested
 above, the frontend, CSV/RSS/`.ics` export, manual "Send Notification") has
@@ -732,11 +719,10 @@ lib/webPush.js                  Thin VAPID/web-push wrapper - sends one push not
 lib/sendPush.js                 Checks one push subscription for anything new and sends a push if so
 lib/basicAuth.js                HTTP Basic Auth check used by server.js
 sw.js                            Service worker behind Web Push - handles 'push'/'notificationclick', nothing else
-server.js                       Plain persistent Node server: static files + every /api/* route + the digest/push/gilt-recost scheduler + mounts gilt-ladder/
+server.js                       Plain persistent Node server: static files + every /api/* route + the digest/push scheduler + /mcp/<token>
 config/watchlist.js             Default company list - seeds a fresh browser/shared watchlist, and the fallback for /api/reports called with no leis param
 lib/mcpServer.js                Read-only MCP endpoint for Claude (see "Connecting Claude (MCP)")
 Dockerfile, .dockerignore       Fallback build path for Northflank (or anywhere else that wants a container)
-gilt-ladder/                    Gilt Ladder, mounted by server.js at /gilt-ladder/ - self-contained, see gilt-ladder/README.md
 ```
 
 ## Known limitations
@@ -775,20 +761,3 @@ gilt-ladder/                    Gilt Ladder, mounted by server.js at /gilt-ladde
   list of caveats specific to that integration (untested batching,
   no pagination beyond a generous cap, the occasional differently-shaped
   filing).
-
-## Gilt Ladder
-
-`gilt-ladder/` is a separate, self-contained tool: given a set of dated
-liabilities and what you already hold, it constructs a portfolio of
-conventional gilts whose coupons and redemptions cover each one, taking UK
-gilt taxation (coupons taxed as income, gains CGT-exempt) into account. It
-shares nothing with the rest of this app except the HTTP server it's
-mounted on (`router.js`, wired in from `server.js`) and, optionally,
-`DATABASE_URL`/`VIEW_TOKEN_SECRET` for saved/shared plans.
-
-It runs inside `server.js` at `/gilt-ladder/`, behind the same Basic Auth
-login.
-
-See [gilt-ladder/README.md](gilt-ladder/README.md) for everything else:
-the bond mathematics, the tax modelling, data sources and their caveats,
-the ladder-construction algorithm, scenario analysis, and its own API.
