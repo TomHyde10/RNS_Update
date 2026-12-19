@@ -567,8 +567,8 @@ trailing-slash URL, so `/gilt-ladder` redirects to `/gilt-ladder/`.
 
 ## Deploying
 
-Nothing extra: it ships with every RNS deployment that runs `server.js`
-(Render, Northflank, Docker, local).
+Nothing extra: it ships inside `server.js` wherever RNS runs (Northflank in
+production, Docker, local).
 
 - **Authentication** is RNS's `APP_USERNAME`/`APP_PASSWORD` (see the root
   README's "Authentication"). The username defaults to `admin`; the standalone
@@ -582,9 +582,6 @@ Nothing extra: it ships with every RNS deployment that runs `server.js`
   last good curve if the Bank is unreachable.
 - **Failure isolation**: if `config/gilts.js` fails validation, the Gilt
   Ladder answers 503 and logs why. RNS keeps running.
-- **Vercel is not supported.** Like RNS's database-backed routes, the Gilt
-  Ladder only exists on `server.js`, and there is no `api/*.js` function for
-  it.
 
 ## Layout
 

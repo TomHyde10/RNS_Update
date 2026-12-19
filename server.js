@@ -1,5 +1,6 @@
-// Minimal local dev server: serves the static frontend and mounts /api/reports,
-// so the site can be run with just `node server.js` (no Vercel CLI needed).
+// The app's only server: serves the static frontend, every /api/* route,
+// /mcp/<token> and the Gilt Ladder, and runs the background schedulers.
+// Runs locally with `npm start` and in production on Northflank.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -701,8 +702,8 @@ const server = http.createServer(async (req, res) => {
 
 // Checks every subscription against its own schedule and sends any that
 // are due. Runs from a self-rescheduling setTimeout rather than an
-// external cron or a fixed setInterval, since this process (unlike the
-// Vercel serverless functions in api/*.js) stays alive between requests -
+// external cron or a fixed setInterval, since this process stays alive
+// between requests -
 // see the "truly automatic" tradeoff noted in lib/subscriptionStore.js. A
 // subscription's own due-ness is time-based (its schedule_type and
 // send_time_utc against last_sent_at), so a missed or delayed tick just

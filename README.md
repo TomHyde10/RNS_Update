@@ -6,11 +6,8 @@ choose — sourced directly from the FCA's **National Storage Mechanism**
 (data.fca.org.uk), the UK regulator's public repository for company
 disclosures. No API key, no account, no cost.
 
-Static HTML/CSS/JS frontend, backed by either a Vercel serverless function
-or a small persistent Node server, depending on how you deploy it (see
-["Two ways to run this"](#two-ways-to-run-this) below) — the difference
-matters, because several features (a shared watchlist, automatic digests,
-push notifications) only exist on one of the two.
+Static HTML/CSS/JS frontend served by a small persistent Node server
+(`server.js`), deployed on Northflank (see [How it runs](#how-it-runs)).
 
 This repository also hosts **Gilt Ladder** (`gilt-ladder/`), a separate,
 self-contained tool that builds a bond portfolio to fund dated liabilities.
@@ -21,7 +18,7 @@ See ["Gilt Ladder"](#gilt-ladder) below and
 ## Contents
 
 - [Quick start](#quick-start)
-- [Two ways to run this](#two-ways-to-run-this)
+- [How it runs](#how-it-runs)
 - [Using the app](#using-the-app)
   - [The watchlist and search settings](#the-watchlist-and-search-settings)
   - [The report list](#the-report-list)
@@ -42,8 +39,6 @@ See ["Gilt Ladder"](#gilt-ladder) below and
 - [API integration notes: the NSM search](#api-integration-notes-the-nsm-search)
 - [Connecting Claude (MCP)](#connecting-claude-mcp)
 - [Deploying](#deploying)
-  - [Vercel](#deploying-vercel)
-  - [Render](#deploying-render)
   - [Northflank](#deploying-northflank)
 - [Testing](#testing)
 - [Project layout](#project-layout)
@@ -70,27 +65,14 @@ untouched and persist normally. The watchlist otherwise lives in that
 browser's `localStorage`, unless you've enabled the [shared
 watchlist](#the-shared-watchlist).
 
-## Two ways to run this
+## How it runs
 
-This app can run two different ways, and they don't have the same features:
-
-1. **`server.js`** — a plain, persistent Node process. This is what runs
-   locally (`npm start`), on **Render**, on **Northflank**, and in the
-   **Docker** image. Because the process stays alive between requests, it
-   can run a background loop and hold a database connection pool — so this
-   is the only way to get a **shared watchlist**, **shared "seen"
-   tracking**, **automatic email digests**, **push notifications**, and
-   **Gilt Ladder**.
-2. **Vercel serverless functions** (`api/*.js`) — each request gets its own
-   short-lived function invocation with nothing persisted between calls.
-   This gets you the core report list, the RSS feed, manual "Send
-   Notification" emails, and encrypted view links — but not any of the
-   features above, since none of them fit a stateless, per-request
-   execution model. There's also no Gilt Ladder route on Vercel.
-
-If you want the full feature set, deploy `server.js` somewhere that keeps a
-process running (Render, Northflank, your own Docker host) rather than to
-Vercel.
+Everything runs in one persistent Node process, **`server.js`**: locally
+(`npm start`), in the **Docker** image, and in production on
+**Northflank**. Because the process stays alive between requests, it can
+run background loops (email digests, push checks, Gilt Ladder re-costing)
+and hold a database connection pool for the shared watchlist, shared
+"seen" tracking, and the persistent cache.
 
 ## Using the app
 
@@ -311,8 +293,8 @@ needed and `/api/subscriptions` is a no-op.
 
 Same recipient policy as manual sends: without `APP_PASSWORD`, only the
 fixed `NOTIFY_EMAIL_TO` address can be subscribed. This only runs on
-`server.js` (Render/Northflank/local/Docker) — Vercel's serverless
-functions have nothing to run a background loop from.
+`server.js`'s own background loop, so a restart pauses it until the
+process is back (it catches up on anything due at startup).
 
 ### Push notifications
 
@@ -356,17 +338,11 @@ require an HTTP Basic Auth login (the browser's native prompt) before
 anything loads. Username defaults to `admin`; set `APP_USERNAME` to
 change it.
 
-Enforced on every deployment method:
+`server.js` checks it on every request, before any routing
+(`lib/basicAuth.js`). The one exception is `/mcp/<MCP_TOKEN>`, which has
+its own token (see [Connecting Claude (MCP)](#connecting-claude-mcp)).
 
-- **`server.js`** checks it on every request, before any routing
-  (`lib/basicAuth.js`).
-- **Vercel** uses `middleware.js` at the repo root (Edge Middleware), which
-  runs before both the static files and every `api/*.js` function. Edge
-  Runtime is a separate, more restricted runtime (no `Buffer`, no Node
-  `crypto`, no filesystem), so it re-implements the same check with only
-  Web-standard APIs — keep the two in sync if this logic ever changes.
-
-Both compare credentials as SHA-256 digests in constant time, so response
+Credentials are compared as SHA-256 digests in constant time, so response
 timing doesn't reveal how close a guess was. `/api/notify` also rejects any
 POST whose `Content-Type` isn't `application/json`: browsers resend cached
 Basic Auth credentials automatically, so without that check a hidden
@@ -428,9 +404,8 @@ Each watched company's raw NSM results are cached for
 window doesn't re-hit NSM for every company again (`fetchForLeiCached()` in
 `lib/fetchReports.js`) — see [the NSM section](#api-integration-notes-the-nsm-search)
 for exactly how. By default this cache is an in-memory `Map`, which is
-wiped every time the process restarts — on Render's **free** web service
-plan, that happens after every idle spin-down, so the next request would
-otherwise hit NSM once per watched company all at once.
+wiped every time the process restarts (every redeploy), so the next
+request would otherwise hit NSM once per watched company all at once.
 
 Setting `DATABASE_URL` makes `lib/cacheStore.js` store the same cache in
 Postgres instead (`nsm_cache`: `lei` primary key, `items` JSONB, `size`,
@@ -444,12 +419,6 @@ default trust store, set `DATABASE_SSL_CA` to its CA certificate (PEM
 text). As a last resort, `DATABASE_SSL_VERIFY=false` skips verification
 (still encrypted, but open to interception). An `sslmode` in `DATABASE_URL`
 itself overrides both.
-
-**Render's free Postgres plan expires and is deleted after 30 days** —
-fine for testing, not a long-term store without a paid plan. This isn't
-wired into `render.yaml` as a Blueprint resource deliberately, so deploying
-the Blueprint never silently provisions a database (and its 30-day clock)
-you didn't ask for.
 
 ### The shared watchlist
 
@@ -635,9 +604,8 @@ web app keeps its own `NSM_CACHE_TTL_MINUTES`, default 10.)
 
 Setup:
 
-1. Set `MCP_TOKEN` to a long random value (`openssl rand -hex 32`). Render's
-   Blueprint generates one for you; on Northflank add it yourself under
-   the service's Environment (or as a secret file). The endpoint is off while it's unset.
+1. Set `MCP_TOKEN` to a long random value (`openssl rand -hex 32`). Add it on
+   Northflank under the service's Environment (or as a secret file). The endpoint is off while it's unset.
 2. Your connector URL is `https://<your-host>/mcp/<MCP_TOKEN>`.
 3. **claude.ai / Claude desktop**: Settings → Connectors → Add custom
    connector, paste the URL, leave OAuth fields empty.
@@ -645,54 +613,24 @@ Setup:
 
 The token in the path is the only auth on `/mcp/` - it's exempt from
 `APP_PASSWORD` because MCP clients can't send Basic Auth. Treat the URL like
-a password; rotating `MCP_TOKEN` revokes it. Only the persistent server
-(local, Render, Northflank) serves it, not the Vercel functions.
+a password; rotating `MCP_TOKEN` revokes it.
 
 ## Deploying
 
-### Deploying (Vercel)
-
-This repo needs no build step — Vercel's zero-config Node setup serves the
-root static files and auto-detects every file under `api/` as a serverless
-function. Just import the repo — no environment variables required for the
-base app. Set `RESEND_API_KEY`/`NOTIFY_EMAIL_FROM` too if you want "Send
-Notification" to work. Remember: this deployment mode gets none of the
-`server.js`-only features — see [Two ways to run this](#two-ways-to-run-this).
-
-### Deploying (Render)
-
-`server.js` maps directly onto a Render **Web Service**. `render.yaml` in
-the repo root is a Blueprint for this: **New → Blueprint**, point it at
-this repo. It builds with `npm install` and starts with `npm start`;
-Render sets `PORT` itself, which `server.js` already reads. The Blueprint
-prompts for `RESEND_API_KEY`/`NOTIFY_EMAIL_FROM` and
-`VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` only if you want those optional
-features — leave them unset otherwise. `DATABASE_URL` is wired
-automatically from the Blueprint's own database, so the persistent cache,
-shared watchlist, shared seen tracking, automatic digests, and push
-notifications all use the same one.
-
-Without the Blueprint: **New → Web Service** → connect the repo → Build
-Command `npm install`, Start Command `npm start`.
-
 ### Deploying (Northflank)
-
-`server.js` works the same way here — no serverless function support
-needed, `api/*.js` is ignored.
 
 1. **New → Service → Combined service**, connect this GitHub repo.
 2. **Build**: Northflank's Buildpack should auto-detect this as a standard
    Node app (build `npm install`, start `npm start`). If detection has
    trouble, choose **Dockerfile** as the build type instead — this repo has
    a working one.
-3. **Ports**: Northflank does **not** auto-inject `PORT` the way Render
-   does. Either leave `PORT` unset and add a port for **3000** (HTTP,
+3. **Ports**: Northflank does **not** auto-inject `PORT`. Either leave `PORT` unset and add a port for **3000** (HTTP,
    public) in Ports & DNS, or set `PORT` yourself and match it there.
    Skipping this is the most likely way a first deploy here ends up "build
    succeeded, site unreachable."
 4. Add `RESEND_API_KEY`/`NOTIFY_EMAIL_FROM` and/or
    `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` (service → Environment) for those
-   optional features — there's no Blueprint here to prompt for them.
+   optional features.
 
 #### Secret files instead of secret variables
 
@@ -714,7 +652,7 @@ same name.
 
 If you want any of the `DATABASE_URL`-backed features on Northflank rather
 than provisioning Postgres separately, its own addon is more directly
-integrated than copying Render's connection string by hand: **Addons →
+integrated than copying a connection string by hand: **Addons →
 PostgreSQL**, then link its generated `DATABASE_URL` secret to the service
 as an environment variable. Northflank's addon already names it
 `DATABASE_URL` in exactly the `postgresql://user:pass@host:5432/dbname`
@@ -777,12 +715,7 @@ the real test" caveat as elsewhere in this document applies.
 
 ```
 index.html, style.css, app.js   Frontend: LEI watchlist manager + reports list (localStorage-backed unless the shared features below are enabled)
-api/reports.js                  Vercel serverless function: GET /api/reports
-api/watchlist.js                Vercel serverless function: GET /api/watchlist (seeds a fresh browser)
-api/feed.js                     Vercel serverless function: GET /api/feed (RSS feed)
-api/notify.js                   Vercel serverless function: POST /api/notify (see "Manual: the Send Notification button")
-api/view.js                     Vercel serverless function: POST/GET /api/view (see "Encrypted view links")
-lib/fetchReports.js             NSM search call + filtering + caching logic (shared by api/ and server.js)
+lib/fetchReports.js             NSM search call + filtering + caching logic
 lib/viewToken.js                AES-256-GCM view tokens for shareable links, the RSS feed, and the .ics feed
 lib/buildFeed.js                Builds the RSS 2.0 XML for /api/feed
 lib/buildIcs.js                 Builds the .ics calendar feed for /api/calendar.ics
@@ -797,22 +730,14 @@ lib/digestScheduler.js          Due-check/send loop for both email digests and p
 lib/pushStore.js                Postgres-backed Web Push subscriptions - server.js only, no in-memory fallback
 lib/webPush.js                  Thin VAPID/web-push wrapper - sends one push notification
 lib/sendPush.js                 Checks one push subscription for anything new and sends a push if so
-lib/basicAuth.js                HTTP Basic Auth check used by server.js - middleware.js re-implements the same check for Vercel
+lib/basicAuth.js                HTTP Basic Auth check used by server.js
 sw.js                            Service worker behind Web Push - handles 'push'/'notificationclick', nothing else
-middleware.js                   Vercel Edge Middleware - gates every route before it reaches api/ or the static files
 server.js                       Plain persistent Node server: static files + every /api/* route + the digest/push/gilt-recost scheduler + mounts gilt-ladder/
 config/watchlist.js             Default company list - seeds a fresh browser/shared watchlist, and the fallback for /api/reports called with no leis param
 lib/mcpServer.js                Read-only MCP endpoint for Claude (see "Connecting Claude (MCP)")
 Dockerfile, .dockerignore       Fallback build path for Northflank (or anywhere else that wants a container)
 gilt-ladder/                    Gilt Ladder, mounted by server.js at /gilt-ladder/ - self-contained, see gilt-ladder/README.md
 ```
-
-`/api/due-dates`, `/api/calendar.ics`, `/api/companies`, `/api/seen`,
-`/api/subscriptions*`, and `/api/push/*` only exist on `server.js` — there
-is no matching Vercel serverless function for any of them, since each
-needs either a persistent database connection or a long-running process to
-schedule checks from, neither of which fits Vercel's per-request execution
-model. See [Two ways to run this](#two-ways-to-run-this).
 
 ## Known limitations
 
@@ -861,9 +786,8 @@ shares nothing with the rest of this app except the HTTP server it's
 mounted on (`router.js`, wired in from `server.js`) and, optionally,
 `DATABASE_URL`/`VIEW_TOKEN_SECRET` for saved/shared plans.
 
-It runs wherever `server.js` runs (local, Render, Northflank, Docker) at
-`/gilt-ladder/`, behind the same Basic Auth login — **not on Vercel**, for
-the same reason the rest of this app's database-backed features aren't.
+It runs inside `server.js` at `/gilt-ladder/`, behind the same Basic Auth
+login.
 
 See [gilt-ladder/README.md](gilt-ladder/README.md) for everything else:
 the bond mathematics, the tax modelling, data sources and their caveats,
