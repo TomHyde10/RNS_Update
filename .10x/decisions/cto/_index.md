@@ -12,3 +12,4 @@
 - [mcp-endpoint](mcp-endpoint.md)
 - [gilt-ladder](gilt-ladder.md) — removed (ADR-005)
 - 2026-12-19: [frontend-refresh](frontend-refresh.md)
+- `operating-companies.md` — operating companies alongside trusts (ADR-011), 2026-12-19

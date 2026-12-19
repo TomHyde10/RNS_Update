@@ -10,3 +10,4 @@
 - Tests: `node:test` + `assert/strict`; module fakes injected via `require.cache`; network mocked via `global.fetch`.
 - Known shortcuts are marked `// shortcut: <limit>, <when to upgrade>`.
 - 2026-12-19: [frontend-refresh](frontend-refresh.md) (ADR-008)
+- `operating-companies.md` — operating companies alongside trusts (ADR-011), 2026-12-19

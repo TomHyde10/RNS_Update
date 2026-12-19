@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Delivery — frontend-refresh (ADR-008); verified, pushing to main
+**Phase:** Implementation — operating-companies (ADR-011); plan in decisions/engineering-manager/operating-companies.md
 **Last updated:** 2026-12-19
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -66,6 +66,11 @@ Report: `reviews/2026-12-19-optimisation-security-review.md`.
 
 ## Gilt model (2026-12-19)
 - [x] Plan reviewed, then scrapped by the user (`reviews/2026-12-19-gilt-model-plan-review.md`). `gilt_plans` drop still parked.
+
+## Operating companies (2026-12-19, ADR-011)
+- [x] Spec approved; strategy, design, planning notes written
+- [ ] 1 exclusions + fetch continuation  - [ ] 2 kind + MCP  - [ ] 3 /api/lookup
+- [ ] 4 client switch/chips/routine  - [ ] 5 add dialog  - [ ] 6 tests, docs, deploy
 
 ## Blockers
 None.
