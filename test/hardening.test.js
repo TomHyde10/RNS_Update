@@ -153,7 +153,7 @@ describe('server hardening', () => {
     assert.equal(notify.status, 404);
     const res = await get('/api/reports?days=7&all=1');
     assert.equal(res.status, 200);
-    const body = await res.json();
+    const body = json(res);
     assert.equal(body.allTypes, true);
     assert.equal(body.scannedItems, undefined);
   });
