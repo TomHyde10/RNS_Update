@@ -146,6 +146,18 @@ describe('server hardening', () => {
   });
 
   // Last: it locks this test's client out.
+  it('ADR-008: removed routes are gone; all=1 returns every type', async () => {
+    assert.equal((await get('/api/due-dates')).status, 404);
+    assert.equal((await get('/api/calendar.ics')).status, 404);
+    const notify = await fetchReal(`${BASE}/api/notify`, { method: 'POST', headers: { authorization: AUTH, 'content-type': 'application/json' }, body: '{}' });
+    assert.equal(notify.status, 404);
+    const res = await get('/api/reports?days=7&all=1');
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.allTypes, true);
+    assert.equal(body.scannedItems, undefined);
+  });
+
   it('S3: ten wrong passwords lock the client out with 429', async () => {
     const wrong = `Basic ${Buffer.from('admin:wrong').toString('base64')}`;
     for (let i = 0; i < 10; i++) assert.equal((await fetchReal(`${BASE}/`, { headers: { authorization: wrong } })).status, 401);

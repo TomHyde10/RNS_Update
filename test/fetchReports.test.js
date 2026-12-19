@@ -298,3 +298,26 @@ describe('fetchReports caching end-to-end (mocked NSM, in-memory cache)', () => 
     assert.ok(body.count > 500, `expected dividend filings from both pages (got ${body.count})`);
   });
 });
+
+describe('fetchReports allTypes (ADR-008)', () => {
+  it('returns every type as reports and omits scannedItems', async () => {
+    const fr = require('../lib/fetchReports');
+    const now = new Date().toISOString();
+    const items = [
+      { lei: 'AAAAAAAAAAAAAAAAAAAA', disclosure_id: 'a1', headline: 'Dividend', type: 'Dividend Declaration', publication_date: now },
+      { lei: 'AAAAAAAAAAAAAAAAAAAA', disclosure_id: 'a2', headline: 'Odd one', type: 'Something Unusual', publication_date: now },
+      { lei: 'AAAAAAAAAAAAAAAAAAAA', disclosure_id: 'a3', headline: 'NAV', type: 'Net Asset Value(s)', publication_date: now },
+    ];
+    const realFetch = global.fetch;
+    global.fetch = async () => ({ ok: true, status: 200, json: async () => ({ hits: { hits: items.map((i) => ({ _source: i })) } }) });
+    try {
+      const { status, body } = await fr.fetchReports({ leis: 'AAAAAAAAAAAAAAAAAAAA', days: 7, allTypes: true, maxAgeMs: 0 });
+      assert.equal(status, 200);
+      assert.deepEqual(body.reports.map((r) => r.id).sort(), ['a1', 'a2']);
+      assert.equal(body.scannedItems, undefined);
+      assert.equal(body.allTypes, true);
+    } finally {
+      global.fetch = realFetch;
+    }
+  });
+});
