@@ -6,7 +6,8 @@
   `/api/due-dates` and `/api/calendar.ics` removed.
 - New input: `all=1` is a boolean flag; anything else is ignored. No new routes.
 - URL params `trust`, `type`, `days`, `q` are read client-side only: `trust` must
-  be a watched LEI to load, `type` must match a chip id, `days` must be in
+  match the LEI pattern (any LEI, watched or not, loads its history; the server
+  validates LEIs again), `type` must match a chip id, `days` must be in
   `DAY_OPTIONS`, `q` is only used as a filter string. All rendering goes through
   `escapeHtml`; no `innerHTML` of unescaped data found in the new code.
 - Address bar no longer carries the watchlist, so shared URLs leak less than before.
