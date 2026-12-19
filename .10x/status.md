@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Delivery complete — operating-companies (ADR-011) live and verified
+**Phase:** Implementation — key-figures (ADR-012); plan in decisions/engineering-manager/key-figures.md
 **Last updated:** 2026-12-19
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -73,6 +73,10 @@ Report: `reviews/2026-12-19-optimisation-security-review.md`.
 - [x] 4 client switch/chips/routine  - [x] 5 add dialog  - [x] 6 tests, docs; review `reviews/2026-12-19-operating-companies-qa-security.md`
 - [x] Tests: 143, 142 pass, 1 skipped; browser 10/10
 - [x] Live 2026-12-19: MCP `list_companies` returns `kind`; user verified the Companies view (Tesco, Helios, HSBC Holdings, Shell). Follow-up fixes: lookup ranks listed issuers first; holdings notices naming a company as shareholder dropped; empty view names the search
+
+## Key figures (2026-12-19, ADR-012)
+- [x] Spec approved; strategy, design, planning notes written
+- [ ] 1 validation  - [ ] 2 store  - [ ] 3 MCP tools  - [ ] 4 /api/figures  - [ ] 5 page + CSV  - [ ] 6 docs, deploy, live
 
 ## Blockers
 None.

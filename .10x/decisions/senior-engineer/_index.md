@@ -3,3 +3,4 @@
 No implementation plans recorded yet.
 - 2026-12-19: [frontend-refresh](frontend-refresh.md)
 - `operating-companies.md` — operating companies alongside trusts (ADR-011), 2026-12-19
+- `key-figures.md` — key figures via MCP (ADR-012), 2026-12-19
