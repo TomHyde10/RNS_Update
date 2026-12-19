@@ -1576,7 +1576,7 @@ function renderFeed() {
   if (visible.length === 0) {
     const filtered = state.q || state.type !== 'all' || (!state.trust && loadGroupFilter() !== 'all');
     feedEl.innerHTML = `<div class="feed-message">${filtered
-      ? 'No filings match these filters.'
+      ? `No filings match these filters${state.trust || state.days >= 365 ? '' : ` in the ${periodLabel(state.days)}. Try a longer period`}.`
       : state.trust ? `No filings from this ${currentKind().one} in the ${periodLabel(historyDays())}.` : `No filings in the ${periodLabel(state.days)}. Try a longer period.`}</div>`;
     return;
   }

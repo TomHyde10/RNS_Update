@@ -451,3 +451,24 @@ describe('lookupCompanies ranking (ADR-011)', () => {
     }
   });
 });
+
+describe('holdings notices about other companies (ADR-011)', () => {
+  it('drops a holdings notice where the watched company is only the shareholder', async () => {
+    const { fetchReports } = require('../lib/fetchReports');
+    const original = global.fetch;
+    const LEI = 'CCCCCCCCCCCCCCCCCCCC';
+    const when = new Date().toISOString();
+    const item = (lei, type, id) => ({ _source: { lei, company: lei === LEI ? 'WATCHED PLC' : 'OTHER PLC', headline: type, type, disclosure_id: id, publication_date: when, submitted_date: when } });
+    global.fetch = async () => ({ ok: true, json: async () => ({ hits: { hits: [
+      item(LEI, 'Holding(s) in Company', 'own'),
+      item('DDDDDDDDDDDDDDDDDDDD', 'Holding(s) in Company', 'as-shareholder'),
+      item('DDDDDDDDDDDDDDDDDDDD', 'Doc re.', 'joint-circular'),
+    ] } }) });
+    try {
+      const { body } = await fetchReports({ leis: LEI, days: 7, allTypes: true });
+      assert.deepEqual(body.reports.map((r) => `${r.company}|${r.category}`).sort(), ['OTHER PLC|Doc re.', 'WATCHED PLC|Holding(s) in Company']);
+    } finally {
+      global.fetch = original;
+    }
+  });
+});

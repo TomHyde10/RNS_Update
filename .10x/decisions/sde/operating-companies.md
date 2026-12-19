@@ -28,3 +28,7 @@
   HSBC Holdings plc ranked third. Lookup now ranks filers with a listed-equity filing type (voting rights, buybacks,
   PDMR dealings, dividends, results, trading statements) first, then by filing count. Checked on the real register:
   hsbc, tesco, barclays, bp, rolls-royce, lloyds, helios, merchants trust all put the listed parent first.
+- "Still not loading" (HSBC Holdings, Shell): data loaded; neither had results in the 30-day window, so the Results chip
+  was empty. Empty filtered views under 12 months now say "Try a longer period". Also found: a watched company's feed
+  carried other companies' "Holding(s) in Company" notices naming it as shareholder (75 of HSBC's 320 a year); these
+  are now dropped on read. Other related-party filings stay (trusts rely on joint circulars and FCA suspension notices).
