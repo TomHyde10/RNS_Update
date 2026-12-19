@@ -10,3 +10,4 @@
 
 ## ADRs
 - 001 MCP endpoint in-process · 002 MCP cache max age · 003 NSM paging + NAV exclusion · 004 Northflank-only deployment · 005 remove Gilt Ladder · 006 in-memory trimmed cache
+- 2026-12-19: [mcp-auth](mcp-auth.md) — MCP token moves to a header, Anthropic IP allowlist (ADR-007).

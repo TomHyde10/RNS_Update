@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Delivered — review fixes pushed to `main`; idle, ready for new work
+**Phase:** Implementation — mcp-auth (ADR-007): header token + Anthropic IP allowlist
 **Last updated:** 2026-12-19
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
