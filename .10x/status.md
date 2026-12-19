@@ -78,7 +78,7 @@ Report: `reviews/2026-12-19-optimisation-security-review.md`.
 - [x] Spec approved; strategy, design, planning notes written
 - [x] 1 validation  - [x] 2 store  - [x] 3 MCP tools  - [x] 4 /api/figures  - [x] 5 page + CSV  - [x] 6 docs; review `reviews/2026-12-19-key-figures-qa-security.md`
 - [x] Tests: 162, 159 pass, 3 skipped (DB suites pass against local Postgres 16)
-- [ ] USER: set `MCP_ALLOW_WRITES=1` on Northflank; refresh the Claude connector
+- [x] USER: `MCP_ALLOW_WRITES` set on Northflank; startup log says "MCP figure saving: on" (2026-12-19)
 - [ ] Live round trip: get_document → save_figures → history page
 
 ## Blockers
