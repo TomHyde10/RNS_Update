@@ -629,6 +629,10 @@ watchlist and report data directly. Tools:
   (1-365, default 7), `categories`, `keyword`, plus `all_types: true` to get
   every filing in the window regardless of category.
 
+MCP calls only go back to the NSM API for a company whose cached results
+are more than an hour old; otherwise they're answered from the cache. (The
+web app keeps its own `NSM_CACHE_TTL_MINUTES`, default 10.)
+
 Setup:
 
 1. Set `MCP_TOKEN` to a long random value (`openssl rand -hex 32`). Render's

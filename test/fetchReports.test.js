@@ -141,6 +141,28 @@ describe('fetchReports caching end-to-end (mocked NSM, in-memory cache)', () => 
     assert.deepEqual(body.cachedLeis, [LEI]);
   });
 
+  it('maxAgeMs (used by MCP) serves a cache past the default TTL, and calls NSM once it is older than maxAgeMs', async () => {
+    const HOUR = 60 * 60 * 1000;
+    const realDateNow = Date.now;
+    let calls = 0;
+    // Fails on purpose, so the stale cache is served and left unchanged
+    // for the tests below - calls still shows whether NSM was asked.
+    global.fetch = async () => { calls++; return { ok: false, status: 503, text: async () => 'down' }; };
+
+    try {
+      Date.now = () => realDateNow() + 61 * 1000; // past the 1-minute test TTL, within an hour
+      const within = await fetchReports({ leis: LEI, days: 30, categories: 'Half-year Financial Report', maxAgeMs: HOUR });
+      assert.equal(calls, 0);
+      assert.deepEqual(within.body.cachedLeis, [LEI]);
+
+      Date.now = () => realDateNow() + HOUR + 1000;
+      await fetchReports({ leis: LEI, days: 30, categories: 'Half-year Financial Report', maxAgeMs: HOUR });
+      assert.equal(calls, 1);
+    } finally {
+      Date.now = realDateNow;
+    }
+  });
+
   it('a stale cache does a smaller delta fetch and merges it with what was already cached', async () => {
     // Simulates the TTL lapsing by moving Date.now() forward past it,
     // rather than actually waiting a minute in real time - fetchedAt was
