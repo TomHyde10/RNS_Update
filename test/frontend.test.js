@@ -105,6 +105,11 @@ describe('frontend (browser)', () => {
     await page.click('.chip[data-type="all"]');
     await page.fill('#search', 'own shares');
     assert.equal(await feedRows(), 1);
+    await page.fill('#search', 'nothing like this');
+    assert.match(await page.textContent('.feed-message'), /No filings match the search “nothing like this”/);
+    await page.click('#feed-clear-search');
+    assert.equal(await page.inputValue('#search'), '');
+    assert.equal(await feedRows(), 5);
     await page.fill('#search', '');
     page.off('request', onRequest);
     assert.equal(requests, 0);

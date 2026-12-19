@@ -32,3 +32,5 @@
   was empty. Empty filtered views under 12 months now say "Try a longer period". Also found: a watched company's feed
   carried other companies' "Holding(s) in Company" notices naming it as shareholder (75 of HSBC's 320 a year); these
   are now dropped on read. Other related-party filings stay (trusts rely on joint circulars and FCA suspension notices).
+- Shell history showed "0 filings" under a full activity chart: the top-bar search carries into history mode (by design,
+  ADR-008) and still held text. The empty message now names the search and offers "Clear search".

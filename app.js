@@ -1575,9 +1575,19 @@ function renderFeed() {
 
   if (visible.length === 0) {
     const filtered = state.q || state.type !== 'all' || (!state.trust && loadGroupFilter() !== 'all');
-    feedEl.innerHTML = `<div class="feed-message">${filtered
-      ? `No filings match these filters${state.trust || state.days >= 365 ? '' : ` in the ${periodLabel(state.days)}. Try a longer period`}.`
-      : state.trust ? `No filings from this ${currentKind().one} in the ${periodLabel(historyDays())}.` : `No filings in the ${periodLabel(state.days)}. Try a longer period.`}</div>`;
+    // Name the search: it carries over into a company's history and is easy to miss.
+    feedEl.innerHTML = `<div class="feed-message">${state.q
+      ? `No filings match the search “${escapeHtml(state.q)}”. <button type="button" id="feed-clear-search">Clear search</button>`
+      : filtered
+        ? `No filings match these filters${state.trust || state.days >= 365 ? '' : ` in the ${periodLabel(state.days)}. Try a longer period`}.`
+        : state.trust ? `No filings from this ${currentKind().one} in the ${periodLabel(historyDays())}.` : `No filings in the ${periodLabel(state.days)}. Try a longer period.`}</div>`;
+    const clear = document.getElementById('feed-clear-search');
+    if (clear) clear.addEventListener('click', () => {
+      state.q = '';
+      document.getElementById('search').value = '';
+      writeStateToUrl();
+      renderFeed();
+    });
     return;
   }
   // Back to one batch whenever the view itself changes.
