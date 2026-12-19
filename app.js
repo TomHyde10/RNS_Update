@@ -1797,6 +1797,10 @@ async function adoptUrlParams() {
   }
 }
 
+// The last report query, so Diagnostics can fetch the full scanned list on
+// demand - the main list asks the server to leave it out (scanned=0).
+let lastReportsQuery = null;
+
 function syncUrlWithState(query) {
   window.history.replaceState(null, '', `${window.location.pathname}?${query}`);
 }
@@ -1842,8 +1846,9 @@ async function loadReports() {
     }), settings.keyword);
     feedLink.href = `/api/feed?${query}`;
     syncUrlWithState(query);
+    lastReportsQuery = query;
 
-    const res = await fetch(`/api/reports?${query}`);
+    const res = await fetch(`/api/reports?${query}&scanned=0`);
     const { ok, status, data } = await parseJsonResponse(res);
 
     if (!ok) {
@@ -1909,12 +1914,6 @@ async function loadReports() {
     if (!isBaseline && newReports.length > 0) {
       notifyNewReports(newReports, settings);
     }
-
-    // Every item the NSM search returned for these companies in the
-    // selected time period (matched or not) - since company_lei actually
-    // filters server-side, this is a short, focused list rather than a
-    // market-wide dump.
-    debugEl.textContent = JSON.stringify(data.scannedItems || [], null, 2);
 
     // Not awaited - a nice-to-have indicator, not something a report
     // reload should ever wait on. Cheap on every call after the first:
@@ -2117,8 +2116,22 @@ document.getElementById('history-refresh').addEventListener('click', () => {
   document.getElementById(id).addEventListener('change', () => renderHistoryView());
 });
 
-document.getElementById('debug-button').addEventListener('click', () => {
+// Every item the NSM search returned for these companies in the selected
+// time period (matched or not), fetched when Diagnostics is opened rather
+// than with every report load. loadReports() clears it on each reload; an
+// error there may already have filled it with details, which are kept.
+document.getElementById('debug-button').addEventListener('click', async () => {
   document.getElementById('debug-overlay').hidden = false;
+  const debugEl = document.getElementById('debug');
+  if (debugEl.textContent || !lastReportsQuery) return;
+  debugEl.textContent = 'Loading…';
+  try {
+    const res = await fetch(`/api/reports?${lastReportsQuery}`);
+    const { ok, status, data } = await parseJsonResponse(res);
+    debugEl.textContent = ok ? JSON.stringify(data.scannedItems || [], null, 2) : `Error: ${data.error || status}`;
+  } catch (err) {
+    debugEl.textContent = `Failed to load: ${err}`;
+  }
 });
 
 document.getElementById('debug-close').addEventListener('click', () => {

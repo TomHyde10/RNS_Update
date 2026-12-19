@@ -9,7 +9,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { mergeItems, itemKey, catchUpSize } = require('../lib/fetchReports');
+const { mergeItems, itemKey, catchUpSize, slimItem, pruneOld } = require('../lib/fetchReports');
 
 describe('itemKey', () => {
   it('prefers disclosure_id when present', () => {
@@ -54,6 +54,25 @@ describe('mergeItems', () => {
     const fresh = [{ disclosure_id: '2', submitted_date: '2026-01-03T00:00:00Z' }];
     const merged = mergeItems(old, fresh);
     assert.deepEqual(merged.map((i) => i.disclosure_id), ['2', '1']);
+  });
+});
+
+describe('slimItem and pruneOld (ADR-006)', () => {
+  it('keeps only the fields the app reads', () => {
+    const slim = slimItem({ lei: 'L', headline: 'H', type: 'T', disclosure_id: 'd', submitted_date: '2026-01-01', extra: 'x', another: 1 });
+    assert.deepEqual(Object.keys(slim).sort(), ['disclosure_id', 'headline', 'lei', 'submitted_date', 'type']);
+  });
+
+  it('drops filings older than five years and a month, keeps the rest', () => {
+    const day = 24 * 60 * 60 * 1000;
+    const at = (daysAgo) => new Date(Date.now() - daysAgo * day).toISOString();
+    const kept = pruneOld([
+      { disclosure_id: 'new', submitted_date: at(10) },
+      { disclosure_id: 'edge', submitted_date: at(5 * 365 + 20) },
+      { disclosure_id: 'old', submitted_date: at(5 * 365 + 60) },
+      { disclosure_id: 'undated' },
+    ]);
+    assert.deepEqual(kept.map((i) => i.disclosure_id), ['new', 'edge', 'undated']);
   });
 });
 

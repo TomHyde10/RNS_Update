@@ -168,6 +168,7 @@ describe('/api/subscriptions', () => {
     const data = await res.json();
     assert.equal(res.status, 502);
     assert.match(data.error, /Failed to send/);
+    assert.match(data.error, /aren't configured/, 'the reason must reach the user, not just "failed"');
   });
 
   it('send-now on an unknown id returns 404', async () => {
@@ -189,6 +190,7 @@ describe('/api/subscriptions', () => {
     const data = await res.json();
     assert.equal(res.status, 502);
     assert.match(data.error, /Failed to send test/);
+    assert.match(data.error, /aren't configured/, 'the reason must reach the user, not just "failed"');
   });
 
   it('send-test on an unknown id returns 404', async () => {

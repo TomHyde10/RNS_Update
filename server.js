@@ -5,6 +5,8 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { URL } = require('url');
+const crypto = require('crypto');
+const zlib = require('zlib');
 
 // Some platforms (e.g. Northflank on certain plans) only support mounting
 // secret *files* into the container, not secret environment variables. For
@@ -32,7 +34,7 @@ const { buildRssFeed } = require('./lib/buildFeed');
 const { buildIcsFeed } = require('./lib/buildIcs');
 const { sendNotification } = require('./lib/sendNotification');
 const watchlist = require('./config/watchlist');
-const { checkBasicAuth, REALM } = require('./lib/basicAuth');
+const { checkBasicAuth, REALM, clientKey, retryAfterSeconds, recordFailure, recordSuccess } = require('./lib/basicAuth');
 const { sealView, openView, resolveReportQuery } = require('./lib/viewToken');
 const subscriptionStore = require('./lib/subscriptionStore');
 const { digestSendAllowed, sendDigestForSubscription, sendTestDigest } = require('./lib/sendDigest');
@@ -87,6 +89,79 @@ const STATIC_FILES = {
   '/sw.js': { file: 'sw.js', type: 'text/javascript' },
 };
 
+// Read, hashed and gzipped once at startup: the files only change with a
+// deploy, which restarts the process. The ETag lets a browser revalidate
+// with a 304 instead of downloading them again.
+for (const entry of Object.values(STATIC_FILES)) {
+  entry.data = fs.readFileSync(path.join(__dirname, entry.file));
+  entry.gzip = zlib.gzipSync(entry.data);
+  entry.etag = `"${crypto.createHash('sha1').update(entry.data).digest('hex').slice(0, 16)}"`;
+}
+
+// Sent on every response (S5 in the 2026-12-19 review). HSTS only takes
+// effect over HTTPS, so it's harmless on local http.
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'same-origin',
+  'Strict-Transport-Security': 'max-age=31536000',
+};
+
+const MAX_BODY_BYTES = 1024 * 1024;
+const GZIP_MIN_BYTES = 1024;
+
+function acceptsGzip(req) {
+  return /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+}
+
+// For the responses that can be large (reports, feeds, MCP): gzipped when
+// the client accepts it. /api/reports over 365 days is ~1.1 MB, ~120 KB gzipped.
+function sendCompressible(req, res, status, contentType, body, extraHeaders = {}) {
+  const buf = Buffer.isBuffer(body) ? body : Buffer.from(body);
+  const headers = { 'Content-Type': contentType, Vary: 'Accept-Encoding', ...extraHeaders };
+  if (buf.length >= GZIP_MIN_BYTES && acceptsGzip(req)) {
+    res.writeHead(status, { ...headers, 'Content-Encoding': 'gzip' });
+    res.end(zlib.gzipSync(buf));
+    return;
+  }
+  res.writeHead(status, headers);
+  res.end(buf);
+}
+
+function sendJson(req, res, status, value) {
+  sendCompressible(req, res, status, 'application/json', JSON.stringify(value));
+}
+
+function sendError(res, status, message) {
+  if (res.headersSent) {
+    res.destroy();
+    return;
+  }
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ error: message }));
+}
+
+// Last line of defence: an error escaping any route becomes a 4xx/5xx for
+// that one request instead of an unhandled rejection, which exits Node and
+// takes the whole site down (S1).
+function handleFailure(res, err) {
+  if (err instanceof URIError) {
+    sendError(res, 400, 'Malformed URL.');
+    return;
+  }
+  console.error('Request failed:', err);
+  sendError(res, 500, 'Internal error.');
+}
+
+// Public URL for links inside feeds: APP_URL when set, otherwise the scheme
+// Northflank's proxy reports (the app itself only ever sees plain http).
+function publicBaseUrl(req) {
+  const configured = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+  if (configured) return configured;
+  const proto = (req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' ? 'https' : 'http';
+  return `${proto}://${req.headers.host}`;
+}
+
 // Reads a POST's JSON body and passes it to onBody, or responds with an error
 // itself. Any non-JSON Content-Type is rejected first: browsers resend cached
 // Basic Auth credentials automatically, so a cross-site <form> post
@@ -101,22 +176,43 @@ function readJsonBody(req, res, onBody) {
     return;
   }
 
-  let raw = '';
-  req.on('data', (chunk) => { raw += chunk; });
+  const chunks = [];
+  let size = 0;
+  let tooLarge = false;
+  req.on('data', (chunk) => {
+    if (tooLarge) return;
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) {
+      // Stop buffering; the rest of the upload is read and discarded.
+      tooLarge = true;
+      res.writeHead(413, { 'Content-Type': 'application/json', Connection: 'close' });
+      res.end(JSON.stringify({ error: 'Request body too large' }));
+      return;
+    }
+    chunks.push(chunk);
+  });
   req.on('end', () => {
+    if (tooLarge) return;
     let body;
     try {
-      body = JSON.parse(raw || '{}');
+      body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
     } catch {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'Invalid JSON body' }));
       return;
     }
-    onBody(body);
+    // onBody is usually async; its rejection would otherwise escape the
+    // request handler's own catch and crash the process.
+    Promise.resolve().then(() => onBody(body)).catch((err) => handleFailure(res, err));
   });
 }
 
-const server = http.createServer(async (req, res) => {
+const server = http.createServer((req, res) => {
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
+  handleRequest(req, res).catch((err) => handleFailure(res, err));
+});
+
+async function handleRequest(req, res) {
   // MCP endpoint for Claude (lib/mcpServer.js). Checked before Basic Auth
   // because MCP clients can't send it - the secret path token is the auth
   // instead. Unknown/missing token gets the same 404 as any unknown path.
@@ -139,8 +235,7 @@ const server = http.createServer(async (req, res) => {
         res.end();
         return;
       }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(response));
+      sendJson(req, res, 200, response);
     });
     return;
   }
@@ -149,11 +244,20 @@ const server = http.createServer(async (req, res) => {
   // frontend and every /api/* route alike. No-op (always passes) when
   // APP_PASSWORD isn't set, so this doesn't affect a deployment that hasn't
   // opted in. See lib/basicAuth.js.
+  const client = clientKey(req);
+  const retryAfter = retryAfterSeconds(client);
+  if (retryAfter > 0) {
+    res.writeHead(429, { 'Retry-After': String(retryAfter), 'Content-Type': 'text/plain' });
+    res.end('Too many failed logins. Try again later.');
+    return;
+  }
   if (!checkBasicAuth(req.headers['authorization'])) {
+    if (req.headers['authorization']) recordFailure(client);
     res.writeHead(401, { 'WWW-Authenticate': `Basic realm="${REALM}"`, 'Content-Type': 'text/plain' });
     res.end('Authentication required.');
     return;
   }
+  if (req.headers['authorization']) recordSuccess(client);
 
   const parsed = new URL(req.url, `http://${req.headers.host}`);
 
@@ -162,8 +266,11 @@ const server = http.createServer(async (req, res) => {
     const { status, body } = resolved.error
       ? { status: resolved.status, body: { error: resolved.error } }
       : await fetchReports(resolved.query);
-    res.writeHead(status, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(body));
+    // The main list passes scanned=0: scannedItems (every filing in the
+    // window, ~93% of the payload) is only needed by Diagnostics and the
+    // per-company history, which ask for it.
+    if (parsed.searchParams.get('scanned') === '0') delete body.scannedItems;
+    sendJson(req, res, status, body);
     return;
   }
 
@@ -190,12 +297,10 @@ const server = http.createServer(async (req, res) => {
       categories: `${HALF_YEAR.category},${ANNUAL.category}`,
     });
     if (status !== 200) {
-      res.writeHead(status, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(body));
+      sendJson(req, res, status, body);
       return;
     }
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ dueInfo: computeDueInfo(body.reports), reports: body.reports }));
+    sendJson(req, res, 200, { dueInfo: computeDueInfo(body.reports), reports: body.reports });
     return;
   }
 
@@ -211,8 +316,8 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    const siteUrl = `http://${req.headers.host}/`;
-    const feedUrl = `http://${req.headers.host}${req.url}`;
+    const siteUrl = `${publicBaseUrl(req)}/`;
+    const feedUrl = `${publicBaseUrl(req)}${req.url}`;
     const xml = buildRssFeed({
       reports: body.reports,
       feedUrl,
@@ -220,8 +325,7 @@ const server = http.createServer(async (req, res) => {
       title: 'RNS Update',
       description: `Report disclosures for ${body.leis.length} compan${body.leis.length === 1 ? 'y' : 'ies'}, matching: ${body.categories.join(', ')}`,
     });
-    res.writeHead(200, { 'Content-Type': 'application/rss+xml; charset=utf-8' });
-    res.end(xml);
+    sendCompressible(req, res, 200, 'application/rss+xml; charset=utf-8', xml);
     return;
   }
 
@@ -273,11 +377,9 @@ const server = http.createServer(async (req, res) => {
       namesByLei,
       calendarName: 'RNS Update',
     });
-    res.writeHead(200, {
-      'Content-Type': 'text/calendar; charset=utf-8',
+    sendCompressible(req, res, 200, 'text/calendar; charset=utf-8', ics, {
       'Content-Disposition': 'inline; filename="rns-update.ics"',
     });
-    res.end(ics);
     return;
   }
 
@@ -305,7 +407,8 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ enabled: true, companies }));
     } catch (err) {
       res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: `Failed to load companies: ${err.message || err}` }));
+      console.error('Failed to load companies:', err);
+      res.end(JSON.stringify({ error: 'Failed to load companies.' }));
     }
     return;
   }
@@ -339,7 +442,8 @@ const server = http.createServer(async (req, res) => {
         res.end(JSON.stringify({ companies }));
       } catch (err) {
         res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: `Failed to save companies: ${err.message || err}` }));
+        console.error('Failed to save companies:', err);
+        res.end(JSON.stringify({ error: 'Failed to save companies.' }));
       }
     });
     return;
@@ -361,7 +465,8 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ enabled: true, keys }));
     } catch (err) {
       res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: `Failed to load seen reports: ${err.message || err}` }));
+      console.error('Failed to load seen reports:', err);
+      res.end(JSON.stringify({ error: 'Failed to load seen reports.' }));
     }
     return;
   }
@@ -383,7 +488,8 @@ const server = http.createServer(async (req, res) => {
         res.end(JSON.stringify({ ok: true }));
       } catch (err) {
         res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: `Failed to save seen reports: ${err.message || err}` }));
+        console.error('Failed to save seen reports:', err);
+        res.end(JSON.stringify({ error: 'Failed to save seen reports.' }));
       }
     });
     return;
@@ -419,6 +525,19 @@ const server = http.createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'Invalid push subscription.' }));
         return;
       }
+      // The server later POSTs to this address, so it must be a real https
+      // push service URL, never an internal or plain-http one (S6).
+      let endpointUrl;
+      try {
+        endpointUrl = new URL(sub.endpoint);
+      } catch {
+        endpointUrl = null;
+      }
+      if (!endpointUrl || endpointUrl.protocol !== 'https:') {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Invalid push subscription.' }));
+        return;
+      }
       const leis = Array.isArray(body.leis) ? body.leis.map((l) => String(l).trim().toUpperCase()).filter((l) => LEI_RE.test(l)) : [];
       const categories = Array.isArray(body.categories) ? body.categories.map((c) => String(c).trim()).filter(Boolean).slice(0, 20) : [];
       const keyword = normalizeKeyword(body.keyword);
@@ -433,7 +552,8 @@ const server = http.createServer(async (req, res) => {
         scheduleNextDigestCheck();
       } catch (err) {
         res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: `Failed to save push subscription: ${err.message || err}` }));
+        console.error('Failed to save push subscription:', err);
+        res.end(JSON.stringify({ error: 'Failed to save push subscription.' }));
       }
     });
     return;
@@ -463,7 +583,8 @@ const server = http.createServer(async (req, res) => {
         scheduleNextDigestCheck();
       } catch (err) {
         res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: `Failed to remove push subscription: ${err.message || err}` }));
+        console.error('Failed to remove push subscription:', err);
+        res.end(JSON.stringify({ error: 'Failed to remove push subscription.' }));
       }
     });
     return;
@@ -506,7 +627,8 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ enabled: true, subscriptions }));
     } catch (err) {
       res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: `Failed to load subscriptions: ${err.message || err}` }));
+      console.error('Failed to load subscriptions:', err);
+      res.end(JSON.stringify({ error: 'Failed to load subscriptions.' }));
     }
     return;
   }
@@ -548,7 +670,8 @@ const server = http.createServer(async (req, res) => {
         scheduleNextDigestCheck();
       } catch (err) {
         res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: `Failed to save subscription: ${err.message || err}` }));
+        console.error('Failed to save subscription:', err);
+        res.end(JSON.stringify({ error: 'Failed to save subscription.' }));
       }
     });
     return;
@@ -582,7 +705,8 @@ const server = http.createServer(async (req, res) => {
         scheduleNextDigestCheck();
       } catch (err) {
         res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: `Failed to save subscription: ${err.message || err}` }));
+        console.error('Failed to save subscription:', err);
+        res.end(JSON.stringify({ error: 'Failed to save subscription.' }));
       }
     });
     return;
@@ -668,7 +792,8 @@ const server = http.createServer(async (req, res) => {
       scheduleNextDigestCheck();
     } catch (err) {
       res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: `Failed to delete subscription: ${err.message || err}` }));
+      console.error('Failed to delete subscription:', err);
+      res.end(JSON.stringify({ error: 'Failed to delete subscription.' }));
     }
     return;
   }
@@ -680,16 +805,22 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  fs.readFile(path.join(__dirname, staticEntry.file), (err, data) => {
-    if (err) {
-      res.writeHead(500, { 'Content-Type': 'text/plain' });
-      res.end('Server error');
-      return;
-    }
-    res.writeHead(200, { 'Content-Type': staticEntry.type });
-    res.end(data);
-  });
-});
+  // no-cache = always revalidate, so a deploy is picked up on the next load;
+  // an unchanged file costs a 304 instead of a download.
+  const headers = { 'Content-Type': staticEntry.type, ETag: staticEntry.etag, 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding' };
+  if (req.headers['if-none-match'] === staticEntry.etag) {
+    res.writeHead(304, headers);
+    res.end();
+    return;
+  }
+  if (acceptsGzip(req)) {
+    res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip' });
+    res.end(staticEntry.gzip);
+    return;
+  }
+  res.writeHead(200, headers);
+  res.end(staticEntry.data);
+}
 
 // Checks every subscription against its own schedule and sends any that
 // are due. Runs from a self-rescheduling setTimeout rather than an
