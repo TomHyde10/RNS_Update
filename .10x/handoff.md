@@ -6,9 +6,10 @@
 Confirmed by the user: Northflank is the only deployment. Render and Vercel
 files are gone (ADR-004); `server.js` is the only runtime.
 
-Still open questions for the user:
-1. Is `DATABASE_URL` (Postgres) set on Northflank?
-2. Is the Gilt Ladder in active use, and should it stay in this repo?
+Also confirmed: Postgres (`DATABASE_URL`) is set on Northflank.
+
+Still open for the user:
+1. Is the Gilt Ladder in active use, and should it stay in this repo?
 
 Remaining `[DISCOVERED]` items are listed in `status.md` under "Open items".
 Next feature work starts at Phase 0 (Brainstorming) with a new `<feature-slug>`.

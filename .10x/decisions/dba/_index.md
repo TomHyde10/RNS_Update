@@ -1,6 +1,6 @@
-# DBA — index [DISCOVERED]
+# DBA — index
 
-Postgres, optional (`DATABASE_URL`). TLS verified by default (`DATABASE_SSL_CA`, `DATABASE_SSL_VERIFY`).
+Postgres, optional in code (`DATABASE_URL`); **set in production on Northflank** (user-confirmed 2026-12-19), so cache, shared watchlist, seen tracking, digests, push and saved gilt plans all persist. TLS verified by default (`DATABASE_SSL_CA`, `DATABASE_SSL_VERIFY`).
 No migration tool: each module runs `CREATE TABLE IF NOT EXISTS` and additive `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` on first use.
 
 | Table | Module | Key | Notes |
@@ -12,4 +12,4 @@ No migration tool: each module runs `CREATE TABLE IF NOT EXISTS` and additive `A
 | `push_subscriptions` | lib/pushStore.js | endpoint | auth, leis/categories JSONB, keyword |
 | `gilt_plans` | gilt-ladder/lib/planStore.js | id | plan JSONB (+ALTER) |
 
-Unknown: whether Northflank has `DATABASE_URL` set.
+Schema/migration approach above is [DISCOVERED]: no migration tool, no backups policy on record.

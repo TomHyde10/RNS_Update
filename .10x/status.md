@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Discovery confirmed in part; ADR-004 delivered — awaiting answers on database and Gilt Ladder
+**Phase:** Discovery confirmed in part; ADR-004 delivered — awaiting answer on Gilt Ladder
 **Last updated:** 2026-12-19
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -27,7 +27,7 @@ Remove the tag once the user confirms or corrects each one.
 - [ ] README drift: "Known limitations" still says no pagination beyond a cap, and the history modal note predates paging
 - [x] Removed `render.yaml`, `api/`, `middleware.js`; docs updated (ADR-004) — user confirmed Northflank only
 - [ ] `scripts/phase0-check-headlines.js` probes NAV data, which the app now excludes
-- [ ] Unknown: is `DATABASE_URL` set on Northflank? Decides whether cache/watchlist/digests persist
+- [x] `DATABASE_URL` is set on Northflank (user-confirmed): cache, watchlist, digests, push persist
 
 ## Blockers
 None.
