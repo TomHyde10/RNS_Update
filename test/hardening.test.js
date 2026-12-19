@@ -145,6 +145,20 @@ describe('server hardening', () => {
     assert.equal(slim.count, full.count);
   });
 
+  it('ADR-011: /api/lookup validates, ranks filers by name and caches', async () => {
+    assert.equal((await get('/api/lookup?q=ab')).status, 400);
+    assert.equal((await get(`/api/lookup?q=${'x'.repeat(61)}`)).status, 400);
+    const found = json(await get('/api/lookup?q=hardening'));
+    assert.deepEqual(found.companies.map((c) => [c.lei, c.name, c.filings]), [[LEI, 'Hardening plc', 30]]);
+    nsmMode = 'html';
+    try {
+      assert.equal((await get('/api/lookup?q=Hardening')).status, 200, 'served from the 10-minute cache');
+      assert.equal((await get('/api/lookup?q=fresh query')).status, 502);
+    } finally {
+      nsmMode = 'ok';
+    }
+  });
+
   // Last: it locks this test's client out.
   it('ADR-008: removed routes are gone; all=1 returns every type', async () => {
     assert.equal((await get('/api/due-dates')).status, 404);

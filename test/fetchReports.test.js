@@ -375,3 +375,43 @@ describe('5-year window and saved-cache writes', () => {
     }
   });
 });
+
+describe('busy issuers and takeover dealing forms (ADR-011)', () => {
+  const originalFetch = global.fetch;
+  const reportsPath = require.resolve('../lib/fetchReports');
+  let fetchReports;
+
+  before(() => {
+    delete process.env.DATABASE_URL;
+    delete require.cache[reportsPath];
+    ({ fetchReports } = require('../lib/fetchReports'));
+  });
+  after(() => { global.fetch = originalFetch; delete require.cache[reportsPath]; });
+
+  it('fetches past the 10,000-result limit by moving the date window back, and drops Form 8s', async () => {
+    const LEI = 'DDDDDDDDDDDDDDDDDDDD';
+    const HOUR = 60 * 60 * 1000;
+    const start = Date.now();
+    // 25,000 filings, one an hour; every 5th is a Form 8.3 about someone else.
+    const all = Array.from({ length: 25000 }, (_, n) => {
+      const when = new Date(start - n * HOUR).toISOString();
+      return { lei: LEI, company: 'Busy Bank', headline: `H${n}`, type: n % 5 ? 'Miscellaneous' : 'Form 8.3', disclosure_id: `b${n}`, publication_date: when, submitted_date: when };
+    });
+    const runs = [];
+    global.fetch = async (url, opts) => {
+      const { from, size, criteriaObj } = JSON.parse(opts.body);
+      // Like NSM: refuse anything past 10,000, filter submitted_date <= to.
+      if (from + size > 10000) return { ok: false, status: 400, text: async () => 'Result window is too large' };
+      const to = criteriaObj.dateCriteria.find((d) => d.name === 'submitted_date').value.to;
+      if (from === 0) runs.push(to);
+      const hits = all.filter((i) => i.submitted_date <= to).slice(from, from + size).map((_source) => ({ _source }));
+      return { ok: true, json: async () => ({ hits: { hits } }) };
+    };
+
+    const { status, body } = await fetchReports({ leis: LEI, days: 1825, allTypes: true });
+    assert.equal(status, 200);
+    assert.equal(runs.length, 3, 'three runs of up to 10,000');
+    assert.equal(body.reports.length, 20000, 'all 25,000 fetched, 5,000 Form 8.3 dropped, no duplicates');
+    assert.ok(body.reports.every((r) => r.category !== 'Form 8.3'));
+  });
+});

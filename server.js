@@ -28,7 +28,11 @@ for (const key of ['RESEND_API_KEY', 'NOTIFY_EMAIL_FROM', 'NOTIFY_EMAIL_TO', 'DA
   }
 }
 
-const { fetchReports, LEI_RE } = require('./lib/fetchReports');
+const { fetchReports, lookupCompanies, LEI_RE } = require('./lib/fetchReports');
+
+// Name search results by lowercased query, kept 10 minutes (ADR-011).
+const LOOKUP_TTL_MS = 10 * 60 * 1000;
+const lookupCache = new Map();
 const { buildRssFeed } = require('./lib/buildFeed');
 const watchlist = require('./config/watchlist');
 const defaultTickers = require('./config/tickers');
@@ -298,6 +302,30 @@ async function handleRequest(req, res) {
     return;
   }
 
+  if (parsed.pathname === '/api/lookup' && req.method === 'GET') {
+    const q = (parsed.searchParams.get('q') || '').trim();
+    if (q.length < 3 || q.length > 60) {
+      sendJson(req, res, 400, { error: 'Search for 3 to 60 characters.' });
+      return;
+    }
+    const key = q.toLowerCase();
+    const hit = lookupCache.get(key);
+    if (hit && Date.now() - hit.at < LOOKUP_TTL_MS) {
+      sendJson(req, res, 200, hit.result);
+      return;
+    }
+    const result = await lookupCompanies(q);
+    if (result.error) {
+      console.error('Company lookup failed:', result.error);
+      sendJson(req, res, 502, { error: "Couldn't search the FCA register just now. Paste the LEI instead." });
+      return;
+    }
+    if (lookupCache.size >= 500) lookupCache.clear(); // bound memory; repeats are rare
+    lookupCache.set(key, { at: Date.now(), result });
+    sendJson(req, res, 200, result);
+    return;
+  }
+
   if (parsed.pathname === '/api/watchlist') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ companies: watchlist, tickers: defaultTickers }));
@@ -351,6 +379,7 @@ async function handleRequest(req, res) {
           // absurdly long value from a malformed request.
           group: typeof c.group === 'string' ? c.group.trim().slice(0, 100) : '',
           ticker: normaliseTicker(c.ticker),
+          kind: c.kind === 'company' ? 'company' : 'trust', // ADR-011
         }));
       try {
         const companies = await watchlistStore.replaceCompanies(valid);

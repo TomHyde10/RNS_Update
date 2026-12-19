@@ -93,6 +93,12 @@ describe('/mcp', () => {
     assert.ok(call.result.structuredContent.companies.length > 0);
     const merchants = call.result.structuredContent.companies.find((c) => c.lei === '5299008VJFXCUD2EG312');
     assert.equal(merchants.ticker, 'MRCH');
+    assert.equal(merchants.kind, 'trust');
+  });
+
+  it('search_reports with kind=company and no companies returns nothing, not the default trusts', async () => {
+    const call = await (await rpc(URL_OK, { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'search_reports', arguments: { kind: 'company' } } })).json();
+    assert.deepEqual(call.result.structuredContent.reports, []);
   });
 
   it('search_reports refuses an unknown ticker before calling NSM', async () => {
