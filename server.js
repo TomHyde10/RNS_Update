@@ -43,6 +43,7 @@ const subscriptionStore = require('./lib/subscriptionStore');
 const { digestSendAllowed, sendDigestForSubscription, sendTestDigest } = require('./lib/sendDigest');
 const digestScheduler = require('./lib/digestScheduler');
 const watchlistStore = require('./lib/watchlistStore');
+const figuresStore = require('./lib/figuresStore');
 const seenStore = require('./lib/seenStore');
 const pushStore = require('./lib/pushStore');
 const webPush = require('./lib/webPush');
@@ -299,6 +300,22 @@ async function handleRequest(req, res) {
       description: `Report disclosures for ${body.leis.length} compan${body.leis.length === 1 ? 'y' : 'ies'}, matching: ${body.allTypes ? 'all report types' : body.categories.join(', ')}`,
     });
     sendCompressible(req, res, 200, 'application/rss+xml; charset=utf-8', xml);
+    return;
+  }
+
+  // Key figures saved through MCP (ADR-012), for the history page and CSV.
+  if (parsed.pathname === '/api/figures' && req.method === 'GET') {
+    if (!figuresStore.enabled) {
+      sendJson(req, res, 200, { enabled: false, figures: [] });
+      return;
+    }
+    const leis = [...new Set((parsed.searchParams.get('leis') || '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => LEI_RE.test(s)))].slice(0, 200);
+    try {
+      sendJson(req, res, 200, { enabled: true, figures: await figuresStore.listFigures(leis) });
+    } catch (err) {
+      console.error('Loading figures failed:', err.message || err);
+      sendJson(req, res, 500, { error: "Couldn't load key figures." });
+    }
     return;
   }
 

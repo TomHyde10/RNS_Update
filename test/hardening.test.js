@@ -145,6 +145,11 @@ describe('server hardening', () => {
     assert.equal(slim.count, full.count);
   });
 
+  it('ADR-012: /api/figures answers disabled without a database, behind the login', async () => {
+    assert.deepEqual(json(await get(`/api/figures?leis=${LEI}`)), { enabled: false, figures: [] });
+    assert.equal((await get(`/api/figures?leis=${LEI}`, { authorization: '' })).status, 401);
+  });
+
   it('ADR-011: /api/lookup validates, ranks filers by name and caches', async () => {
     assert.equal((await get('/api/lookup?q=ab')).status, 400);
     assert.equal((await get(`/api/lookup?q=${'x'.repeat(61)}`)).status, 400);
