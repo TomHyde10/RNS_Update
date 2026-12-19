@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Implementation — fixing all 13 review findings (ADR-006, plan in decisions/senior-engineer/perf-security-pass.md)
+**Phase:** Delivered — review fixes pushed to `main`; idle, ready for new work
 **Last updated:** 2026-12-19
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -34,7 +34,9 @@ Remove the tag once the user confirms or corrects each one.
 - [x] `DATABASE_URL` is set on Northflank (user-confirmed): cache, watchlist, digests, push persist
 
 ## Optimisation and security review (2026-12-19)
-Report: `reviews/2026-12-19-optimisation-security-review.md`. 8 security/reliability findings (S1 High), 5 optimisation (O1 High). User chose: fix everything.
+Report: `reviews/2026-12-19-optimisation-security-review.md`.
+- [x] All 13 findings fixed, plus S9 (pg pool errors crashed the app), found during verification. ADR-006. Tests: 141 pass, 1 skipped.
+- [ ] Not verifiable here: S3/S7 behaviour behind Northflank's proxy; check after deploy.
 
 ## Blockers
 None.

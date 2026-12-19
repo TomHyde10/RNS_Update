@@ -1,13 +1,13 @@
 # Handoff
 
-**From:** QA + Security (review) — 2026-12-19
-**To:** User (choose fixes), then Architect/SDE
+**From:** SDE + QA + Security (review fixes delivered) — 2026-12-19
+**To:** User (deploy check), then whichever role the next request needs
 
-Report: `.10x/reviews/2026-12-19-optimisation-security-review.md`.
-Recommended first: S1 (handler errors crash the server), S2 (NSM timeout),
-O1 (whole cache read from Postgres twice per page load).
-
-Fixes that change architecture (O1's in-memory layer and trimmed cache
-format) need an ADR before code. S1, S2, S4–S8, O2, O3 are small fixes.
+All review findings fixed and pushed (`reviews/2026-12-19-optimisation-security-review.md`, "Outcome").
+After Northflank deploys, check once:
+1. Site loads and lists reports; Diagnostics shows the scanned list when opened.
+2. The RSS link's URLs start with `https://` (otherwise set `APP_URL`).
+3. Northflank logs show no `Request failed:` lines.
 
 Still parked by the user: Northflank backup schedules and the `gilt_plans` drop.
+Next feature work starts at Phase 0 (Brainstorming) with a new `<feature-slug>`.

@@ -14,3 +14,4 @@ No migration tool: each module runs `CREATE TABLE IF NOT EXISTS` and additive `A
 
 Schema/migration approach above is [DISCOVERED]: no migration tool.
 Backups: see `decisions/sre/backups.md` (Northflank scheduled native dumps).
+ADR-006 (2026-12-19): `nsm_cache` is read once per company after a restart, then served from memory; items stored with 11 fields only and pruned past 5 years. Old rows are cleaned on load and rewritten slim on their next refresh. Every pool has an `error` listener (S9).

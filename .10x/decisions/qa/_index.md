@@ -1,7 +1,7 @@
 # QA — index [DISCOVERED]
 
 - `npm test` runs `test/*.test.js` with `node:test` (gilt-ladder suite removed with ADR-005).
-- RNS suite at 2026-12-19: 130 tests, 129 pass, 1 skipped (Postgres store test needs `TEST_DATABASE_URL`).
+- RNS suite at 2026-12-19 (after review fixes): 142 tests, 141 pass, 1 skipped (Postgres store test needs `TEST_DATABASE_URL`).
 - Network is mocked; no live NSM calls in tests. No frontend tests.
 - No CI: tests run only when someone runs them.
-- 2026-12-19 review reproduced two process crashes (non-JSON NSM response; malformed `%` in a subscription path). No test covers either yet.
+- 2026-12-19 review: both reproduced crashes (non-JSON NSM response; malformed `%`) and the pg-pool crash are fixed; the first two have regression tests in `test/hardening.test.js`. The pg-pool fix was verified by hand against a local Postgres 16 (no automated test: it needs a real database).

@@ -6,7 +6,9 @@
 - gilt-ladder: removed 2026-12-19 (ADR-005).
 - 2026-12-19: MCP endpoint (ADR-001), MCP 1-hour cache (ADR-002), NSM paging + 5-year MCP window + NAV exclusion (ADR-003). See [mcp-endpoint](mcp-endpoint.md).
 - 2026-12-19: removed Render/Vercel deployment files (ADR-004). See [rns-update](rns-update.md).
+- 2026-12-19: fixed all review findings + S9 (ADR-006). See [perf-security-pass](perf-security-pass.md).
 - 2026-12-19: removed the Gilt Ladder (ADR-005). See [rns-update](rns-update.md).
 
 ## Tech debt
-- None recorded. (README paging drift and the NAV probe script were cleared 2026-12-19.)
+- Login throttle assumes one proxy hop (see perf-security-pass.md).
+- None else recorded. (README paging drift and the NAV probe script were cleared 2026-12-19.)

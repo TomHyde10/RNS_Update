@@ -2,6 +2,8 @@
 
 - [backups](backups.md): Northflank scheduled native dumps, daily/30d + weekly/90d, restore runbook (2026-12-19).
 
+- 2026-12-19: crash paths closed (route errors, unreadable NSM responses, dropped DB connections) and NSM requests time out after 20 s. Errors are logged as `Request failed:` / `Postgres idle connection error:` in the Northflank logs.
+
 ## Discovered
 
 - No monitoring, alerting, health endpoint or SLOs.

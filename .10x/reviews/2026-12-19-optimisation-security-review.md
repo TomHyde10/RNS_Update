@@ -2,7 +2,7 @@
 
 **Scope:** the whole RNS app as deployed (server.js, lib/, app.js, index.html, sw.js), single persistent Node process on Northflank, Postgres set, `APP_PASSWORD` set, MCP on.
 **Method:** read the server and libraries in full, scanned every `innerHTML` in app.js for unescaped values, ran `npm audit`, and reproduced findings against a local server and the live NSM API.
-**Status:** report only. Nothing has been changed. The user picks what to fix.
+**Status:** all findings fixed on 2026-12-19 (user chose "fix everything"), plus S9, found while verifying. See "Outcome" at the end.
 
 Severity is for this deployment: one user, behind Basic Auth, on the public internet.
 
@@ -37,3 +37,19 @@ Severity is for this deployment: one user, behind Basic Auth, on the public inte
 3. **O2** (gzip) and **S5** (headers): small, one place each.
 4. **S3** (login throttling): worth it unless the password is long and random.
 5. The rest when convenient.
+
+## Outcome (2026-12-19)
+
+All 13 findings fixed in commit "Fix all review findings…", plus:
+
+| # | Severity | Finding | Fix |
+|---|---|---|---|
+| S9 | **High** | **A dropped idle database connection crashed the app.** None of the five `pg` pools had an `error` listener, so when Postgres closes an idle connection (restart, maintenance, failover) Node treats the emitted error as fatal. Found while testing O1 against a real Postgres. | `pool.on('error', …)` logs it in every store; the pool reconnects on next use. Verified: the process survives a forced disconnect. |
+
+One deviation from the plan: S8 was not applied to "Send now" and "Send test". Their errors are configuration messages the user needs ("Email notifications aren't configured"), not database internals; the test now checks the reason is shown.
+
+### Verification
+- `npm test`: 141 pass, 1 skipped (needs `TEST_DATABASE_URL`). New `test/hardening.test.js` covers S1, S3–S7, O2–O4 through the real server; `test/fetchReports.test.js` covers trimming and pruning.
+- Live NSM, local server: `/api/reports` for 21 companies over 365 days is **3.7 KB** gzipped with `scanned=0` (was 1.1 MB); a repeat request takes 11 ms; 5-year due dates 12.7 KB gzipped, 30 ms when cached; static files gzipped with ETag.
+- Real Postgres 16, locally: an old-format row (NAV filing, unused fields) is cleaned when loaded; after a restart the cache loads from Postgres once, then a second request succeeds with the database refusing all connections (served from memory); a forced disconnect no longer crashes the process.
+- Not verified here: behaviour behind Northflank's proxy (X-Forwarded-For/Proto values), which S3 and S7 rely on.
