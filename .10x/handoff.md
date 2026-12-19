@@ -1,16 +1,13 @@
 # Handoff
 
-**From:** SRE / DBA — 2026-12-19
-**To:** User (Northflank actions), then whichever role the next request needs
+**From:** QA + Security (review) — 2026-12-19
+**To:** User (choose fixes), then Architect/SDE
 
-Decided today:
-- No CI (user decision). Run `npm test` before pushing.
-- Backup policy: Northflank scheduled native dumps, daily/30 days + weekly/90 days. See `decisions/sre/backups.md`.
-- Drop the orphaned `gilt_plans` table.
+Report: `.10x/reviews/2026-12-19-optimisation-security-review.md`.
+Recommended first: S1 (handler errors crash the server), S2 (NSM timeout),
+O1 (whole cache read from Postgres twice per page load).
 
-Parked by the user on 2026-12-19 — resume only when they ask (no Northflank or database access from the session):
-1. Create the daily and weekly backup schedules on the Postgres addon.
-2. Take a one-off backup, then run `DROP TABLE IF EXISTS gilt_plans;`.
-3. Do one test restore into a temporary addon.
+Fixes that change architecture (O1's in-memory layer and trimmed cache
+format) need an ADR before code. S1, S2, S4–S8, O2, O3 are small fixes.
 
-Next feature work starts at Phase 0 (Brainstorming) with a new `<feature-slug>`.
+Still parked by the user: Northflank backup schedules and the `gilt_plans` drop.

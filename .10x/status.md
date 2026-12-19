@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Idle — ready for new work. Northflank follow-ups parked by user (2026-12-19)
+**Phase:** Verification — optimisation and security review written; awaiting the user's choice of fixes
 **Last updated:** 2026-12-19
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -32,6 +32,9 @@ Remove the tag once the user confirms or corrects each one.
 - [ ] PARKED (user, 2026-12-19): create the two backup schedules in Northflank, then do one test restore
 - [ ] PARKED (user, 2026-12-19): take a one-off backup, then run `DROP TABLE IF EXISTS gilt_plans;`
 - [x] `DATABASE_URL` is set on Northflank (user-confirmed): cache, watchlist, digests, push persist
+
+## Optimisation and security review (2026-12-19)
+Report: `reviews/2026-12-19-optimisation-security-review.md`. 8 security/reliability findings (S1 High), 5 optimisation (O1 High). None fixed yet.
 
 ## Blockers
 None.
