@@ -83,6 +83,20 @@ describe('ESEF reader (ADR-018)', () => {
     assert.match(r.warnings.join(' '), /Total equity: the report tags 2 different values/);
   });
 
+  it('uses one combined company tag for one line only', () => {
+    const ix = {
+      contexts: { fy: { start: '2025-03-28', end: '2026-03-26', instant: null, dims: false } },
+      units: { gbp: { currency: 'GBP' } },
+      facts: [{ name: 'ifrs-full:ProfitLoss', context: 'fy', unit: 'gbp', value: 63e6 }, { name: 'co:PurchaseOfPpeAndIntangibles', context: 'fy', unit: 'gbp', value: 41.7e6 }],
+    };
+    const r = mapStatements(ix, [
+      ['co:PurchaseOfPpeAndIntangibles', 'ifrs-full:PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities'],
+      ['co:PurchaseOfPpeAndIntangibles', 'ifrs-full:PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities'],
+    ]);
+    assert.equal(r.lines.capex_ppe.value, 41.7);
+    assert.equal(r.lines.capex_intangibles, undefined, 'not counted twice');
+  });
+
   it('drops embedded base64 images from the report before parsing', () => {
     const img = `<img src="data:image/png;base64,${'QUJD'.repeat(1000)}=="/>`;
     const { report } = readZip(zipOf({ 'pkg/reports/r.xhtml': `<html>${img}<p>kept</p>${img}</html>` }));
