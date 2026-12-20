@@ -409,6 +409,12 @@ describe('frontend (browser)', () => {
       assert.equal(await page.isVisible('#history-tab-figures'), false, 'no key figures tab without figures');
       await page.click('#history-tab-statements');
       await page.waitForSelector('#history-figures:not([hidden]) .figures-table');
+      // IFRS statements by default: primary statements only, costs and outflows in brackets, no bridge or rules.
+      assert.equal(await page.getAttribute('[data-basis="ifrs"]', 'aria-pressed'), 'true');
+      assert.deepEqual(await page.locator('.figures-group th').allTextContents(), ['Income statement', 'Statement of cash flows']);
+      assert.deepEqual(await rowsText(), ['Revenue | 37,353', 'Operating profit | 1,709', 'Purchase of property, plant and equipment | ≈ (1,344)']);
+      assert.equal(await page.isVisible('.rules-editor'), false);
+      await page.click('[data-basis="bridge"]');
       assert.deepEqual(await page.locator('.figures-group th').allTextContents(),
         ['EBITDA', 'Operating profit', 'Company adjustments (added back)', 'Income statement (reported)', 'Cash flow']);
       const rows = await rowsText();
@@ -443,7 +449,7 @@ describe('frontend (browser)', () => {
       await page.waitForFunction(() => /None yet/.test(document.querySelector('.rules-editor').textContent));
       assert.deepEqual(puts[1], []);
 
-      // The basis switch (ADR-022): one figure per measure, only the relevant sections, remembered on reload.
+      // The basis switch: one figure per measure, only the relevant sections, remembered on reload.
       const groups = () => page.locator('.figures-group th').allTextContents();
       assert.equal(await page.getAttribute('[data-basis="bridge"]', 'aria-pressed'), 'true');
       await page.click('[data-basis="reported"]');

@@ -1243,13 +1243,43 @@ function renderHistoryFigures() {
 // Reported lines, the one-off adjustments and the normalised figures the server worked out, one column per period.
 // Bridge (ADR-021) per measure: reported -> company adjusted (checked against the company's own figure)
 // -> your adjusted; then both sets of adjustments and the reported statements. One column per period.
-// Which figures the Statements tab shows (ADR-022), remembered in this browser.
+// Which figures the Statements tab shows, remembered in this browser.
 const BASIS_KEY = 'rns-statements-basis';
-const BASES = [['bridge', 'Full bridge'], ['reported', 'Reported'], ['company', 'Company adjusted'], ['self', 'Your adjusted']];
+const BASES = [['ifrs', 'IFRS statements'], ['bridge', 'Full bridge'], ['reported', 'Reported'], ['company', 'Company adjusted'], ['self', 'Your adjusted']];
 function statementsBasis() {
   const saved = localStorage.getItem(BASIS_KEY);
-  return BASES.some(([id]) => id === saved) ? saved : 'bridge';
+  return BASES.some(([id]) => id === saved) ? saved : 'ifrs';
 }
+
+// The primary statements in IFRS order (IAS 1, IAS 7): [line id, label, sign, subtotal, fallback].
+// sign -1 shows a stored positive cost, outflow or liability in brackets; fallback works out a missing total.
+const sumOf = (...ids) => (r) => (ids.every((id) => r.lines[id]) ? ids.reduce((t, id) => t + r.lines[id].value, 0) : null);
+const IFRS_LAYOUT = [
+  ['Income statement', [
+    ['revenue', 'Revenue'], ['gross_profit', 'Gross profit', 1, true], ['operating_profit', 'Operating profit', 1, true],
+    ['finance_income', 'Finance income'], ['finance_costs', 'Finance costs', -1],
+    ['associates', 'Share of results of associates and joint ventures'], ['pre_tax_profit', 'Profit before tax', 1, true],
+    ['tax', 'Income tax expense', -1], ['profit', 'Profit for the period', 1, true],
+    ['profit_to_owners', 'Attributable to owners of the parent'],
+    ['eps_basic', 'Basic earnings per share'], ['eps_diluted', 'Diluted earnings per share']]],
+  ['Statement of financial position', [
+    ['goodwill', 'Goodwill'], ['intangibles', 'Goodwill and intangible assets'], ['ppe', 'Property, plant and equipment'],
+    ['right_of_use', 'Right-of-use assets'], ['non_current_assets', 'Non-current assets', 1, true],
+    ['inventories', 'Inventories'], ['cash', 'Cash and cash equivalents'], ['current_assets', 'Current assets', 1, true],
+    ['total_assets', 'Total assets', 1, true, sumOf('non_current_assets', 'current_assets')],
+    ['borrowings_current', 'Borrowings due within one year', -1], ['leases_current', 'Lease liabilities due within one year', -1],
+    ['current_liabilities', 'Current liabilities', -1, true],
+    ['borrowings_non_current', 'Borrowings due after one year', -1], ['leases_non_current', 'Lease liabilities due after one year', -1],
+    ['non_current_liabilities', 'Non-current liabilities', -1, true],
+    ['total_liabilities', 'Total liabilities', -1, true, sumOf('current_liabilities', 'non_current_liabilities')],
+    ['equity', 'Net assets (total equity)', 1, true], ['equity_to_owners', 'Equity attributable to owners of the parent']]],
+  ['Statement of cash flows', [
+    ['operating_cash_flow', 'Net cash from operating activities', 1, true],
+    ['capex_ppe', 'Purchase of property, plant and equipment', -1], ['capex_intangibles', 'Purchase of intangible assets', -1],
+    ['investing_cash_flow', 'Net cash from investing activities', 1, true],
+    ['dividends_paid', 'Dividends paid', -1], ['financing_cash_flow', 'Net cash from financing activities', 1, true],
+    ['net_cash_flow', 'Net change in cash and cash equivalents', 1, true, sumOf('operating_cash_flow', 'investing_cash_flow', 'financing_cash_flow')]]],
+];
 const BRIDGE_MEASURES = [['ebitda', 'EBITDA'], ['operating_profit', 'Operating profit'], ['pre_tax_profit', 'Profit before tax'], ['profit', 'Profit after tax'], ['eps', 'Basic EPS']];
 function statementsTable(stmts, template) {
   const sym = (r) => ({ GBP: '£', USD: '$', EUR: '€' }[r.currency] || '');
@@ -1268,13 +1298,12 @@ function statementsTable(stmts, template) {
     return `<th scope="col"${latest(i)}>${href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener" title="Source filing">${label}</a>` : label}</th>`;
   }).join('');
   const row = (label, cell, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><th scope="row">${escapeHtml(label)}</th>${stmts.map((r, i) => cell(r, i)).join('')}</tr>`;
-  const reported = (id) => (r, i) => {
-    const l = r.lines[id];
-    if (!l) return empty(i);
+  const sourced = (l, i, text) => {
     const how = l.source !== 'esef' ? 'Read from the filing by Claude' : l.approx ? `Approximate: ${l.note || l.concept}` : `From the XBRL tag ${l.concept || ''}`;
     const cls = l.source !== 'esef' ? 'read' : l.approx ? 'approx' : 'tagged';
-    return `<td${latest(i)}><span class="stmt-${cls}" title="${escapeHtml(how)}">${l.approx ? '≈ ' : ''}${escapeHtml(fmt(r, id, l.value))}</span></td>`;
+    return `<td${latest(i)}><span class="stmt-${cls}" title="${escapeHtml(how)}">${l.approx ? '≈ ' : ''}${escapeHtml(text)}</span></td>`;
   };
+  const reported = (id) => (r, i) => (r.lines[id] ? sourced(r.lines[id], i, fmt(r, id, r.lines[id].value)) : empty(i));
   const calc = (get, unit, title = 'Calculated') => (r, i) => {
     const v = get(r);
     return has(v) ? `<td${latest(i)}><span class="figures-calc" title="${escapeHtml(title)}">${escapeHtml(unit === 'eps' ? perShare(r, v) : money(r, v))}</span></td>` : empty(i);
@@ -1327,6 +1356,24 @@ function statementsTable(stmts, template) {
   };
   const statementRows = (which) => template.filter(([id, , st]) => st === which && stmts.some((r) => r.lines[id])).map(([id, label]) => row(label, reported(id))).join('');
   const switcher = `<div class="kind-switch basis-switch" role="group" aria-label="Figures shown">${BASES.map(([id, text]) => `<button type="button" data-basis="${id}" aria-pressed="${basis === id}">${text}</button>`).join('')}</div>`;
+  if (basis === 'ifrs') {
+    // Plain numbers in millions, negatives in brackets, as printed in UK accounts.
+    const num = (id, v) => { const s = Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: id.startsWith('eps') ? 2 : 1 }); return v < 0 ? `(${s})` : s; };
+    const ifrsRow = ([id, label, sign = 1, total, fallback]) => {
+      if (!stmts.some((r) => r.lines[id] || (fallback && fallback(r) !== null))) return '';
+      return row(label, (r, i) => {
+        const l = r.lines[id];
+        if (l) return sourced(l, i, num(id, sign * l.value));
+        const v = fallback ? fallback(r) : null;
+        return v === null ? empty(i) : `<td${latest(i)}><span class="figures-calc" title="Calculated from the totals above">${escapeHtml(num(id, sign * v))}</span></td>`;
+      }, total ? 'bridge-total' : '');
+    };
+    const units = [...new Set(stmts.map((r) => `${sym(r) || r.currency}m`))].join(', ');
+    return `<h3 class="visually-hidden">Financial statements</h3>${switcher}
+    <p class="hint">${escapeHtml(units)}; earnings per share in ${stmts.every((r) => r.currency === 'GBP') ? 'pence' : 'pence or cents'}. Costs, outflows and liabilities in brackets; blank where the filing gave no figure.</p>
+    <table class="figures-table"><thead><tr><th scope="col"><span class="visually-hidden">Line</span></th>${head}</tr></thead>
+    ${IFRS_LAYOUT.map(([title, lines]) => section(title, lines.map(ifrsRow).join(''))).join('')}</table>`;
+  }
   return `<h3 class="visually-hidden">Statements and adjusted-profit bridge</h3>${switcher}
     <table class="figures-table"><thead><tr><th scope="col"><span class="visually-hidden">Line</span></th>${head}</tr></thead>
     ${BRIDGE_MEASURES.map(bridgeSection).join('')}
