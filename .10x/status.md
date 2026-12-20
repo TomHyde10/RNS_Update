@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** ticker-sidebar (ADR-017): planning complete, implementing
+**Phase:** ticker-sidebar (ADR-017): verified, on `claude/sleepy-rubin-bvq1vb`, not on main
 **Last updated:** 2026-12-20
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -16,7 +16,7 @@ Remove the tag once the user confirms or corrects each one.
 | `company-tickers` | Searchable ticker per company | Built 2026-12-19; deploying |
 | `frontend-refresh` | Feed + watchlist page, trust history, new since last visit | Built and verified 2026-12-19; deploying |
 | `history-layout` | History page layout refinement (13 UX issues) | Built + verified 2026-12-20; on main, awaiting deploy |
-| `ticker-sidebar` | Ticker-only sidebar, feed fills width (supersedes ADR-016 cap) | Planning complete |
+| `ticker-sidebar` | Ticker-only sidebar, feed fills width (supersedes ADR-016 cap) | Built + verified; on branch, not on main |
 | `mcp-endpoint` | Read-only MCP server for Claude at `/mcp/<token>` | Live, 2026-12-19 |
 | `gilt-ladder` | Gilt ladder planner | Removed 2026-12-19 (ADR-005); `gilt_plans` table left in Postgres |
 

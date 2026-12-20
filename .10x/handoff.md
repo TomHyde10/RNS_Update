@@ -1,6 +1,6 @@
 # Handoff
 
-**Feature:** ticker-sidebar (ADR-017) · **Date:** 2026-12-20 · **State:** planning complete → SDE. history-layout (ADR-016) is on main.
+**Feature:** ticker-sidebar (ADR-017) · **Date:** 2026-12-20 · **State:** verified on `claude/sleepy-rubin-bvq1vb`, not on main. Open question: sort sidebar by ticker. history-layout (ADR-016) is on main.
 Review: `reviews/2026-12-20-history-layout-ux-review.md`; QA/security: `reviews/2026-12-20-history-layout-qa-security.md`.
 After merge + deploy: live check in `decisions/sre/history-layout.md`. Rollback = revert the ADR-016 commit.
 
