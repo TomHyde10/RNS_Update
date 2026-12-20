@@ -83,6 +83,12 @@ describe('ESEF reader (ADR-018)', () => {
     assert.match(r.warnings.join(' '), /Total equity: the report tags 2 different values/);
   });
 
+  it('drops embedded base64 images from the report before parsing', () => {
+    const img = `<img src="data:image/png;base64,${'QUJD'.repeat(1000)}=="/>`;
+    const { report } = readZip(zipOf({ 'pkg/reports/r.xhtml': `<html>${img}<p>kept</p>${img}</html>` }));
+    assert.equal(report, '<html><img src="data:image/png;base64,"/><p>kept</p><img src="data:image/png;base64,"/></html>');
+  });
+
   it('adds up split concepts, flags wider ones, and fills gaps from anchored company tags (ADR-020)', () => {
     const { report, definitions } = readZip(zipOf(PACKAGE));
     const anchors = parseAnchors(definitions);
