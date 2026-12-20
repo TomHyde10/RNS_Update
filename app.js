@@ -1123,7 +1123,7 @@ function ratio(a, b) {
   return { value: Math.round((a.value / b.value) * 100) / 100, unit: 'x', calc: true };
 }
 let figuresEnabled = false;
-const historyFigures = { lei: null, rows: [] };
+const historyFigures = { lei: null, rows: [], statements: [], template: [] };
 // Which history tab is showing; back to Filings whenever another trust is opened.
 const historyTab = { lei: null, tab: 'filings' };
 
@@ -1136,13 +1136,26 @@ async function fetchFigures(leis) {
   return data.figures || [];
 }
 
+// Normalised statements (ADR-018), companies only.
+async function fetchStatements(lei) {
+  const res = await fetch(`/api/statements?leis=${encodeURIComponent(lei)}`);
+  const { ok, data } = await parseJsonResponse(res);
+  if (!ok) throw new Error(data.error || 'Couldn\'t load statements.');
+  return data;
+}
+
 async function loadHistoryFigures(lei) {
-  Object.assign(historyFigures, { lei, rows: [] });
-  try {
-    const rows = await fetchFigures([lei]);
-    if (historyFigures.lei === lei) historyFigures.rows = rows;
-  } catch (err) {
-    console.warn(err.message || err);
+  Object.assign(historyFigures, { lei, rows: [], statements: [], template: [] });
+  const company = loadWatchlist().find((c) => c.lei === lei);
+  const [figures, statements] = await Promise.allSettled([
+    fetchFigures([lei]),
+    kindOf(company) === 'company' ? fetchStatements(lei) : Promise.resolve({ statements: [] }),
+  ]);
+  if (historyFigures.lei === lei) {
+    if (figures.status === 'fulfilled') historyFigures.rows = figures.value;
+    else console.warn(figures.reason.message || figures.reason);
+    if (statements.status === 'fulfilled') Object.assign(historyFigures, { statements: statements.value.statements || [], template: statements.value.template || [] });
+    else console.warn(statements.reason.message || statements.reason);
   }
   if (state.trust === lei) renderHistoryFigures();
 }
@@ -1173,7 +1186,8 @@ function renderHistoryFigures() {
   const pane = document.querySelector('.feed-pane');
   if (historyTab.lei !== state.trust) Object.assign(historyTab, { lei: state.trust, tab: 'filings' });
   const rows = historyFigures.lei === state.trust ? historyFigures.rows : [];
-  if (!rows.length) {
+  const stmts = historyFigures.lei === state.trust ? historyFigures.statements : [];
+  if (!rows.length && !stmts.length) {
     el.hidden = true; el.innerHTML = ''; tabsEl.hidden = true; tabsEl.innerHTML = '';
     pane.classList.remove('show-figures');
     return;
@@ -1209,14 +1223,65 @@ function renderHistoryFigures() {
     return `<tr><th scope="row">${escapeHtml(line.label)}</th><td class="figure-trend-cell">${points.length ? sparkline(points, line.flow) : ''}</td>${cells}</tr>`;
   };
   const body = shown.map(([title, lines]) => `<tbody><tr class="figures-group"><th scope="colgroup" colspan="${rows.length + 2}">${escapeHtml(title)}</th></tr>${lines.map(lineRow).join('')}</tbody>`).join('');
-  const tab = (id, label) => `<button type="button" role="tab" id="history-tab-${id}" class="history-tab" data-tab="${id}" aria-controls="${id === 'figures' ? 'history-figures' : 'feed'}" aria-selected="${historyTab.tab === id}" tabindex="${historyTab.tab === id ? 0 : -1}">${label}</button>`;
-  tabsEl.innerHTML = tab('filings', 'Filings') + tab('figures', `Key figures <span class="tab-count">· ${lineCount}</span>`);
+  if ((historyTab.tab === 'figures' && !rows.length) || (historyTab.tab === 'statements' && !stmts.length)) historyTab.tab = 'filings';
+  const tab = (id, label) => `<button type="button" role="tab" id="history-tab-${id}" class="history-tab" data-tab="${id}" aria-controls="${id === 'filings' ? 'feed' : 'history-figures'}" aria-selected="${historyTab.tab === id}" tabindex="${historyTab.tab === id ? 0 : -1}">${label}</button>`;
+  tabsEl.innerHTML = tab('filings', 'Filings')
+    + (rows.length ? tab('figures', `Key figures <span class="tab-count">· ${lineCount}</span>`) : '')
+    + (stmts.length ? tab('statements', `Statements <span class="tab-count">· ${stmts.length}</span>`) : '');
   tabsEl.hidden = false;
-  el.innerHTML = `<h3 id="history-figures-heading" class="visually-hidden">Key figures</h3>
+  el.setAttribute('aria-labelledby', `history-tab-${historyTab.tab === 'statements' ? 'statements' : 'figures'}`);
+  el.innerHTML = historyTab.tab === 'statements' ? statementsTable(stmts, historyFigures.template) : `<h3 id="history-figures-heading" class="visually-hidden">Key figures</h3>
     <table class="figures-table"><thead><tr><th scope="col"><span class="visually-hidden">Figure</span></th><th scope="col"><span class="visually-hidden">Trend</span></th>${head}</tr></thead>${body}</table>`;
-  const showFigures = historyTab.tab === 'figures';
+  const showFigures = historyTab.tab !== 'filings';
   el.hidden = !showFigures;
   pane.classList.toggle('show-figures', showFigures);
+}
+
+// Reported lines, the one-off adjustments and the normalised figures the server worked out, one column per period.
+function statementsTable(stmts, template) {
+  const sym = (r) => ({ GBP: '£', USD: '$', EUR: '€' }[r.currency] || '');
+  const signed = (v, unit) => `${v < 0 ? '−' : ''}${formatFigure({ value: Math.abs(v), unit })}`;
+  const money = (r, v) => signed(v, `${sym(r)}m`);
+  const perShare = (r, v) => signed(v, r.currency === 'GBP' ? 'p' : 'c');
+  const fmt = (r, id, v) => (id === 'weighted_shares' ? `${v.toLocaleString(undefined, { maximumFractionDigits: 1 })}m` : id.startsWith('eps') ? perShare(r, v) : money(r, v));
+  const latest = (i) => (i === 0 ? ' class="figures-latest"' : '');
+  const empty = (i) => `<td${latest(i)}><span class="figures-empty" aria-label="No value">–</span></td>`;
+  const head = stmts.map((r, i) => {
+    const d = new Date(`${r.period_end}T00:00:00Z`);
+    const when = Number.isNaN(d.getTime()) ? r.period_end : d.toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' });
+    const href = safeHref(r.filing_url);
+    const label = `${escapeHtml(when)}<span class="hint">${escapeHtml(PERIOD_LABELS[r.period_type] || r.period_type)} · ${escapeHtml(r.currency)}</span>`;
+    return `<th scope="col"${latest(i)}>${href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener" title="Source filing">${label}</a>` : label}</th>`;
+  }).join('');
+  const row = (label, cell) => `<tr><th scope="row">${escapeHtml(label)}</th>${stmts.map((r, i) => cell(r, i)).join('')}</tr>`;
+  const reported = (id) => (r, i) => {
+    const l = r.lines[id];
+    if (!l) return empty(i);
+    const how = l.source === 'esef' ? `From the XBRL tag ifrs-full:${l.concept || ''}` : 'Read from the filing by Claude';
+    return `<td${latest(i)}><span class="stmt-${l.source === 'esef' ? 'tagged' : 'read'}" title="${escapeHtml(how)}">${escapeHtml(fmt(r, id, l.value))}</span></td>`;
+  };
+  const calc = (get, id) => (r, i) => {
+    const v = get(r);
+    return v === undefined || v === null ? empty(i) : `<td${latest(i)}><span class="figures-calc" title="Calculated: reported plus one-off adjustments">${escapeHtml(fmt(r, id, v))}</span></td>`;
+  };
+  const section = (title, rowsHtml) => (rowsHtml ? `<tbody><tr class="figures-group"><th scope="colgroup" colspan="${stmts.length + 1}">${escapeHtml(title)}</th></tr>${rowsHtml}</tbody>` : '');
+  const statementRows = (which) => template.filter(([id, , st]) => st === which && stmts.some((r) => r.lines[id])).map(([id, label]) => row(label, reported(id))).join('');
+  // Pre-tax amounts by name; the tax on them is one line of its own (a tax-only item has amount 0).
+  const adjNames = [...new Set(stmts.flatMap((r) => r.adjustments.filter((j) => j.amount).map((j) => j.name)))];
+  const taxOf = (r) => r.adjustments.reduce((t, j) => t + (j.tax_effect || 0), 0);
+  const adjRows = adjNames.map((name) => row(name, (r, i) => {
+    const j = r.adjustments.find((a) => a.name === name && a.amount);
+    return j ? `<td${latest(i)}><span title="${j.below_operating_profit ? 'Below operating profit' : 'In operating profit'}">${escapeHtml(money(r, j.amount))}</span></td>` : empty(i);
+  })).join('') + (adjNames.length ? row('Total before tax', calc((r) => r.normalised.total_adjustments, 'total')) : '')
+    + (stmts.some((r) => taxOf(r)) ? row('Tax on adjustments', calc((r) => -taxOf(r), 'total')) : '');
+  const normal = [['operating_profit', 'Normalised operating profit'], ['pre_tax_profit', 'Normalised profit before tax'], ['profit', 'Normalised profit after tax'],
+    ['profit_to_owners', 'Normalised profit to owners'], ['eps', 'Normalised EPS']]
+    .filter(([id]) => stmts.some((r) => r.normalised[id] !== undefined))
+    .map(([id, label]) => row(label, calc((r) => r.normalised[id], id === 'eps' ? 'eps' : id))).join('');
+  return `<h3 class="visually-hidden">Normalised statements</h3>
+    <table class="figures-table"><thead><tr><th scope="col"><span class="visually-hidden">Line</span></th>${head}</tr></thead>
+    ${section('Normalised (one-offs removed)', normal)}${section('One-off adjustments (added back)', adjRows)}
+    ${section('Income statement (reported)', statementRows('income'))}${section('Balance sheet', statementRows('balance'))}${section('Cash flow', statementRows('cash'))}</table>`;
 }
 
 function selectHistoryTab(tab) {
@@ -1890,7 +1955,10 @@ function initFeedControls() {
     if (btn) selectHistoryTab(btn.dataset.tab);
   });
   historyTabs.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') selectHistoryTab(historyTab.tab === 'filings' ? 'figures' : 'filings');
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const tabs = [...historyTabs.querySelectorAll('[data-tab]')].map((b) => b.dataset.tab);
+    const step = e.key === 'ArrowRight' ? 1 : tabs.length - 1;
+    selectHistoryTab(tabs[(tabs.indexOf(historyTab.tab) + step) % tabs.length]);
   });
   document.getElementById('refresh').addEventListener('click', reloadCurrent);
   document.getElementById('export-csv').addEventListener('click', () => { closeMenu(); exportCsv(); });

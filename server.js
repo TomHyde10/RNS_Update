@@ -46,6 +46,8 @@ const { digestSendAllowed, sendDigestForSubscription, sendTestDigest } = require
 const digestScheduler = require('./lib/digestScheduler');
 const watchlistStore = require('./lib/watchlistStore');
 const figuresStore = require('./lib/figuresStore');
+const statementsStore = require('./lib/statementsStore');
+const { normalise, TEMPLATE } = require('./lib/statements');
 const seenStore = require('./lib/seenStore');
 const pushStore = require('./lib/pushStore');
 const webPush = require('./lib/webPush');
@@ -317,6 +319,23 @@ async function handleRequest(req, res) {
     } catch (err) {
       console.error('Loading figures failed:', err.message || err);
       sendJson(req, res, 500, { error: "Couldn't load key figures." });
+    }
+    return;
+  }
+
+  // Normalised statements saved through MCP (ADR-018), with the normalised figures worked out.
+  if (parsed.pathname === '/api/statements' && req.method === 'GET') {
+    if (!statementsStore.enabled) {
+      sendJson(req, res, 200, { enabled: false, statements: [] });
+      return;
+    }
+    const leis = [...new Set((parsed.searchParams.get('leis') || '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => LEI_RE.test(s)))].slice(0, 200);
+    try {
+      const rows = await statementsStore.listStatements(leis);
+      sendJson(req, res, 200, { enabled: true, template: TEMPLATE, statements: rows.map((r) => ({ ...r, normalised: normalise(r) })) });
+    } catch (err) {
+      console.error('Loading statements failed:', err.message || err);
+      sendJson(req, res, 500, { error: "Couldn't load statements." });
     }
     return;
   }

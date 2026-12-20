@@ -1,0 +1,146 @@
+// Normalised statements (ADR-018): template validation, the normalisation
+// sums, the ESEF zip/iXBRL reader, and the MCP tools with a fake FCA.
+const { describe, it, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const zlib = require('zlib');
+
+delete process.env.DATABASE_URL;
+const { validateStatements, normalise } = require('../lib/statements');
+const { reportFromZip, parseIxbrl, mapStatements, isEsefUrl } = require('../lib/esef');
+
+// A one-entry zip (deflated), enough for reportFromZip.
+function zipOf(name, text) {
+  const data = zlib.deflateRawSync(Buffer.from(text));
+  const n = Buffer.from(name);
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(8, 8); local.writeUInt32LE(data.length, 18);
+  local.writeUInt32LE(Buffer.byteLength(text), 22); local.writeUInt16LE(n.length, 26);
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(8, 10); central.writeUInt32LE(data.length, 20);
+  central.writeUInt32LE(Buffer.byteLength(text), 24); central.writeUInt16LE(n.length, 28); central.writeUInt32LE(0, 42);
+  const cdStart = 30 + n.length + data.length;
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0); eocd.writeUInt16LE(1, 8); eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(46 + n.length, 12); eocd.writeUInt32LE(cdStart, 16);
+  return Buffer.concat([local, n, data, central, n, eocd]);
+}
+
+const ctx = (id, period, dims = '') => `<xbrli:context id="${id}"><xbrli:entity><xbrli:identifier scheme="x">L</xbrli:identifier>${dims}</xbrli:entity><xbrli:period>${period}</xbrli:period></xbrli:context>`;
+const dur = (s, e) => `<xbrli:startDate>${s}</xbrli:startDate><xbrli:endDate>${e}</xbrli:endDate>`;
+const fact = (name, c, text, extra = '', unit = 'gbp') => `<ix:nonFraction name="ifrs-full:${name}" contextRef="${c}" unitRef="${unit}" decimals="-6" scale="6" format="ixt4:num-dot-decimal"${extra}><span>${text}</span></ix:nonFraction>`;
+const REPORT = `<html><body><ix:header><ix:resources>
+  ${ctx('fy', dur('2025-01-01', '2025-12-31'))}${ctx('py', dur('2024-01-01', '2024-12-31'))}${ctx('end', '<xbrli:instant>2025-12-31</xbrli:instant>')}
+  ${ctx('adj', dur('2025-01-01', '2025-12-31'), '<xbrli:segment><xbrldi:explicitMember dimension="a:X">a:Y</xbrldi:explicitMember></xbrli:segment>')}
+  <xbrli:unit id="gbp"><xbrli:measure>iso4217:GBP</xbrli:measure></xbrli:unit>
+  <xbrli:unit id="eps"><xbrli:divide><xbrli:unitNumerator><xbrli:measure>iso4217:GBP</xbrli:measure></xbrli:unitNumerator><xbrli:unitDenominator><xbrli:measure>xbrli:shares</xbrli:measure></xbrli:unitDenominator></xbrli:divide></xbrli:unit>
+  </ix:resources></ix:header>
+  ${fact('Revenue', 'fy', '1 ,23 4')}${fact('Revenue', 'py', '999')}
+  ${fact('ProfitLossFromOperatingActivities', 'fy', '100')}${fact('ProfitLossFromOperatingActivities', 'adj', '150')}
+  ${fact('ProfitLoss', 'fy', '(40)', ' sign="-"')}${fact('ProfitLoss', 'py', '30')}
+  ${fact('ProfitLossBeforeTax', 'fy', '-', '', 'gbp').replace('num-dot-decimal', 'fixed-zero')}
+  <ix:nonFraction name="ifrs-full:BasicEarningsLossPerShare" contextRef="fy" unitRef="eps" decimals="3" format="ixt4:num-comma-decimal">0,215</ix:nonFraction>
+  ${fact('Equity', 'end', '500')}${fact('Equity', 'end', '600')}
+</body></html>`;
+
+describe('ESEF reader (ADR-018)', () => {
+  it('takes the report out of the zip and maps the consolidated current-period facts', () => {
+    const html = reportFromZip(zipOf('LEI-2025-12-31/reports/LEI-2025-12-31.xhtml', REPORT));
+    const r = mapStatements(parseIxbrl(html));
+    assert.equal(r.period_end, '2025-12-31');
+    assert.equal(r.period_type, 'annual');
+    assert.equal(r.currency, 'GBP');
+    assert.equal(r.lines.revenue.value, 1234, 'stray spaces in the number, prior year ignored');
+    assert.equal(r.lines.operating_profit.value, 100, 'the dimensional (adjusted) fact is ignored');
+    assert.equal(r.lines.profit.value, -40, 'sign="-"');
+    assert.equal(r.lines.pre_tax_profit.value, 0, 'fixed-zero format');
+    assert.equal(r.lines.eps_basic.value, 21.5, 'GBP per share -> pence, comma decimal');
+    assert.equal(r.lines.equity.value, 500, 'first of conflicting values');
+    assert.equal(r.lines.revenue.source, 'esef');
+    assert.match(r.warnings.join(' '), /Total equity: the report tags 2 different values/);
+  });
+
+  it('refuses a zip without a report, and non-zip urls', () => {
+    assert.throws(() => reportFromZip(zipOf('META-INF/catalog.xml', '<x/>')), /No inline XBRL report/);
+    assert.throws(() => reportFromZip(Buffer.from('not a zip at all, padded out to more than twenty-two bytes')), /Not a zip/);
+    assert.equal(isEsefUrl('https://data.fca.org.uk/artefacts/NSM/Portal/NI-1/NI-1_L-2025-12-31.zip'), true);
+    assert.equal(isEsefUrl('https://data.fca.org.uk/artefacts/NSM/RNS/1.html'), false);
+    assert.equal(isEsefUrl('https://evil.example/artefacts/x.zip'), false);
+  });
+});
+
+describe('statement validation and normalisation (ADR-018)', () => {
+  const base = { filing_url: 'https://data.fca.org.uk/artefacts/NSM/RNS/h1.html', period_end: '2025-06-30', period_type: 'half-year', currency: 'GBP' };
+
+  it('accepts template lines and adjustments', () => {
+    const { row, error } = validateStatements({ ...base, lines: [{ id: 'revenue', value: 10 }], adjustments: [{ name: 'Restructuring', amount: 5 }] });
+    assert.equal(error, undefined);
+    assert.deepEqual(row.lines, { revenue: { value: 10, source: 'claude' } });
+    assert.deepEqual(row.adjustments, [{ name: 'Restructuring', amount: 5, tax_effect: 0, below_operating_profit: false }]);
+  });
+
+  it('rejects bad input with a message', () => {
+    assert.match(validateStatements({ ...base, lines: [{ id: 'nope', value: 1 }] }).error, /Unknown line "nope"/);
+    assert.match(validateStatements({ ...base, lines: [{ id: 'revenue', value: '1' }] }).error, /numeric value/);
+    assert.match(validateStatements({ ...base, period_type: 'quarter' }).error, /period_type/);
+    assert.match(validateStatements({ ...base, currency: 'JPY' }).error, /currency/);
+    assert.match(validateStatements({ ...base, filing_url: 'https://example.com/a.html' }).error, /FCA filing link/);
+    assert.match(validateStatements({ ...base, adjustments: [{ name: 'x', amount: 1, below_operating_profit: 'yes' }] }).error, /true or false/);
+  });
+
+  it('adds one-offs back and takes their tax off', () => {
+    const lines = { operating_profit: { value: 2985 }, pre_tax_profit: { value: 2403 }, profit: { value: 1787 }, profit_to_owners: { value: 1787 }, eps_basic: { value: 27.5 } };
+    const adjustments = [
+      { name: 'Property impairment', amount: 209, tax_effect: 50, below_operating_profit: false },
+      { name: 'Finance cost one-off', amount: 20, tax_effect: 5, below_operating_profit: true },
+    ];
+    const n = normalise({ lines, adjustments });
+    assert.equal(n.total_adjustments, 229);
+    assert.equal(n.operating_profit, 3194);
+    assert.equal(n.pre_tax_profit, 2632);
+    assert.equal(n.profit, 1961);
+    assert.equal(n.profit_to_owners, 1961);
+    assert.equal(n.eps, Math.round(27.5 * (1961 / 1787) * 100) / 100, 'scaled from basic EPS without a share count');
+    assert.equal(normalise({ lines: { ...lines, weighted_shares: { value: 6500 } }, adjustments }).eps, 30.17, 'from the share count when given');
+    assert.deepEqual(normalise({ lines: {}, adjustments: [] }), { total_adjustments: 0 });
+  });
+});
+
+describe('MCP statement tools (ADR-018)', () => {
+  const { handleMessage } = require('../lib/mcpServer');
+  const realFetch = global.fetch;
+  const ZIP = 'https://data.fca.org.uk/artefacts/NSM/Portal/NI-1/NI-1_L-2025-12-31.zip';
+  let id = 0;
+  const call = async (name, args) => (await handleMessage({ jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name, arguments: args } })).result;
+  const zip = zipOf('L/reports/L.xhtml', REPORT);
+
+  before(() => {
+    process.env.MCP_ALLOW_WRITES = '1';
+    global.fetch = async () => ({ ok: true, status: 200, headers: new Map([['content-type', 'application/zip']]), arrayBuffer: async () => zip.buffer.slice(zip.byteOffset, zip.byteOffset + zip.length) });
+  });
+  after(() => { global.fetch = realFetch; delete process.env.MCP_ALLOW_WRITES; });
+
+  it('get_document returns the tagged lines for an ESEF zip', async () => {
+    const r = await call('get_document', { url: ZIP });
+    assert.equal(r.isError, undefined);
+    assert.equal(r.structuredContent.lines.revenue.value, 1234);
+  });
+
+  it('save_statements is offered only with writes on, and checks the company and period first', async () => {
+    const tools = (await handleMessage({ jsonrpc: '2.0', id: ++id, method: 'tools/list' })).result.tools.map((t) => t.name);
+    assert.ok(tools.includes('save_statements') && tools.includes('get_statements'));
+    // No database: the default watchlist (all trusts) is the watchlist; add a company for the test.
+    const watchlist = require('../config/watchlist');
+    const company = { lei: '2138002P5RNKC5W2JZ46', name: 'Tesco', kind: 'company' };
+    watchlist.push(company);
+    try {
+      const say = async (args) => (await call('save_statements', { filing_url: ZIP, period_type: 'annual', period_end: '2025-12-31', ...args })).content[0].text;
+      assert.match(await say({ lei: watchlist[0].lei }), /operating companies/);
+      assert.match(await say({ lei: 'X'.repeat(20) }), /not on the watchlist/);
+      assert.match(await say({ lei: company.lei, period_end: '2024-12-31' }), /period ending 2025-12-31/);
+      assert.match(await say({ lei: company.lei, filing_url: 'https://data.fca.org.uk/artefacts/NSM/RNS/h1.html', period_type: 'half-year', lines: [{ id: 'revenue', value: 1 }] }), /currency is required/);
+      assert.match(await say({ lei: company.lei }), /DATABASE_URL/);
+    } finally {
+      watchlist.pop();
+    }
+  });
+});

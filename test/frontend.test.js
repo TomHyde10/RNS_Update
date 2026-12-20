@@ -377,6 +377,38 @@ describe('frontend (browser)', () => {
     assert.equal(await page.isHidden('#history-tabs'), true);
   });
 
+  it('shows a company\'s statements with one-offs and normalised figures (ADR-018)', async () => {
+    const TESCO = '2138002P5RNKC5W2JZ46'; // added as a company earlier in this suite
+    const statements = [{
+      lei: TESCO, filing_url: 'https://data.fca.org.uk/artefacts/NSM/RNS/h1.html', period_end: '2026-08-29', period_type: 'half-year', currency: 'GBP',
+      lines: { revenue: { value: 37353, source: 'claude' }, operating_profit: { value: 1709, source: 'esef', concept: 'ProfitLossFromOperatingActivities' } },
+      adjustments: [{ name: 'Amortisation', amount: 38, tax_effect: 0, below_operating_profit: false }, { name: 'Fair value <b>', amount: -24, tax_effect: 0, below_operating_profit: true },
+        { name: 'Tax on adjusting items', amount: 0, tax_effect: 11, below_operating_profit: false }],
+      normalised: { total_adjustments: 14, operating_profit: 1747 },
+    }];
+    const template = [['revenue', 'Revenue', 'income'], ['operating_profit', 'Operating profit', 'income'], ['cash', 'Cash', 'balance']];
+    await page.route('**/api/statements?*', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, template, statements }) }));
+    try {
+      await page.goto(`${BASE}/?kind=company&trust=${TESCO}`);
+      await page.waitForSelector('#history-tab-statements');
+      assert.equal(await page.isVisible('#history-tab-figures'), false, 'no key figures tab without figures');
+      await page.click('#history-tab-statements');
+      await page.waitForSelector('#history-figures:not([hidden]) .figures-table');
+      assert.deepEqual(await page.locator('.figures-group th').allTextContents(), ['Normalised (one-offs removed)', 'One-off adjustments (added back)', 'Income statement (reported)']);
+      const cells = await page.locator('.figures-table tbody tr:not(.figures-group)').evaluateAll((trs) => trs.map((tr) => [...tr.children].map((c) => c.textContent.trim()).join(' | ')));
+      assert.deepEqual(cells, [
+        'Normalised operating profit | £1,747m', 'Amortisation | £38m', 'Fair value <b> | −£24m', 'Total before tax | £14m', 'Tax on adjustments | −£11m',
+        'Revenue | £37,353m', 'Operating profit | £1,709m',
+      ]);
+      assert.equal(await page.getAttribute('.stmt-read', 'title'), 'Read from the filing by Claude');
+      assert.equal(await page.getAttribute('.stmt-tagged', 'title'), 'From the XBRL tag ifrs-full:ProfitLossFromOperatingActivities');
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await page.getAttribute('#history-tab-filings', 'aria-selected'), 'true', 'arrow keys cycle through the tabs shown');
+    } finally {
+      await page.unroute('**/api/statements?*');
+    }
+  });
+
   it('removes a trust from the side panel, and it stays removed after a reload', async () => {
     // The remove button only shows once the sidebar is dragged wide enough for names (ADR-017).
     await page.evaluate(() => localStorage.setItem('rns-sidebar-width-v2', '280'));

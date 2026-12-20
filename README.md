@@ -33,6 +33,7 @@ Static HTML/CSS/JS frontend served by a small persistent Node server
 - [API integration notes: the NSM search](#api-integration-notes-the-nsm-search)
 - [Connecting Claude (MCP)](#connecting-claude-mcp)
   - [Key figures](#key-figures)
+  - [Normalised statements](#normalised-statements)
 - [Deploying](#deploying)
   - [Northflank](#deploying-northflank)
 - [Testing](#testing)
@@ -630,6 +631,47 @@ figures". Stored in Postgres (`filing_figures`), so `DATABASE_URL` is needed.
   → **Download key figures (CSV)** exports the current Trusts or Companies
   list. Figures are read-only on the page (`GET /api/figures?leis=`).
 
+### Normalised statements
+
+For operating companies, Claude can save a full period of financial
+statements plus the one-off items the company excludes from its adjusted
+profit, and the app works out normalised (one-offs removed) profit
+(ADR-018). For example: "save Tesco's last annual report and interim results
+as statements". Stored in Postgres (`filing_statements`), so `DATABASE_URL`
+is needed; saving needs `MCP_ALLOW_WRITES=1` like key figures.
+
+- **Annual**: UK-listed companies file their annual report on the NSM as an
+  ESEF zip (search_reports lists it under Annual Financial Report, as a
+  `.zip` link). `save_statements` with that link makes the server read the
+  statement lines from the report's XBRL tags itself (`lib/esef.js`): only
+  facts without dimensions (the consolidated totals) for the reporting
+  period. Lines Claude sends are used only where no tag was found; where
+  Claude's value differs from the tag, the tag wins and a warning is
+  returned. `get_document` on a `.zip` link returns those tagged lines.
+- **Half-year**: there's no ESEF for half-years, so Claude reads the results
+  announcement and sends the lines itself. Some companies (Tesco, for one)
+  put the full half-year statements only in a PDF, which `get_document`
+  can't read yet, so only the headline lines in the announcement are saved.
+- **Template**: 37 fixed lines across income statement, balance sheet and
+  cash flow (`LINES` in `lib/statements.js`, each with the IFRS concepts tried
+  for it). Amounts in millions of the reporting currency (GBP, USD or EUR),
+  EPS in pence or cents, weighted shares in millions. Costs, tax, capex and
+  dividends paid are positive.
+- **One-offs**: each adjustment is `{ name, amount, tax_effect,
+  below_operating_profit }`, taken from the company's own adjusted-profit
+  reconciliation. `amount` is added back to reported profit (a charge is
+  positive, a gain negative); `tax_effect` is taken off after tax. Normalised
+  operating profit adds the operating items; normalised profit before tax adds
+  all of them; normalised profit after tax and to owners also takes off the
+  tax; normalised EPS is profit to owners ÷ weighted shares, or basic EPS
+  scaled by the change in profit to owners when no share count is saved.
+  Adjustments are assumed to belong wholly to the owners. Calculated by
+  `normalise()` on every read, never stored.
+- On the site: a company's history page gets a **Statements** tab, one column
+  per saved filing: normalised figures, the one-offs, then the reported
+  statements. Hover a value to see whether it came from an XBRL tag (and
+  which) or was read by Claude (dotted underline). `GET /api/statements?leis=`.
+
 Setup:
 
 1. Set `MCP_TOKEN` to a long random value (`openssl rand -hex 32`). Add it on
@@ -803,6 +845,8 @@ server.js                       Plain persistent Node server: static files + eve
 config/tickers.js               Default LSE ticker per LEI (ADR-009)
 config/watchlist.js             Default company list - seeds a fresh browser/shared watchlist, and the fallback for /api/reports called with no leis param
 lib/mcpServer.js                Read-only MCP endpoint for Claude (see "Connecting Claude (MCP)")
+lib/statements.js, lib/esef.js  Normalised statements: template, validation, one-off normalisation; ESEF zip/iXBRL reader (ADR-018)
+lib/statementsStore.js          Postgres storage for saved statements (shares figuresStore's pool)
 Dockerfile, .dockerignore       Fallback build path for Northflank (or anywhere else that wants a container)
 ```
 

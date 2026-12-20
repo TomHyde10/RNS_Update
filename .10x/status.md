@@ -98,5 +98,12 @@ Bug: filings list had zero height on history pages with a long key-figures table
 - [x] Built; tests 164 (161 pass, 3 skipped); README; QA/security review
 - [ ] Deploy, then re-save Merchants through Claude with the new ids; live check
 
+## Normalised statements (2026-12-20, ADR-018)
+- [x] Scope from user: companies, one-offs stripped, stored in app, ESEF tags + Claude
+- [x] ESEF reader checked on real Tesco, Shell, Unilever packages; Tesco FY + H1 round trip against local Postgres matched Tesco's adjusted operating profit and profit after tax
+- [x] Tests: 172 (169 pass, 3 skipped DB); with TEST_DATABASE_URL all DB suites pass; browser 15/15
+- [ ] Deploy, then save a first company through Claude; live check of the Statements tab
+- [ ] Open: half-year statements that are PDF-only (e.g. Tesco) need PDF reading in get_document
+
 ## Figures overwrite (2026-12-20, ADR-015)
 - [x] Re-save overwrites; old history rows deleted at startup; `include_history` removed. Tests pass (incl. DB suites).
