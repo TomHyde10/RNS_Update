@@ -31,12 +31,17 @@ describe('valuation (ADR-023)', () => {
   });
 });
 
-describe('prices from Yahoo Finance (ADR-023)', () => {
+describe('prices from Yahoo Finance, kept between calls (ADR-023)', () => {
+  const store = require('../lib/pricesStore');
   const realFetch = global.fetch;
-  afterEach(() => { global.fetch = realFetch; prices.cache.clear(); });
-  const yahoo = (currency, days) => async (url) => ({ ok: true, status: 200, json: async () => ({ chart: { result: [{
-    meta: { currency, regularMarketPrice: 300, regularMarketTime: Date.parse('2026-12-18T16:30:00Z') / 1000 },
-    timestamp: days.map(([d]) => Date.parse(`${d}T08:00:00Z`) / 1000), indicators: { quote: [{ close: days.map(([, c]) => c) }] } }] } }) });
+  let calls;
+  afterEach(() => { global.fetch = realFetch; store.memory.clear(); prices.failedAt.clear(); });
+  const yahoo = (currency, days) => async (url) => {
+    calls.push(url);
+    return { ok: true, status: 200, json: async () => ({ chart: { result: [{ meta: { currency, regularMarketPrice: 999 },
+      timestamp: days.map(([d]) => Date.parse(`${d}T08:00:00Z`) / 1000), indicators: { quote: [{ close: days.map(([, c]) => c) }] } }] } }) };
+  };
+  const setup = (currency, days) => { calls = []; global.fetch = yahoo(currency, days); };
 
   it('maps LSE tickers to Yahoo symbols', () => {
     assert.equal(prices.yahooSymbol('TSCO'), 'TSCO.L');
@@ -44,31 +49,69 @@ describe('prices from Yahoo Finance (ADR-023)', () => {
     assert.equal(prices.yahooSymbol(''), null);
   });
 
-  it('values each period at its period-end close in pounds, and the latest period at today\'s price', async () => {
-    const urls = [];
-    global.fetch = async (url, opts) => { urls.push(url); return yahoo('GBp', [['2026-02-26', 240], ['2026-02-27', 250], ['2026-03-02', 260]])(url, opts); };
+  it('finds the last final close: weekdays at 17:00 UTC', () => {
+    const iso = (t) => new Date(prices.lastCloseTime(Date.parse(t))).toISOString();
+    assert.equal(iso('2026-12-18T18:00:00Z'), '2026-12-18T17:00:00.000Z', 'Friday evening: today');
+    assert.equal(iso('2026-12-18T12:00:00Z'), '2026-12-17T17:00:00.000Z', 'Friday midday: yesterday');
+    assert.equal(iso('2026-12-20T12:00:00Z'), '2026-12-18T17:00:00.000Z', 'Sunday: Friday');
+    assert.equal(iso('2026-12-21T09:00:00Z'), '2026-12-18T17:00:00.000Z', 'Monday morning: Friday');
+  });
+
+  it('values each period at its period-end close and Now at the latest stored close, fetching once', async () => {
+    setup('GBp', [['2026-02-26', 240], ['2026-02-27', 250], ['2026-03-02', 260]]);
     const rows = [{ ...fy }];
     const current = await prices.attachValuation(rows, [{ lei: 'L', ticker: 'TSCO' }]);
-    assert.match(urls[0], /\/chart\/TSCO\.L\?range=5y&interval=1d$/);
+    assert.match(calls[0], /\/chart\/TSCO\.L\?range=5y&interval=1d$/);
     assert.equal(rows[0].valuation.price_date, '2026-02-27', 'a Saturday period end takes Friday\'s close');
     assert.equal(rows[0].valuation.price, 2.5);
     assert.equal(rows[0].valuation.market_cap, 500);
-    assert.equal(current.L.price, 3);
-    assert.equal(current.L.price_date, '2026-12-18');
-    assert.equal(current.L.market_cap, 600);
+    assert.deepEqual([current.L.price, current.L.price_date, current.L.market_cap], [2.6, '2026-03-02', 520], 'the last close, not the live price');
+    await prices.attachValuation([{ ...fy }], [{ lei: 'L', ticker: 'TSCO' }]);
+    assert.equal(calls.length, 1, 'stored closes are used until a new close can exist');
   });
 
-  it('refuses to mix currencies, and reports a missing ticker or a failed fetch', async () => {
-    global.fetch = yahoo('GBp', [['2026-02-27', 250]]);
+  it('after the next close, asks only for the days since the last stored one', async () => {
+    setup('GBp', [['2026-02-27', 250]]);
+    await prices.attachValuation([{ ...fy }], [{ lei: 'L', ticker: 'TSCO' }]);
+    store.memory.get('TSCO.L').fetchedAt = prices.lastCloseTime() - 1; // as if fetched before the latest close
+    global.fetch = yahoo('GBp', [['2026-02-27', 251], ['2026-03-02', 260]]);
+    await prices.attachValuation([{ ...fy }], [{ lei: 'L', ticker: 'TSCO' }]);
+    assert.equal(calls.length, 2);
+    assert.match(calls[1], new RegExp(`period1=${Date.parse('2026-02-20') / 1000}&period2=\\d+&interval=1d$`), 'a week before the last stored close');
+    assert.deepEqual([...store.memory.get('TSCO.L').closes], [['2026-02-27', 2.51], ['2026-03-02', 2.6]], 'a corrected close replaces the old one');
+  });
+
+  it('never stores today\'s bar before the close is final', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    setup('GBp', [['2020-01-02', 100], [today, 300]]);
+    await prices.attachValuation([{ ...fy }], [{ lei: 'L', ticker: 'TSCO' }]);
+    const final = new Date(prices.lastCloseTime()).toISOString().slice(0, 10);
+    assert.equal(store.memory.get('TSCO.L').closes.has(today), today <= final);
+  });
+
+  it('refuses to mix currencies, and reports a missing ticker', async () => {
+    setup('GBp', [['2026-02-27', 250]]);
     const usd = [{ ...fy, currency: 'USD' }];
     await prices.attachValuation(usd, [{ lei: 'L', ticker: 'SHEL' }]);
     assert.equal(usd[0].valuation.error, 'Prices are in GBP, statements in USD.');
-    const none = [{ ...fy }];
-    assert.equal((await prices.attachValuation(none, [{ lei: 'L', ticker: '' }])).L.error, 'No ticker set for this company.');
-    prices.cache.clear();
-    global.fetch = async () => ({ ok: false, status: 429 });
+    assert.equal((await prices.attachValuation([{ ...fy }], [{ lei: 'L', ticker: '' }])).L.error, 'No ticker set for this company.');
+  });
+
+  it('on a failed fetch uses stored closes, and waits an hour before asking again', async () => {
+    calls = [];
+    global.fetch = async (url) => { calls.push(url); return { ok: false, status: 429 }; };
     const failed = [{ ...fy }];
     await prices.attachValuation(failed, [{ lei: 'L', ticker: 'TSCO' }]);
     assert.match(failed[0].valuation.error, /429/);
+    await prices.attachValuation([{ ...fy }], [{ lei: 'L', ticker: 'TSCO' }]);
+    assert.equal(calls.length, 1, 'no second call within the hour');
+    prices.failedAt.clear();
+    setup('GBp', [['2026-02-27', 250]]);
+    await prices.attachValuation([{ ...fy }], [{ lei: 'L', ticker: 'TSCO' }]);
+    store.memory.get('TSCO.L').fetchedAt = 0;
+    global.fetch = async (url) => { calls.push(url); return { ok: false, status: 500 }; };
+    const stale = [{ ...fy }];
+    await prices.attachValuation(stale, [{ lei: 'L', ticker: 'TSCO' }]);
+    assert.equal(stale[0].valuation.price, 2.5, 'the stored close still values the period');
   });
 });

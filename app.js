@@ -1306,7 +1306,7 @@ function statementsTable(stmts, { ratioTemplate, valuationTemplate, current }) {
   const ratioText = (unit, v) => (unit === 'pct' ? `${num(v * 100, 1, 1)}%` : unit === 'x' ? `${num(v, 2, 2)}×` : num(v));
   const ratioRows = (group) => ratioTemplate.filter(([id, , g]) => g === group && stmts.some((r) => r.ratios && id in r.ratios.values))
     .map(([id, label, , unit]) => row(label, (r, i) => (r.ratios && id in r.ratios.values ? calcCell(i, ratioText(unit, r.ratios.values[id]), 'Calculated by the app from the statements') : empty(i)))).join('');
-  // Valuation (ADR-023): today's price against the latest figures, then each period at its period-end price.
+  // Valuation (ADR-023): the latest close against the latest figures, then each period at its period-end close.
   const vcols = [{ v: current, label: 'Now', hint: current && current.price_date ? current.price_date : 'today' }, ...stmts.map((r) => ({ v: r.valuation, r }))];
   const vhead = `<th scope="col">Now<span class="hint">${escapeHtml(vcols[0].hint)}</span></th>${headCells.join('')}`;
   const vcell = (text, title) => `<td><span class="figures-calc" title="${escapeHtml(title)}">${escapeHtml(text)}</span></td>`;
@@ -1319,7 +1319,7 @@ function statementsTable(stmts, { ratioTemplate, valuationTemplate, current }) {
     + valuationTemplate.map(([id, label, unit]) => vrow(label, (v) => v.values && v.values[id], (v) => ratioText(unit, v))).join('');
   const vErrors = [...new Set(vcols.map((c) => c.v && c.v.error).filter(Boolean))];
   const valuationHtml = `<h3 class="stmt-ratios-heading">Valuation</h3>
-    <p class="hint">Share prices from Yahoo Finance (unofficial, may be delayed or missing). Market cap uses shares in issue at the period end, or an estimate (hover a value). Enterprise value adds net debt including leases and non-controlling interests. Multiples on earnings, sales and cash flow need a full year, as above.${vErrors.length ? ` ${escapeHtml(vErrors.join(' '))}` : ''}</p>
+    <p class="hint">End-of-day closing prices from Yahoo Finance, stored here and refreshed at most once a day (unofficial, so may be missing). Now is the latest close. Market cap uses shares in issue at the period end, or an estimate (hover a value). Enterprise value adds net debt including leases and non-controlling interests. Multiples on earnings, sales and cash flow need a full year, as above.${vErrors.length ? ` ${escapeHtml(vErrors.join(' '))}` : ''}</p>
     ${valuationRows ? `<table class="figures-table"><caption class="visually-hidden">Valuation</caption><thead><tr><th scope="col"><span class="visually-hidden">Line</span></th>${vhead}</tr></thead><tbody>${valuationRows}</tbody></table>` : ''}`;
   const groups = [...new Set(ratioTemplate.map(([, , g]) => g))];
   const units = [...new Set(stmts.map((r) => `${sym(r) || r.currency}m`))].join(', ');

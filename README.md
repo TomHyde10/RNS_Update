@@ -723,9 +723,14 @@ is needed; saving needs `MCP_ALLOW_WRITES=1` like key figures.
 - **Valuation** (ADR-023): share prices from Yahoo Finance's chart endpoint
   (`<TICKER>.L`, so the company needs its LSE ticker set). It's unofficial:
   no key and no published terms, so it may change or block the server; the
-  valuation rows are then blank with the reason on hover. One call per
-  ticker, kept for 6 hours. A **Now** column values the latest period at
-  today's price, and each period is valued at its period-end close. Market
+  valuation rows are then blank with the reason on hover. Daily closes are
+  kept in Postgres (`share_prices`, `price_symbols`), so Yahoo is asked at
+  most once per ticker per trading day (after 17:00 UTC): five years the
+  first time, then only the days since the last stored close (with a week of
+  overlap for corrections). A failed fetch falls back to stored closes and
+  isn't retried for an hour. Only end-of-day prices are used: a **Now**
+  column values the latest period at the latest close, and each period is
+  valued at its period-end close. Market
   cap uses `shares_outstanding` (saved by Claude from the share capital note,
   or an XBRL tag), else weighted average shares, else profit to owners ÷
   basic EPS (both marked approximate). EV = market cap + net debt including
