@@ -30,3 +30,6 @@
   a nested open-ended object schema and extra annotations. Rewritten plain: ASCII only, `figures` as a list of
   `{ id, value, unit }`, units as codes (pct, p, c, GBP, USD, EUR, GBPm, USDm, EURm) mapped to the stored symbols;
   only `readOnlyHint: false`. The object form is still accepted. Unconfirmed which trait was rejected.
+- Diagnosis (2026-12-20): live `get_figures` returns `saving_enabled: false`, so the process serving
+  rns.tomhyde.co.uk/mcp doesn't see `MCP_ALLOW_WRITES`; the "on" startup line the user saw came from another
+  process. The ASCII rewrite (fix 2) was not the cause, but is kept. Action is on Northflank, not in code.
