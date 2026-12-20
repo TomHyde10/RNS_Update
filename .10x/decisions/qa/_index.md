@@ -10,3 +10,4 @@
 - `operating-companies.md` — trusts and operating companies (ADR-011), 2026-12-19
 - `key-figures.md` — key figures via MCP (ADR-012), 2026-12-19
 - `history-tabs.md` — Filings | Key figures tabs (ADR-013), 2026-12-20
+- `trust-figure-sections.md` — analyst sections, calculated cover (ADR-014), 2026-12-20

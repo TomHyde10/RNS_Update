@@ -601,7 +601,10 @@ figures". Stored in Postgres (`filing_figures`), so `DATABASE_URL` is needed.
 - **Core figures** per kind. Trusts: `nav_per_share`, `share_price`,
   `discount` (negative for a discount, positive for a premium),
   `dividend_per_share`, `gearing`, `ongoing_charge`, `nav_total_return`,
-  `share_price_total_return`. Companies: `revenue`, `operating_profit`,
+  `share_price_total_return`, and (ADR-014) `net_assets`,
+  `benchmark_total_return`, `revenue_return_per_share`, `dividend_yield`,
+  `revenue_reserve_per_share`, `borrowings`, `shares_bought_back` (cost in the
+  period). Companies: `revenue`, `operating_profit`,
   `pre_tax_profit`, `eps`, `dividend_per_share`, `net_debt`. Up to 20 named
   extras on top. Every value has a unit, given to the tool as a plain code
   (`pct`, `p`, `c`, `GBP`, `USD`, `EUR`, `GBPm`, `USDm`, `EURm`) and stored and
@@ -617,9 +620,13 @@ figures". Stored in Postgres (`filing_figures`), so `DATABASE_URL` is needed.
 - On the site: a company's history page has a **Key figures** tab (ADR-013): one
   column per period, newest in bold, each value linking to its filing, with a
   trend line per figure (amounts over a period only join periods of the same
-  type). Core figures are grouped (Valuation, Returns, Income, Costs & gearing;
-  for companies Results, Shareholder returns, Balance sheet), then Claude's
-  extras under "Other reported figures". Menu
+  type). Trust figures are grouped as Performance, Income, Gearing, Discount &
+  buybacks, then ongoing charge and Claude's extras under "Other reported
+  figures" (ADR-014); companies as Results, Shareholder returns, Balance sheet.
+  Dividend cover (revenue return ÷ dividend, same period) and revenue reserve
+  cover (reserve per share ÷ that year's dividend, or the latest annual one for
+  a half-year) are calculated on the page, shown in grey italics, and not
+  stored or exported. Menu
   → **Download key figures (CSV)** exports the current Trusts or Companies
   list. Figures are read-only on the page (`GET /api/figures?leis=`).
 

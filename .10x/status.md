@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Verification complete — history-tabs (ADR-013) pushed, awaiting Northflank deploy
+**Phase:** Verification complete — history-tabs (ADR-013) + trust-figure-sections (ADR-014) pushed, awaiting deploy
 **Last updated:** 2026-12-20
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -90,3 +90,8 @@ Bug: filings list had zero height on history pages with a long key-figures table
 - [x] Tab bar + moved figures panel; grouped table
 - [x] Tests (163: 160 pass, 3 skipped; browser 13/13), README, QA/security review
 - [ ] Live check after deploy
+
+## Trust figure sections (2026-12-20, ADR-014)
+- [x] Spec + ADR-014 (sections, 7 new trust ids, calculated dividend and reserve cover)
+- [x] Built; tests 164 (161 pass, 3 skipped); README; QA/security review
+- [ ] Deploy, then re-save Merchants through Claude with the new ids; live check

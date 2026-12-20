@@ -60,6 +60,7 @@ describe('validateFigures', () => {
   it('uses the company list for companies', () => {
     assert.ok(validateFigures({ ...base, figures: { revenue: { value: 1, unit: '$m' } } }, 'company').row);
     assert.match(validateFigures({ ...base, figures: { nav_per_share: { value: 1, unit: 'p' } } }, 'company').error, /Unknown figure "nav_per_share"/);
+    assert.deepEqual(Object.keys(validateFigures({ ...base, figures: [{ id: 'revenue_reserve_per_share', value: 20.3, unit: 'p' }, { id: 'shares_bought_back', value: 4.4, unit: 'GBPm' }] }, 'trust').row.figures), ['revenue_reserve_per_share', 'shares_bought_back'], 'ADR-014 trust ids');
     assert.match(validateFigures({ ...base, figures: { revenue: { value: 1, unit: '£m' } } }, 'trust').error, /Unknown figure "revenue"/);
   });
 

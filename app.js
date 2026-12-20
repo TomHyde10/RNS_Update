@@ -1084,10 +1084,11 @@ async function adoptUrlParams() {
 // mirrors CORE_FIGURES in lib/figures.js.
 const FIGURE_GROUPS = {
   trust: [
-    ['Valuation', ['nav_per_share', 'share_price', 'discount']],
-    ['Returns', ['nav_total_return', 'share_price_total_return']],
-    ['Income', ['dividend_per_share']],
-    ['Costs & gearing', ['gearing', 'ongoing_charge']],
+    ['Performance', ['nav_per_share', 'net_assets', 'share_price', 'nav_total_return', 'share_price_total_return', 'benchmark_total_return']],
+    ['Income', ['revenue_return_per_share', 'dividend_per_share', 'dividend_yield', 'dividend_cover', 'revenue_reserve_per_share', 'revenue_reserve_cover']],
+    ['Gearing', ['gearing', 'borrowings']],
+    ['Discount & buybacks', ['discount', 'shares_bought_back']],
+    ['Other reported figures', ['ongoing_charge']],
   ],
   company: [
     ['Results', ['revenue', 'operating_profit', 'pre_tax_profit', 'eps']],
@@ -1098,11 +1099,27 @@ const FIGURE_GROUPS = {
 const FIGURE_LABELS = {
   nav_per_share: 'NAV per share', share_price: 'Share price', discount: 'Discount (−) / premium', dividend_per_share: 'Dividend per share',
   gearing: 'Gearing', ongoing_charge: 'Ongoing charge', nav_total_return: 'NAV total return', share_price_total_return: 'Share price total return',
+  net_assets: 'Net assets', benchmark_total_return: 'Benchmark total return', revenue_return_per_share: 'Revenue return per share',
+  dividend_yield: 'Dividend yield', dividend_cover: 'Dividend cover', revenue_reserve_per_share: 'Revenue reserve per share',
+  revenue_reserve_cover: 'Revenue reserve cover', borrowings: 'Borrowings', shares_bought_back: 'Shares bought back (cost)',
   revenue: 'Revenue', operating_profit: 'Operating profit', pre_tax_profit: 'Pre-tax profit', eps: 'EPS', net_debt: 'Net debt',
 };
 const PERIOD_LABELS = { annual: 'Annual', 'half-year': 'Half-year', quarter: 'Quarter' };
 // Amounts over a period: a half-year and a full year don't belong on one trend line.
-const PERIOD_FLOWS = new Set(['dividend_per_share', 'revenue', 'operating_profit', 'pre_tax_profit', 'eps', 'nav_total_return', 'share_price_total_return']);
+const PERIOD_FLOWS = new Set(['dividend_per_share', 'revenue', 'operating_profit', 'pre_tax_profit', 'eps', 'nav_total_return', 'share_price_total_return',
+  'benchmark_total_return', 'revenue_return_per_share', 'shares_bought_back', 'dividend_cover']);
+// Calculated on the page (ADR-014), never stored; rows are newest first.
+const CALC_FIGURES = {
+  dividend_cover: (r) => ratio(r.figures.revenue_return_per_share, r.figures.dividend_per_share),
+  revenue_reserve_cover: (r, rows) => {
+    const annual = r.period_type === 'annual' ? r : rows.find((a) => a.period_type === 'annual' && a.period_end <= r.period_end);
+    return ratio(r.figures.revenue_reserve_per_share, annual && annual.figures && annual.figures.dividend_per_share);
+  },
+};
+function ratio(a, b) {
+  if (!a || !b || a.unit !== b.unit || !b.value) return null;
+  return { value: Math.round((a.value / b.value) * 100) / 100, unit: 'x', calc: true };
+}
 let figuresEnabled = false;
 const historyFigures = { lei: null, rows: [] };
 // Which history tab is showing; back to Filings whenever another trust is opened.
@@ -1130,7 +1147,7 @@ async function loadHistoryFigures(lei) {
 
 function formatFigure({ value, unit }) {
   const n = Math.abs(value) >= 1000 ? value.toLocaleString(undefined, { maximumFractionDigits: 0 }) : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
-  if (unit === '%' || unit === 'p' || unit === 'c') return `${n}${unit}`;
+  if (unit === '%' || unit === 'p' || unit === 'c' || unit === 'x') return `${n}${unit}`;
   if (unit.endsWith('m')) return `${unit[0]}${n}m`;
   return `${unit}${n}`;
 }
@@ -1161,13 +1178,17 @@ function renderHistoryFigures() {
   }
   const company = loadWatchlist().find((c) => c.lei === state.trust);
   const groups = FIGURE_GROUPS[kindOf(company) === 'company' || (!company && state.kind === 'company') ? 'company' : 'trust'];
-  const has = (id) => rows.some((r) => r.figures && r.figures[id]);
+  const getter = (id) => (CALC_FIGURES[id] ? (r) => CALC_FIGURES[id]({ ...r, figures: r.figures || {} }, rows) : (r) => r.figures && r.figures[id]);
+  const has = (id) => rows.some(getter(id));
   const extraNames = [...new Set(rows.flatMap((r) => (r.extras || []).map((e) => e.name)))].sort((a, b) => a.localeCompare(b));
   const sections = [
-    ...groups.map(([title, ids]) => [title, ids.filter(has).map((id) => ({ label: FIGURE_LABELS[id] || id, get: (r) => r.figures[id], flow: PERIOD_FLOWS.has(id) }))]),
-    ['Other reported figures', extraNames.map((name) => ({ label: name, get: (r) => (r.extras || []).find((e) => e.name === name), flow: false }))],
-  ].filter(([, lines]) => lines.length);
-  const lineCount = sections.reduce((n, [, lines]) => n + lines.length, 0);
+    ...groups.map(([title, ids]) => [title, ids.filter(has).map((id) => ({ label: FIGURE_LABELS[id] || id, get: getter(id), flow: PERIOD_FLOWS.has(id) }))]),
+  ];
+  const extraLines = extraNames.map((name) => ({ label: name, get: (r) => (r.extras || []).find((e) => e.name === name), flow: false }));
+  const other = sections.find(([title]) => title === 'Other reported figures');
+  if (other) other[1].push(...extraLines); else sections.push(['Other reported figures', extraLines]);
+  const shown = sections.filter(([, lines]) => lines.length);
+  const lineCount = shown.reduce((n, [, lines]) => n + lines.length, 0);
   const latest = (i) => (i === 0 ? ' class="figures-latest"' : '');
   const head = rows.map((r, i) => {
     const d = new Date(`${r.period_end}T00:00:00Z`);
@@ -1180,11 +1201,12 @@ function renderHistoryFigures() {
       const f = line.get(r);
       const href = safeHref(r.filing_url);
       if (!f) return `<td${latest(i)}><span class="figures-empty" aria-label="No value">–</span></td>`;
+      if (f.calc) return `<td${latest(i)}><span class="figures-calc" title="Calculated from the figures above">${escapeHtml(formatFigure(f))}</span></td>`;
       return `<td${latest(i)}>${href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener" title="Source filing">${escapeHtml(formatFigure(f))}</a>` : escapeHtml(formatFigure(f))}</td>`;
     }).join('');
     return `<tr><th scope="row">${escapeHtml(line.label)}</th><td class="figure-trend-cell">${points.length ? sparkline(points, line.flow) : ''}</td>${cells}</tr>`;
   };
-  const body = sections.map(([title, lines]) => `<tbody><tr class="figures-group"><th scope="colgroup" colspan="${rows.length + 2}">${escapeHtml(title)}</th></tr>${lines.map(lineRow).join('')}</tbody>`).join('');
+  const body = shown.map(([title, lines]) => `<tbody><tr class="figures-group"><th scope="colgroup" colspan="${rows.length + 2}">${escapeHtml(title)}</th></tr>${lines.map(lineRow).join('')}</tbody>`).join('');
   const tab = (id, label) => `<button type="button" role="tab" id="history-tab-${id}" class="history-tab" data-tab="${id}" aria-controls="${id === 'figures' ? 'history-figures' : 'feed'}" aria-selected="${historyTab.tab === id}" tabindex="${historyTab.tab === id ? 0 : -1}">${label}</button>`;
   tabsEl.innerHTML = tab('filings', 'Filings') + tab('figures', `Key figures <span class="count-badge">${lineCount}</span>`);
   tabsEl.hidden = false;

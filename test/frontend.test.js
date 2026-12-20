@@ -288,7 +288,7 @@ describe('frontend (browser)', () => {
       assert.equal(await page.isHidden('#feed'), true);
       assert.equal(await page.isHidden('#type-chips'), true);
       assert.equal(await page.textContent('#history-tab-figures .count-badge'), '4');
-      assert.deepEqual(await page.locator('.figures-group th').allTextContents(), ['Valuation', 'Other reported figures']);
+      assert.deepEqual(await page.locator('.figures-group th').allTextContents(), ['Performance', 'Discount & buybacks', 'Other reported figures']);
       const line = '.figures-table tr:not(.figures-group)';
       const rowsText = await page.locator(`${line} th[scope="row"]`).allTextContents();
       assert.deepEqual(rowsText, ['NAV per share', 'Discount (−) / premium', '=HYPERLINK("http://x")', 'Net assets']);
@@ -321,6 +321,32 @@ describe('frontend (browser)', () => {
       assert.ok(lines.some((l) => l.includes('"\'=HYPERLINK(""http://x"")"')), 'formula-looking text is quoted');
       assert.ok(lines.some((l) => l.includes(',Discount (−) / premium,-4.2,%,')), 'negative numbers stay numbers');
       assert.match(lines[1], /^Merchants Trust PLC,MRCH,5299008VJFXCUD2EG312,2026-07-31,half-year,NAV per share,561,p,/);
+    } finally {
+      await page.unroute('**/api/figures?*');
+    }
+  });
+
+  it('groups trust figures into analyst sections and calculates dividend and reserve cover (ADR-014)', async () => {
+    const P = (value, unit) => ({ value, unit });
+    const figures = [
+      { lei: FE, filing_url: 'https://data.fca.org.uk/artefacts/NSM/RNS/h1.html', period_end: '2026-07-31', period_type: 'half-year', extras: [],
+        figures: { revenue_return_per_share: P(18, 'p'), dividend_per_share: P(15, 'p'), revenue_reserve_per_share: P(22, 'p'), borrowings: P(117.3, '£m'), shares_bought_back: P(4.4, '£m'), ongoing_charge: P(0.5, '%') } },
+      { lei: FE, filing_url: 'https://data.fca.org.uk/artefacts/NSM/RNS/fy.html', period_end: '2026-01-31', period_type: 'annual', extras: [],
+        figures: { revenue_return_per_share: P(30.6, 'p'), dividend_per_share: P(29.5, 'p'), revenue_reserve_per_share: P(20.3, 'p'), net_assets: P(964.5, '£m') } },
+      { lei: FE, filing_url: 'https://data.fca.org.uk/artefacts/NSM/RNS/fy0.html', period_end: '2025-01-31', period_type: 'annual', extras: [],
+        figures: { revenue_return_per_share: P(29.4, 'p'), dividend_per_share: P(0.29, '£') } },
+    ];
+    await page.route('**/api/figures?*', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, figures }) }));
+    try {
+      await page.goto(`${BASE}/?trust=${FE}`);
+      await page.click('#history-tab-figures');
+      await page.waitForSelector('#history-figures:not([hidden]) .figures-table');
+      assert.deepEqual(await page.locator('.figures-group th').allTextContents(), ['Performance', 'Income', 'Gearing', 'Discount & buybacks', 'Other reported figures']);
+      const cells = async (label) => page.locator('.figures-table tr', { has: page.locator(`th[scope="row"]:text-is("${label}")`) }).locator('td:not(.figure-trend-cell)').allTextContents();
+      assert.deepEqual(await cells('Dividend cover'), ['1.2x', '1.04x', '–'], 'blank when units differ');
+      assert.deepEqual(await cells('Revenue reserve cover'), ['0.75x', '0.69x', '–'], 'half-year uses the latest annual dividend');
+      assert.equal(await count('.figures-table .figures-calc'), 4);
+      assert.deepEqual(await page.locator('.figures-table tbody >> nth=4').locator('th[scope="row"]').allTextContents(), ['Ongoing charge']);
     } finally {
       await page.unroute('**/api/figures?*');
     }
