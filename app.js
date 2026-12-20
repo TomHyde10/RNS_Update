@@ -2,9 +2,10 @@ const STORAGE_KEY = 'rns-watchlist';
 const SETTINGS_KEY = 'rns-settings';
 const SEEN_KEY = 'rns-seen-reports';
 const THEME_KEY = 'rns-theme';
-const SIDEBAR_WIDTH_KEY = 'rns-sidebar-width';
-const SIDEBAR_WIDTH_DEFAULT = 280;
-const SIDEBAR_WIDTH_MIN = 200;
+// v2: the ticker-only default (ADR-017) ignores widths saved for the old 280px sidebar.
+const SIDEBAR_WIDTH_KEY = 'rns-sidebar-width-v2';
+const SIDEBAR_WIDTH_DEFAULT = 104;
+const SIDEBAR_WIDTH_MIN = 88;
 const SIDEBAR_WIDTH_MAX = 480;
 const LEI_RE = /^[A-Z0-9]{20}$/;
 // Same rule as lib/ticker.js (ADR-009).
@@ -1605,8 +1606,8 @@ function renderWatchlist() {
   const paused = ofKind.filter((c) => !isCompanyEnabled(c)).length;
 
   const item = (lei, name, count, extraClass = '', ticker = '') => `
-    <li class="watchlist-row"><button type="button" class="watchlist-item${extraClass}${state.trust === lei ? ' is-selected' : ''}" data-lei="${escapeHtml(lei || '')}"${state.trust === lei ? ' aria-current="true"' : ''}>
-      <span class="watchlist-name">${escapeHtml(name)}</span>${ticker ? `<span class="ticker">${escapeHtml(ticker)}</span>` : ''}${count ? `<span class="watchlist-count" title="${count} unseen">${count}</span>` : ''}
+    <li class="watchlist-row"><button type="button" class="watchlist-item${extraClass}${ticker ? ' has-ticker' : ''}${state.trust === lei ? ' is-selected' : ''}" data-lei="${escapeHtml(lei || '')}" title="${escapeHtml(lei ? name : currentKind().all)}"${state.trust === lei ? ' aria-current="true"' : ''}>
+      <span class="watchlist-name">${lei ? escapeHtml(name) : `All<span class="wide-only"> ${escapeHtml(currentKind().many)}</span>`}</span>${ticker ? `<span class="ticker">${escapeHtml(ticker)}</span>` : ''}${count ? `<span class="watchlist-count" title="${count} unseen">${count}</span>` : ''}
     </button>${lei ? `<button type="button" class="watchlist-remove" data-lei="${escapeHtml(lei)}" data-name="${escapeHtml(name)}" title="Remove ${escapeHtml(name)}" aria-label="Remove ${escapeHtml(name)}">&times;</button>` : ''}</li>`;
 
   if (ofKind.length === 0) {

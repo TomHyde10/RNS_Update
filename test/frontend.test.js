@@ -121,6 +121,13 @@ describe('frontend (browser)', () => {
 
   it('shows default tickers, matches them in search, and edits them', async () => {
     assert.ok((await page.locator('.watchlist-item .ticker').allTextContents()).includes('MRCH'));
+    // Default sidebar is ticker-only: name kept for screen readers and the hover title (ADR-017).
+    const fe = `.watchlist-item[data-lei="${FE}"]`;
+    assert.ok((await page.locator('.watchlist').boundingBox()).width <= 110, 'compact sidebar by default');
+    assert.equal(await page.getAttribute(fe, 'title'), 'Merchants Trust PLC');
+    assert.equal(await page.locator(`${fe} .watchlist-name`).evaluate((el) => el.getBoundingClientRect().width), 1);
+    assert.equal(await page.innerText('.watchlist-all .watchlist-name'), 'All');
+    assert.equal(await page.isHidden(`.watchlist-remove[data-lei="${FE}"]`), true);
     await page.fill('#search', 'mrch');
     const trusts = await page.locator('#feed .filing-trust').allTextContents();
     assert.ok(trusts.length > 0 && trusts.every((t) => t.includes('MRCH')));
@@ -369,8 +376,11 @@ describe('frontend (browser)', () => {
   });
 
   it('removes a trust from the side panel, and it stays removed after a reload', async () => {
+    // The remove button only shows once the sidebar is dragged wide enough for names (ADR-017).
+    await page.evaluate(() => localStorage.setItem('rns-sidebar-width-v2', '280'));
     await page.goto(`${BASE}/`);
     await page.waitForSelector(`.watchlist-item[data-lei="${FE}"]`);
+    assert.equal(await page.isVisible(`.watchlist-item[data-lei="${FE}"] .watchlist-name`), true, 'wide sidebar shows names');
     page.once('dialog', (d) => d.accept());
     await page.hover(`.watchlist-item[data-lei="${FE}"]`);
     await page.click(`.watchlist-remove[data-lei="${FE}"]`);

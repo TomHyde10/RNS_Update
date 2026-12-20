@@ -667,7 +667,7 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
 
 /* Layout: watchlist | resizer | feed, each scrolling on its own. */
 .layout {
-  --sidebar-width: 280px;
+  --sidebar-width: 104px;
   display: grid;
   grid-template-columns: var(--sidebar-width) 6px minmax(0, 1fr);
   flex: 1 1 auto;
@@ -675,7 +675,20 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
   margin-top: 0.75rem;
 }
 
-.watchlist { display: flex; flex-direction: column; min-height: 0; padding-right: 0.5rem; }
+.watchlist { display: flex; flex-direction: column; min-height: 0; padding-right: 0.5rem; container: watchlist / inline-size; }
+/* Compact (default) sidebar: tickers only, names in the hover title and for screen readers (ADR-017).
+   Dragging the sidebar wider than 160px brings the names back. */
+@container watchlist (max-width: 160px) {
+  .watchlist-heading, .wide-only { display: none; }
+  .watchlist-header .add-button { flex: 1 1 auto; }
+  .watchlist-group select { min-width: 0; width: 100%; }
+  .watchlist-item { padding: 0.38rem 0.45rem; }
+  .watchlist-item.has-ticker .watchlist-name {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  .watchlist-item.has-ticker .ticker { flex: 1 1 auto; font-size: 0.8rem; color: var(--fg); }
+  .watchlist-remove { display: none; }
+}
 .watchlist-header { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; }
 .watchlist-heading {
   margin: 0; flex: 1 1 auto;
@@ -721,8 +734,6 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
 
 /* Feed */
 .feed-pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; padding-left: 1rem; }
-/* Rows stay readable on wide screens: title and date no more than ~64rem apart (ADR-016). */
-.feed-pane > * { width: 100%; max-width: 64rem; }
 .feed-controls { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; flex: 0 0 auto; }
 .feed-controls select { font: inherit; }
 .feed-controls .status { margin: 0 0 0 auto; }
