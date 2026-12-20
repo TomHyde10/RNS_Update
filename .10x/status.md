@@ -110,6 +110,7 @@ Bug: filings list had zero height on history pages with a long key-figures table
 - [x] bridge(), rules (reverse/add), adjustment_rules table, PUT /api/adjustment-rules, MCP save_adjustment_rules, page bridge + rules editor
 - [x] IFRS statements view (default): the three primary statements in IFRS order, reported figures only
 - [x] ADR-022: other views, basis switch, rules editor and PUT /api/adjustment-rules removed from the page; ratios (margins, returns, liquidity, leverage, coverage) computed in-app, LTM for half-years
+- [x] ADR-023: valuation ratios from Yahoo Finance prices (period-end and now), shares_outstanding line
 - [x] Tesco H1 round trip: company adjusted matches Tesco's stated OP, PBT, PAT and EPS; rules applied to FY and H1; page edit verified
 - [x] Tests: 178 (175 pass, 3 skipped); with DB 183/184 pass, 1 skipped; browser 15/15
 

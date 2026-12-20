@@ -1123,7 +1123,7 @@ function ratio(a, b) {
   return { value: Math.round((a.value / b.value) * 100) / 100, unit: 'x', calc: true };
 }
 let figuresEnabled = false;
-const historyFigures = { lei: null, rows: [], statements: [], ratioTemplate: [] };
+const historyFigures = { lei: null, rows: [], statements: [], ratioTemplate: [], valuationTemplate: [], current: null };
 // Which history tab is showing; back to Filings whenever another trust is opened.
 const historyTab = { lei: null, tab: 'filings' };
 
@@ -1145,7 +1145,7 @@ async function fetchStatements(lei) {
 }
 
 async function loadHistoryFigures(lei) {
-  Object.assign(historyFigures, { lei, rows: [], statements: [], ratioTemplate: [] });
+  Object.assign(historyFigures, { lei, rows: [], statements: [], ratioTemplate: [], valuationTemplate: [], current: null });
   const company = loadWatchlist().find((c) => c.lei === lei);
   const [figures, statements] = await Promise.allSettled([
     fetchFigures([lei]),
@@ -1156,7 +1156,7 @@ async function loadHistoryFigures(lei) {
     else console.warn(figures.reason.message || figures.reason);
     if (statements.status === 'fulfilled') {
       const d = statements.value;
-      Object.assign(historyFigures, { statements: d.statements || [], ratioTemplate: d.ratio_template || [] });
+      Object.assign(historyFigures, { statements: d.statements || [], ratioTemplate: d.ratio_template || [], valuationTemplate: d.valuation_template || [], current: (d.current || {})[lei] || null });
     }
     else console.warn(statements.reason.message || statements.reason);
   }
@@ -1233,7 +1233,7 @@ function renderHistoryFigures() {
     + (stmts.length ? tab('statements', `Statements <span class="tab-count">· ${stmts.length}</span>`) : '');
   tabsEl.hidden = false;
   el.setAttribute('aria-labelledby', `history-tab-${historyTab.tab === 'statements' ? 'statements' : 'figures'}`);
-  el.innerHTML = historyTab.tab === 'statements' ? statementsTable(stmts, historyFigures.ratioTemplate) : `<h3 id="history-figures-heading" class="visually-hidden">Key figures</h3>
+  el.innerHTML = historyTab.tab === 'statements' ? statementsTable(stmts, historyFigures) : `<h3 id="history-figures-heading" class="visually-hidden">Key figures</h3>
     <table class="figures-table"><thead><tr><th scope="col"><span class="visually-hidden">Figure</span></th><th scope="col"><span class="visually-hidden">Trend</span></th>${head}</tr></thead>${body}</table>`;
   const showFigures = historyTab.tab !== 'filings';
   el.hidden = !showFigures;
@@ -1270,17 +1270,18 @@ const IFRS_LAYOUT = [
     ['net_cash_flow', 'Net change in cash and cash equivalents', 1, true, sumOf('operating_cash_flow', 'investing_cash_flow', 'financing_cash_flow')]]],
 ];
 // The reported statements in IFRS layout, then ratios the server worked out from them (ADR-022). One column per period.
-function statementsTable(stmts, ratioTemplate) {
+function statementsTable(stmts, { ratioTemplate, valuationTemplate, current }) {
   const sym = (r) => ({ GBP: '£', USD: '$', EUR: '€' }[r.currency] || '');
   const latest = (i) => (i === 0 ? ' class="figures-latest"' : '');
   const empty = (i) => `<td${latest(i)}><span class="figures-empty" aria-label="No value">–</span></td>`;
-  const head = stmts.map((r, i) => {
+  const headCells = stmts.map((r, i) => {
     const d = new Date(`${r.period_end}T00:00:00Z`);
     const when = Number.isNaN(d.getTime()) ? r.period_end : d.toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' });
     const href = safeHref(r.filing_url);
     const label = `${escapeHtml(when)}<span class="hint">${escapeHtml(PERIOD_LABELS[r.period_type] || r.period_type)} · ${escapeHtml(r.currency)}</span>`;
     return `<th scope="col"${latest(i)}>${href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener" title="Source filing">${label}</a>` : label}</th>`;
-  }).join('');
+  });
+  const head = headCells.join('');
   const row = (label, cell, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><th scope="row">${escapeHtml(label)}</th>${stmts.map((r, i) => cell(r, i)).join('')}</tr>`;
   const section = (title, rowsHtml) => (rowsHtml ? `<tbody><tr class="figures-group"><th scope="colgroup" colspan="${stmts.length + 1}">${escapeHtml(title)}</th></tr>${rowsHtml}</tbody>` : '');
   const table = (caption, body) => `<table class="figures-table"><caption class="visually-hidden">${caption}</caption><thead><tr><th scope="col"><span class="visually-hidden">Line</span></th>${head}</tr></thead>${body}</table>`;
@@ -1305,6 +1306,21 @@ function statementsTable(stmts, ratioTemplate) {
   const ratioText = (unit, v) => (unit === 'pct' ? `${num(v * 100, 1, 1)}%` : unit === 'x' ? `${num(v, 2, 2)}×` : num(v));
   const ratioRows = (group) => ratioTemplate.filter(([id, , g]) => g === group && stmts.some((r) => r.ratios && id in r.ratios.values))
     .map(([id, label, , unit]) => row(label, (r, i) => (r.ratios && id in r.ratios.values ? calcCell(i, ratioText(unit, r.ratios.values[id]), 'Calculated by the app from the statements') : empty(i)))).join('');
+  // Valuation (ADR-023): today's price against the latest figures, then each period at its period-end price.
+  const vcols = [{ v: current, label: 'Now', hint: current && current.price_date ? current.price_date : 'today' }, ...stmts.map((r) => ({ v: r.valuation, r }))];
+  const vhead = `<th scope="col">Now<span class="hint">${escapeHtml(vcols[0].hint)}</span></th>${headCells.join('')}`;
+  const vcell = (text, title) => `<td><span class="figures-calc" title="${escapeHtml(title)}">${escapeHtml(text)}</span></td>`;
+  const vempty = (c) => `<td><span class="figures-empty" aria-label="No value" title="${escapeHtml((c.v && c.v.error) || '')}">–</span></td>`;
+  const vrow = (label, get, fmtV) => (vcols.some((c) => c.v && get(c.v) != null)
+    ? `<tr><th scope="row">${escapeHtml(label)}</th>${vcols.map((c) => (c.v && get(c.v) != null ? vcell(fmtV(get(c.v)), c.v.shares_from ? `Shares: ${c.v.shares_from}` : 'Calculated') : vempty(c))).join('')}</tr>` : '');
+  const perShare = stmts.every((r) => r.currency === 'GBP') ? (v) => `${num(v * 100, 1, 1)}p` : (v) => num(v, 2, 2);
+  const valuationRows = vrow('Share price', (v) => v.price, perShare) + vrow('Market cap', (v) => v.market_cap, (v) => num(v, 0))
+    + vrow('Enterprise value', (v) => v.enterprise_value, (v) => num(v, 0))
+    + valuationTemplate.map(([id, label, unit]) => vrow(label, (v) => v.values && v.values[id], (v) => ratioText(unit, v))).join('');
+  const vErrors = [...new Set(vcols.map((c) => c.v && c.v.error).filter(Boolean))];
+  const valuationHtml = `<h3 class="stmt-ratios-heading">Valuation</h3>
+    <p class="hint">Share prices from Yahoo Finance (unofficial, may be delayed or missing). Market cap uses shares in issue at the period end, or an estimate (hover a value). Enterprise value adds net debt including leases and non-controlling interests. Multiples on earnings, sales and cash flow need a full year, as above.${vErrors.length ? ` ${escapeHtml(vErrors.join(' '))}` : ''}</p>
+    ${valuationRows ? `<table class="figures-table"><caption class="visually-hidden">Valuation</caption><thead><tr><th scope="col"><span class="visually-hidden">Line</span></th>${vhead}</tr></thead><tbody>${valuationRows}</tbody></table>` : ''}`;
   const groups = [...new Set(ratioTemplate.map(([, , g]) => g))];
   const units = [...new Set(stmts.map((r) => `${sym(r) || r.currency}m`))].join(', ');
   const ratiosHtml = groups.map((g) => section(g, ratioRows(g))).join('');
@@ -1313,7 +1329,8 @@ function statementsTable(stmts, ratioTemplate) {
     ${table('Financial statements', IFRS_LAYOUT.map(([title, lines]) => section(title, lines.map(ifrsRow).join(''))).join(''))}
     ${ratiosHtml ? `<h3 class="stmt-ratios-heading">Ratios</h3>
     <p class="hint">Calculated from the statements above, on closing balances. Margins and interest cover use each period's own figures. Returns, turnover, debt multiples and dividend ratios need a full year: for a half-year, the last 12 months, shown only when the previous annual and the same half a year earlier are saved. Debt includes leases.</p>
-    ${table('Ratios', ratiosHtml)}` : ''}`;
+    ${table('Ratios', ratiosHtml)}` : ''}
+    ${valuationTemplate.length ? valuationHtml : ''}`;
 }
 
 function selectHistoryTab(tab) {

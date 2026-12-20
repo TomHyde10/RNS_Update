@@ -720,6 +720,19 @@ is needed; saving needs `MCP_ALLOW_WRITES=1` like key figures.
   is the last 12 months (previous annual + this half − the same half a year
   earlier), left out unless both periods are saved. `get_statements` returns
   them too, rounded to 4 places. `GET /api/statements?leis=`.
+- **Valuation** (ADR-023): share prices from Yahoo Finance's chart endpoint
+  (`<TICKER>.L`, so the company needs its LSE ticker set). It's unofficial:
+  no key and no published terms, so it may change or block the server; the
+  valuation rows are then blank with the reason on hover. One call per
+  ticker, kept for 6 hours. A **Now** column values the latest period at
+  today's price, and each period is valued at its period-end close. Market
+  cap uses `shares_outstanding` (saved by Claude from the share capital note,
+  or an XBRL tag), else weighted average shares, else profit to owners ÷
+  basic EPS (both marked approximate). EV = market cap + net debt including
+  leases + non-controlling interests. P/E, P/S, P/CF, P/FCF, yield and the EV
+  multiples need a year of flows (last 12 months for a half-year); P/B and
+  P/TBV need only the balance sheet. Statements in another currency than the
+  share price (Shell reports in USD) get no valuation: there's no FX.
 
 Setup:
 

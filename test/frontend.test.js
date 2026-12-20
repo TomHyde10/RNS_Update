@@ -378,7 +378,7 @@ describe('frontend (browser)', () => {
   });
 
   it('shows a company\'s statements in IFRS layout with ratios (ADR-018, ADR-022)', async () => {
-    const { ratios, RATIO_TEMPLATE } = require('../lib/statements');
+    const { ratios, RATIO_TEMPLATE, valuation, VALUATION_TEMPLATE } = require('../lib/statements');
     const TESCO = '2138002P5RNKC5W2JZ46'; // added as a company earlier in this suite
     const line = (value, extra) => ({ value, source: 'claude', ...extra });
     const period = {
@@ -386,11 +386,14 @@ describe('frontend (browser)', () => {
       lines: { revenue: line(37353), operating_profit: line(1709, { source: 'esef', concept: 'ifrs-full:ProfitLossFromOperatingActivities' }),
         finance_costs: line(343), non_current_assets: line(31193), current_assets: line(9138), inventories: line(3074),
         current_liabilities: line(14715), non_current_liabilities: line(14022), equity: line(11594),
+        equity_to_owners: line(11599), shares_outstanding: line(6300),
         capex_ppe: line(664, { source: 'esef', concept: 'x:Capex', approx: true, note: 'Tagged as x:Capex, which the filing links as wider.' }) },
       adjustments: [],
     };
     await page.route('**/api/statements?*', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({
-      enabled: true, ratio_template: RATIO_TEMPLATE, statements: [{ ...period, ratios: ratios(period, [period]) }] }) }));
+      enabled: true, ratio_template: RATIO_TEMPLATE, valuation_template: VALUATION_TEMPLATE,
+      current: { [TESCO]: { price: 3, price_date: '2026-12-18', ...valuation(period, [period], 3) } },
+      statements: [{ ...period, ratios: ratios(period, [period]), valuation: { error: 'No share price for this date.' } }] }) }));
     const rowsText = (n) => page.locator('.figures-table').nth(n).locator('tbody tr:not(.figures-group)')
       .evaluateAll((trs) => trs.map((tr) => [...tr.children].map((c) => c.textContent.trim()).join(' | ')));
     try {
@@ -404,7 +407,7 @@ describe('frontend (browser)', () => {
       assert.deepEqual(await rowsText(0), [
         'Revenue | 37,353', 'Operating profit | 1,709', 'Finance costs | (343)',
         'Non-current assets | 31,193', 'Inventories | 3,074', 'Current assets | 9,138', 'Total assets | 40,331',
-        'Current liabilities | (14,715)', 'Non-current liabilities | (14,022)', 'Total liabilities | (28,737)', 'Net assets (total equity) | 11,594',
+        'Current liabilities | (14,715)', 'Non-current liabilities | (14,022)', 'Total liabilities | (28,737)', 'Net assets (total equity) | 11,594', 'Equity attributable to owners of the parent | 11,599',
         'Purchase of property, plant and equipment | ≈ (664)',
       ], 'IFRS order, brackets for costs and liabilities, missing totals worked out');
       assert.equal(await page.getAttribute('.figures-calc', 'title'), 'Calculated from the totals above');
@@ -415,6 +418,10 @@ describe('frontend (browser)', () => {
         'Operating margin | 4.6%', 'Current ratio | 0.62×', 'Quick ratio | 0.41×', 'Operating profit / finance costs | 4.98×',
       ]);
       assert.equal(await page.isVisible('[data-basis]'), false, 'no other views');
+      // Valuation: a Now column at today's price, then each period (this one has no price).
+      assert.deepEqual(await page.locator('.figures-table').nth(2).locator('thead th').allTextContents(), ['Line', 'Now2026-12-18', 'Aug 2026Half-year · GBP']);
+      assert.deepEqual(await rowsText(2), ['Share price | 300.0p | –', 'Market cap | 18,900 | –', 'Price / book value | 1.63× | –']);
+      assert.equal(await page.getAttribute('.figures-table >> nth=2 >> td >> nth=1 >> span', 'title'), 'No share price for this date.');
     } finally {
       await page.unroute('**/api/statements?*');
     }
