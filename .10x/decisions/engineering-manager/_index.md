@@ -6,3 +6,4 @@ No delivery plans recorded yet.
 - `key-figures.md` — key figures via MCP (ADR-012), 2026-12-19
 - `history-tabs.md` — Filings | Key figures tabs (ADR-013), 2026-12-20
 - `history-layout` — history page layout refinement (ADR-016), 2026-12-20
+- `ticker-sidebar` — ticker-only sidebar, feed fills width (ADR-017), 2026-12-20
