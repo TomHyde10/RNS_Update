@@ -104,7 +104,6 @@ describe('MCP key figures (ADR-012)', () => {
       assert.equal(read.figures[0].figures.nav_per_share.value, 561);
       assert.deepEqual(read.figures[0].extras, [{ name: 'Net assets', value: 830, unit: '£m' }]);
       assert.equal(read.figures[0].name, 'Merchants Trust');
-      assert.equal((await call('get_figures', { tickers: ['MRCH'], include_history: true })).structuredContent.count, 2);
     } finally {
       await pool.query('DELETE FROM filing_figures WHERE filing_url = $1', [URL_OK]);
       await pool.end();

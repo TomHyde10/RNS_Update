@@ -584,7 +584,7 @@ watchlist and report data directly. Tools:
   fetched (no redirects followed, 5 MB and 200,000-character caps, cached 10
   minutes). PDFs aren't converted yet; use the results announcement.
 - `get_figures` - key figures saved with `save_figures`, newest period first,
-  by `leis`, `tickers` or `kind`; `include_history: true` adds replaced values.
+  by `leis`, `tickers` or `kind`.
 - `save_figures` - only offered when `MCP_ALLOW_WRITES=1`. Stores the key
   figures Claude extracted from one filing (see [Key figures](#key-figures)).
 
@@ -613,8 +613,8 @@ figures". Stored in Postgres (`filing_figures`), so `DATABASE_URL` is needed.
   lists so every MCP client accepts it.
 - Each save names its filing, period end (YYYY-MM-DD) and period type
   (`annual`, `half-year`, `quarter`). The company must be on the watchlist.
-- Saving again for the same filing replaces the current values; the old ones
-  are kept (`include_history` in `get_figures`). Nothing is ever deleted.
+- Saving again for the same filing overwrites its values; no history is kept
+  (ADR-015). To fix a bad extraction, have Claude re-save the filing.
 - **Writes are off** until `MCP_ALLOW_WRITES=1` is set; they use the same
   token and IP check as the rest of `/mcp`, and can't change the watchlist.
 - On the site: a company's history page has a **Key figures** tab (ADR-013): one

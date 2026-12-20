@@ -95,3 +95,6 @@ Bug: filings list had zero height on history pages with a long key-figures table
 - [x] Spec + ADR-014 (sections, 7 new trust ids, calculated dividend and reserve cover)
 - [x] Built; tests 164 (161 pass, 3 skipped); README; QA/security review
 - [ ] Deploy, then re-save Merchants through Claude with the new ids; live check
+
+## Figures overwrite (2026-12-20, ADR-015)
+- [x] Re-save overwrites; old history rows deleted at startup; `include_history` removed. Tests pass (incl. DB suites).

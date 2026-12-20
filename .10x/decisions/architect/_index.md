@@ -16,3 +16,4 @@
 - `key-figures.md` — key figures via MCP (ADR-012), 2026-12-19
 - `history-tabs.md` — Filings | Key figures tabs on the history page (ADR-013), 2026-12-20
 - `trust-figure-sections.md` — analyst sections, wider core set, calculated cover (ADR-014), 2026-12-20
+- `figures-overwrite` — ADR-015 supersedes ADR-012 'keep old' rule, 2026-12-20

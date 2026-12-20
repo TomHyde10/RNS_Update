@@ -25,7 +25,7 @@ if (!TEST_DATABASE_URL) {
       await pool.end();
     });
 
-    it('saves, supersedes on resubmission, and keeps the old row', async () => {
+    it('saves, and a resubmission overwrites the old row (ADR-015)', async () => {
       const first = await store.saveFigures(LEI, row(URL1, '2025-06-30', 500));
       assert.equal(first.replaced, false);
       assert.equal(first.row.period_end, '2025-06-30');
@@ -35,10 +35,10 @@ if (!TEST_DATABASE_URL) {
 
       const current = await store.listFigures([LEI]);
       assert.deepEqual(current.map((r) => [r.period_end, r.figures.nav_per_share.value]), [['2025-12-31', 520], ['2025-06-30', 501]]);
-      const all = await store.listFigures([LEI], { includeHistory: true });
-      assert.equal(all.length, 3);
-      assert.equal(all.filter((r) => r.superseded_at).length, 1);
-      assert.equal(all.find((r) => r.superseded_at).figures.nav_per_share.value, 500);
+      const pool = new Pool({ connectionString: TEST_DATABASE_URL });
+      const { rows } = await pool.query('SELECT count(*)::int AS n FROM filing_figures WHERE lei = $1', [LEI]);
+      await pool.end();
+      assert.equal(rows[0].n, 2, 'old row deleted, not kept');
     });
 
     it('returns nothing for no LEIs', async () => {

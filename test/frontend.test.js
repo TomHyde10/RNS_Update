@@ -271,7 +271,7 @@ describe('frontend (browser)', () => {
     const row = (period, type, nav, disc, url) => ({
       lei: FE, filing_url: `https://data.fca.org.uk/artefacts/NSM/RNS/${url}.html`, period_end: period, period_type: type,
       figures: { nav_per_share: { value: nav, unit: 'p' }, discount: { value: disc, unit: '%' } },
-      extras: [{ name: 'Net assets', value: 830, unit: '£m' }], saved_at: '2026-12-19T10:00:00.000Z', superseded_at: null,
+      extras: [{ name: 'Net assets', value: 830, unit: '£m' }], saved_at: '2026-12-19T10:00:00.000Z',
     });
     const figures = [row('2026-07-31', 'half-year', 561, -4.2, 'h1'), row('2026-01-31', 'annual', 540.5, -6.1, 'fy')];
     figures[1].extras.push({ name: '=HYPERLINK("http://x")', value: 1, unit: '%' });
