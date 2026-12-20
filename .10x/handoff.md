@@ -1,10 +1,9 @@
 # Handoff
 
-**Feature:** key-figures (ADR-012) · **Date:** 2026-12-20 · **State:** live and verified
+**Feature:** history-tabs (ADR-013) · **Date:** 2026-12-20 · **State:** planning complete → SDE
 
-Claude reads filings (`get_document`), saves figures (`save_figures`, on via the `MCP_ALLOW_WRITES` secret file), and
-reads them back (`get_figures`, which also reports `saving_enabled`). History page shows a Key figures table; Menu
-has a figures CSV. Back up `filing_figures` (not rebuildable).
+Build per `specs/2026-12-20-history-tabs-design.md` and `decisions/engineering-manager/history-tabs.md` (4 tasks).
+Root cause of missing filings: figures table inside the non-shrinking history header.
 
-Open user items: Northflank backup schedules + test restore (now incl. `filing_figures`); `gilt_plans` drop;
-Murray International LEI.
+Previous: key-figures (ADR-012) live. Open user items: Northflank backup schedules + test restore (incl.
+`filing_figures`); `gilt_plans` drop; Murray International LEI.

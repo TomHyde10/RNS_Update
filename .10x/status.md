@@ -1,7 +1,7 @@
 # Project status
 
-**Phase:** Delivery complete — key-figures (ADR-012) live and verified
-**Last updated:** 2026-12-19
+**Phase:** Planning complete — history-tabs (ADR-013)
+**Last updated:** 2026-12-20
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
 from the code, README and git history, not actively decided by this team.
@@ -83,3 +83,10 @@ Report: `reviews/2026-12-19-optimisation-security-review.md`.
 
 ## Blockers
 None.
+
+## History tabs (2026-12-20, ADR-013)
+Bug: filings list had zero height on history pages with a long key-figures table.
+- [x] Spec `specs/2026-12-20-history-tabs-design.md` approved; ADR-013; design + planning notes
+- [ ] Tab bar + moved figures panel; grouped table
+- [ ] Tests, README, QA/security note
+- [ ] Live check after deploy

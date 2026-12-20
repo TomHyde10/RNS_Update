@@ -14,3 +14,4 @@
 - 2026-12-19: [frontend-refresh](frontend-refresh.md) (ADR-008)
 - `operating-companies.md` — operating companies alongside trusts (ADR-011), 2026-12-19
 - `key-figures.md` — key figures via MCP (ADR-012), 2026-12-19
+- `history-tabs.md` — Filings | Key figures tabs on the history page (ADR-013), 2026-12-20
