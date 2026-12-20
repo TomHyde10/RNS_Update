@@ -33,3 +33,6 @@
 - Diagnosis (2026-12-20): live `get_figures` returns `saving_enabled: false`, so the process serving
   rns.tomhyde.co.uk/mcp doesn't see `MCP_ALLOW_WRITES`; the "on" startup line the user saw came from another
   process. The ASCII rewrite (fix 2) was not the cause, but is kept. Action is on Northflank, not in code.
+- Root cause (2026-12-20): the Northflank secret file `/etc/secrets/MCP_ALLOW_WRITES` contained `MCP_ALLOW_WRITES=1`;
+  the whole content is the value, so it read as "MCP_ALLOW_WRITES=1" and saving stayed off. The secret-file loader
+  now drops a leading `NAME=`; verified locally with that exact file content ("MCP figure saving: on").

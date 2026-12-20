@@ -673,7 +673,8 @@ file named exactly after that variable under `SECRET_FILE_DIR` (default
 
 To use this: create a secret file per credential, with the mount path set
 to `/etc/secrets/<VARIABLE_NAME>` (exact name, no extension) and the
-file's content set to just the raw value. A real environment variable, if
+file's content set to just the raw value (`NAME=value` also works: the
+`NAME=` part is dropped). A real environment variable, if
 you're later able to set one, always takes priority over the file for the
 same name.
 

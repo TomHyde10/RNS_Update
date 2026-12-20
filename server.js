@@ -22,7 +22,9 @@ const SECRET_FILE_DIR = process.env.SECRET_FILE_DIR || '/etc/secrets';
 for (const key of ['RESEND_API_KEY', 'NOTIFY_EMAIL_FROM', 'NOTIFY_EMAIL_TO', 'DATABASE_URL', 'DATABASE_SSL_CA', 'APP_USERNAME', 'APP_PASSWORD', 'VIEW_TOKEN_SECRET', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT', 'MCP_TOKEN', 'MCP_ALLOW_WRITES']) {
   if (process.env[key]) continue;
   try {
-    process.env[key] = fs.readFileSync(path.join(SECRET_FILE_DIR, key), 'utf8').trim();
+    // A file written as "NAME=value" (dotenv style) gives just the value.
+    const content = fs.readFileSync(path.join(SECRET_FILE_DIR, key), 'utf8').trim();
+    process.env[key] = content.startsWith(`${key}=`) ? content.slice(key.length + 1).trim() : content;
   } catch {
     // No secret file for this key - leave it unset, same as not configuring it.
   }
