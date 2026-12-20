@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Delivery — key-figures (ADR-012) pushed; awaiting deploy, MCP_ALLOW_WRITES and a live round trip
+**Phase:** Delivery complete — key-figures (ADR-012) live and verified
 **Last updated:** 2026-12-19
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -79,7 +79,7 @@ Report: `reviews/2026-12-19-optimisation-security-review.md`.
 - [x] 1 validation  - [x] 2 store  - [x] 3 MCP tools  - [x] 4 /api/figures  - [x] 5 page + CSV  - [x] 6 docs; review `reviews/2026-12-19-key-figures-qa-security.md`
 - [x] Tests: 162, 159 pass, 3 skipped (DB suites pass against local Postgres 16)
 - [x] Live 2026-12-20: get_figures reports saving_enabled:true (secret file NAME=value now accepted)
-- [ ] Live round trip: get_document → save_figures → history page
+- [x] Live round trip 2026-12-20: Claude saved 4 Merchants periods (Jan 2025 – Jul 2026); user sees them on the history page
 
 ## Blockers
 None.
