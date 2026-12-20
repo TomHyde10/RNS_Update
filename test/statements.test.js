@@ -5,29 +5,38 @@ const assert = require('node:assert/strict');
 const zlib = require('zlib');
 
 delete process.env.DATABASE_URL;
-const { validateStatements, normalise } = require('../lib/statements');
-const { reportFromZip, parseIxbrl, mapStatements, isEsefUrl } = require('../lib/esef');
+const { validateStatements, normalise, mergeEsef } = require('../lib/statements');
+const { readZip, reportFromZip, parseAnchors, parseIxbrl, mapStatements, isEsefUrl } = require('../lib/esef');
 
-// A one-entry zip (deflated), enough for reportFromZip.
-function zipOf(name, text) {
-  const data = zlib.deflateRawSync(Buffer.from(text));
-  const n = Buffer.from(name);
-  const local = Buffer.alloc(30);
-  local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(8, 8); local.writeUInt32LE(data.length, 18);
-  local.writeUInt32LE(Buffer.byteLength(text), 22); local.writeUInt16LE(n.length, 26);
-  const central = Buffer.alloc(46);
-  central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(8, 10); central.writeUInt32LE(data.length, 20);
-  central.writeUInt32LE(Buffer.byteLength(text), 24); central.writeUInt16LE(n.length, 28); central.writeUInt32LE(0, 42);
-  const cdStart = 30 + n.length + data.length;
+// A zip of { name: text } entries (deflated), enough for readZip.
+function zipOf(files) {
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const data = zlib.deflateRawSync(Buffer.from(text));
+    const n = Buffer.from(name);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(8, 8); local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(Buffer.byteLength(text), 22); local.writeUInt16LE(n.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(8, 10); central.writeUInt32LE(data.length, 20);
+    central.writeUInt32LE(Buffer.byteLength(text), 24); central.writeUInt16LE(n.length, 28); central.writeUInt32LE(offset, 42);
+    locals.push(local, n, data);
+    centrals.push(central, n);
+    offset += 30 + n.length + data.length;
+  }
+  const cd = Buffer.concat(centrals);
   const eocd = Buffer.alloc(22);
-  eocd.writeUInt32LE(0x06054b50, 0); eocd.writeUInt16LE(1, 8); eocd.writeUInt16LE(1, 10);
-  eocd.writeUInt32LE(46 + n.length, 12); eocd.writeUInt32LE(cdStart, 16);
-  return Buffer.concat([local, n, data, central, n, eocd]);
+  const count = Object.keys(files).length;
+  eocd.writeUInt32LE(0x06054b50, 0); eocd.writeUInt16LE(count, 8); eocd.writeUInt16LE(count, 10);
+  eocd.writeUInt32LE(cd.length, 12); eocd.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, cd, eocd]);
 }
 
 const ctx = (id, period, dims = '') => `<xbrli:context id="${id}"><xbrli:entity><xbrli:identifier scheme="x">L</xbrli:identifier>${dims}</xbrli:entity><xbrli:period>${period}</xbrli:period></xbrli:context>`;
 const dur = (s, e) => `<xbrli:startDate>${s}</xbrli:startDate><xbrli:endDate>${e}</xbrli:endDate>`;
-const fact = (name, c, text, extra = '', unit = 'gbp') => `<ix:nonFraction name="ifrs-full:${name}" contextRef="${c}" unitRef="${unit}" decimals="-6" scale="6" format="ixt4:num-dot-decimal"${extra}><span>${text}</span></ix:nonFraction>`;
+const fact = (name, c, text, extra = '', unit = 'gbp') => `<ix:nonFraction name="${name.includes(':') ? name : `ifrs-full:${name}`}" contextRef="${c}" unitRef="${unit}" decimals="-6" scale="6" format="ixt4:num-dot-decimal"${extra}><span>${text}</span></ix:nonFraction>`;
 const REPORT = `<html><body><ix:header><ix:resources>
   ${ctx('fy', dur('2025-01-01', '2025-12-31'))}${ctx('py', dur('2024-01-01', '2024-12-31'))}${ctx('end', '<xbrli:instant>2025-12-31</xbrli:instant>')}
   ${ctx('adj', dur('2025-01-01', '2025-12-31'), '<xbrli:segment><xbrldi:explicitMember dimension="a:X">a:Y</xbrldi:explicitMember></xbrli:segment>')}
@@ -40,11 +49,26 @@ const REPORT = `<html><body><ix:header><ix:resources>
   ${fact('ProfitLossBeforeTax', 'fy', '-', '', 'gbp').replace('num-dot-decimal', 'fixed-zero')}
   <ix:nonFraction name="ifrs-full:BasicEarningsLossPerShare" contextRef="fy" unitRef="eps" decimals="3" format="ixt4:num-comma-decimal">0,215</ix:nonFraction>
   ${fact('Equity', 'end', '500')}${fact('Equity', 'end', '600')}
+  ${fact('Goodwill', 'end', '30')}${fact('IntangibleAssetsOtherThanGoodwill', 'end', '12')}
+  ${fact('PropertyPlantAndEquipmentIncludingRightofuseAssets', 'end', '700')}
+  ${fact('co:PurchaseOfPpeAndInvestmentProperty', 'fy', '55')}${fact('co:RevenueFromGoods', 'fy', '1')}
 </body></html>`;
+
+// A definition linkbase in the shape ESEF filers use (no prefixes, attributes in any order).
+const DEF = `<linkbase><definitionLink>
+  <loc xlink:type="locator" xlink:href="https://xbrl.ifrs.org/full_ifrs-cor.xsd#ifrs-full_PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities" xlink:label="a" />
+  <loc xlink:label="b" xlink:type="locator" xlink:href="co.xsd#co_PurchaseOfPpeAndInvestmentProperty" />
+  <loc xlink:type="locator" xlink:href="https://xbrl.ifrs.org/full_ifrs-cor.xsd#ifrs-full_Revenue" xlink:label="c" />
+  <loc xlink:type="locator" xlink:href="co.xsd#co_RevenueFromGoods" xlink:label="d" />
+  <definitionArc xlink:type="arc" xlink:from="b" xlink:to="a" xlink:arcrole="http://www.esma.europa.eu/xbrl/esef/arcrole/wider-narrower" />
+  <definitionArc xlink:type="arc" xlink:from="c" xlink:to="d" xlink:arcrole="http://www.esma.europa.eu/xbrl/esef/arcrole/wider-narrower" />
+  <definitionArc xlink:type="arc" xlink:from="d" xlink:to="a" xlink:arcrole="http://xbrl.org/int/dim/arcrole/domain-member" />
+</definitionLink></linkbase>`;
+const PACKAGE = { 'L/reports/L.xhtml': REPORT, 'L/co.com/L_def.xml': DEF, 'L/META-INF/catalog.xml': '<x/>' };
 
 describe('ESEF reader (ADR-018)', () => {
   it('takes the report out of the zip and maps the consolidated current-period facts', () => {
-    const html = reportFromZip(zipOf('LEI-2025-12-31/reports/LEI-2025-12-31.xhtml', REPORT));
+    const html = reportFromZip(zipOf({ 'LEI-2025-12-31/reports/LEI-2025-12-31.xhtml': REPORT }));
     const r = mapStatements(parseIxbrl(html));
     assert.equal(r.period_end, '2025-12-31');
     assert.equal(r.period_type, 'annual');
@@ -59,8 +83,27 @@ describe('ESEF reader (ADR-018)', () => {
     assert.match(r.warnings.join(' '), /Total equity: the report tags 2 different values/);
   });
 
+  it('adds up split concepts, flags wider ones, and fills gaps from anchored company tags (ADR-020)', () => {
+    const { report, definitions } = readZip(zipOf(PACKAGE));
+    const anchors = parseAnchors(definitions);
+    assert.deepEqual(anchors, [
+      ['co:PurchaseOfPpeAndInvestmentProperty', 'ifrs-full:PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities'],
+      ['ifrs-full:Revenue', 'co:RevenueFromGoods'],
+    ], 'only wider-narrower arcs');
+    const r = mapStatements(parseIxbrl(report), anchors);
+    assert.deepEqual(r.lines.intangibles, { value: 42, source: 'esef', concept: 'ifrs-full:Goodwill + ifrs-full:IntangibleAssetsOtherThanGoodwill' });
+    assert.equal(r.lines.ppe.value, 700);
+    assert.equal(r.lines.ppe.approx, true);
+    assert.equal(r.lines.capex_ppe.value, 55);
+    assert.equal(r.lines.capex_ppe.concept, 'co:PurchaseOfPpeAndInvestmentProperty');
+    assert.equal(r.lines.capex_ppe.approx, true);
+    assert.equal(r.lines.revenue.value, 1234, 'a narrower company tag never replaces the IFRS line');
+    assert.match(r.warnings.join(' '), /Purchase of PP&E: Tagged as co:PurchaseOfPpeAndInvestmentProperty, which the filing links as wider/);
+    assert.equal(mapStatements(parseIxbrl(report)).lines.capex_ppe, undefined, 'no anchors, no fill');
+  });
+
   it('refuses a zip without a report, and non-zip urls', () => {
-    assert.throws(() => reportFromZip(zipOf('META-INF/catalog.xml', '<x/>')), /No inline XBRL report/);
+    assert.throws(() => reportFromZip(zipOf({ 'META-INF/catalog.xml': '<x/>' })), /No inline XBRL report/);
     assert.throws(() => reportFromZip(Buffer.from('not a zip at all, padded out to more than twenty-two bytes')), /Not a zip/);
     assert.equal(isEsefUrl('https://data.fca.org.uk/artefacts/NSM/Portal/NI-1/NI-1_L-2025-12-31.zip'), true);
     assert.equal(isEsefUrl('https://data.fca.org.uk/artefacts/NSM/RNS/1.html'), false);
@@ -87,6 +130,20 @@ describe('statement validation and normalisation (ADR-018)', () => {
     assert.match(validateStatements({ ...base, adjustments: [{ name: 'x', amount: 1, below_operating_profit: 'yes' }] }).error, /true or false/);
   });
 
+  it('merges ESEF lines: exact tags win, flagged ones only fill gaps', () => {
+    const esef = { currency: 'GBP', warnings: ['w'], lines: {
+      revenue: { value: 100, source: 'esef', concept: 'ifrs-full:Revenue' },
+      capex_ppe: { value: 55, source: 'esef', concept: 'co:X', approx: true },
+      ppe: { value: 700, source: 'esef', concept: 'ifrs-full:P', approx: true },
+    } };
+    const row = mergeEsef({ lines: { revenue: { value: 90, source: 'claude' }, capex_ppe: { value: 50, source: 'claude' } } }, esef);
+    assert.equal(row.lines.revenue.value, 100);
+    assert.deepEqual(row.lines.capex_ppe, { value: 50, source: 'claude' });
+    assert.equal(row.lines.ppe.value, 700);
+    assert.equal(row.currency, 'GBP');
+    assert.deepEqual(row.warnings, ['Revenue: you gave 90, the XBRL tag says 100; the tag was used.', 'w']);
+  });
+
   it('adds one-offs back and takes their tax off', () => {
     const lines = { operating_profit: { value: 2985 }, pre_tax_profit: { value: 2403 }, profit: { value: 1787 }, profit_to_owners: { value: 1787 }, eps_basic: { value: 27.5 } };
     const adjustments = [
@@ -111,7 +168,7 @@ describe('MCP statement tools (ADR-018)', () => {
   const ZIP = 'https://data.fca.org.uk/artefacts/NSM/Portal/NI-1/NI-1_L-2025-12-31.zip';
   let id = 0;
   const call = async (name, args) => (await handleMessage({ jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name, arguments: args } })).result;
-  const zip = zipOf('L/reports/L.xhtml', REPORT);
+  const zip = zipOf(PACKAGE);
 
   before(() => {
     process.env.MCP_ALLOW_WRITES = '1';

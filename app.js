@@ -1257,8 +1257,9 @@ function statementsTable(stmts, template) {
   const reported = (id) => (r, i) => {
     const l = r.lines[id];
     if (!l) return empty(i);
-    const how = l.source === 'esef' ? `From the XBRL tag ifrs-full:${l.concept || ''}` : 'Read from the filing by Claude';
-    return `<td${latest(i)}><span class="stmt-${l.source === 'esef' ? 'tagged' : 'read'}" title="${escapeHtml(how)}">${escapeHtml(fmt(r, id, l.value))}</span></td>`;
+    const how = l.source !== 'esef' ? 'Read from the filing by Claude' : l.approx ? `Approximate: ${l.note || l.concept}` : `From the XBRL tag ${l.concept || ''}`;
+    const cls = l.source !== 'esef' ? 'read' : l.approx ? 'approx' : 'tagged';
+    return `<td${latest(i)}><span class="stmt-${cls}" title="${escapeHtml(how)}">${l.approx ? '≈ ' : ''}${escapeHtml(fmt(r, id, l.value))}</span></td>`;
   };
   const calc = (get, id) => (r, i) => {
     const v = get(r);

@@ -895,6 +895,7 @@ a.filing-title:visited { color: var(--fg); }
 .figures-calc { color: var(--muted); font-style: italic; }
 /* Statements (ADR-018): values Claude read rather than took from an XBRL tag */
 .stmt-read { text-decoration: underline dotted var(--muted); }
+.stmt-approx { color: var(--muted); }
 .figures-table a { color: var(--fg); text-decoration: none; }
 .figures-table a:hover { color: var(--accent); text-decoration: underline; }
 .figure-trend-cell { padding: 0 0.4rem; }

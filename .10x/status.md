@@ -105,6 +105,11 @@ Bug: filings list had zero height on history pages with a long key-figures table
 - [ ] Deploy, then save a first company through Claude; live check of the Statements tab
 - [x] PDF-only half-years: get_document now reads PDFs (ADR-019)
 
+## ESEF gap filling (2026-12-20, ADR-020)
+- [x] Anchors (wider only), concept sums, flagged wider concepts; Claude's figure beats a flagged one
+- [x] Probe: 5 of 26 gaps filled across Tesco/Shell/Unilever; Tesco FY re-saved end to end (33 lines)
+- [x] Tests: 176 (173 pass, 3 skipped); with DB 181/182 pass, 1 skipped
+
 ## PDF documents (2026-12-20, ADR-019)
 - [x] pdfjs-dist; offset/find paging; Node 22.13+ (Dockerfile + engines)
 - [x] Real PDFs: Tesco interim (49 pages, 1.5 s) and prelims; BP annual report (26 MB, 1.7M chars, 5 s, ~335 MB RSS)

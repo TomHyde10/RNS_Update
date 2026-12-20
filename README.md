@@ -650,6 +650,17 @@ is needed; saving needs `MCP_ALLOW_WRITES=1` like key figures.
   period. Lines Claude sends are used only where no tag was found; where
   Claude's value differs from the tag, the tag wins and a warning is
   returned. `get_document` on a `.zip` link returns those tagged lines.
+- **Filling gaps in the tags** (ADR-020): a line can be the sum of IFRS
+  concepts (goodwill + other intangibles, when a company tags them apart). A
+  broader concept can fill a line but is flagged: PP&E including right-of-use
+  assets, or a company-specific tag the filing's definition linkbase anchors
+  as *wider* than the line's IFRS concept (ESEF's wider-narrower arcs; Tesco's
+  "purchase of PP&E and investment property"). Flagged values show as "≈" on
+  the page with the reason on hover, come with a warning, and give way to a
+  figure Claude reads. Tags anchored as *narrower* (part of a line) are not
+  used. On Tesco, Shell and Unilever this filled 5 of 26 gaps; the rest are
+  lines the companies don't tag at all (Shell shows no operating profit,
+  Unilever's borrowings are only in the notes), which Claude fills.
 - **Half-year**: there's no ESEF for half-years, so Claude reads the results
   and sends the lines itself. Some companies (Tesco, for one) put the full
   half-year statements only in the PDF filed alongside the announcement;
