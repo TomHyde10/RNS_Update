@@ -338,9 +338,11 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
 }
 .overlay-close:hover { background: var(--hover-bg); color: var(--fg); }
 
-.history-activity { margin: 0.5rem 0; flex: 0 0 auto; }
-.history-activity-label { margin: 0 0 0.25rem; }
-.history-activity svg { display: block; }
+.history-activity { margin: 0.4rem 0 0; flex: 0 0 auto; }
+.history-header .history-activity-label { margin: 0 0 0.3rem; }
+.history-activity svg { display: block; overflow: visible; }
+.history-activity rect[data-month] { cursor: pointer; }
+.history-activity rect[data-month]:hover { opacity: 0.75; }
 
 #debug {
   white-space: pre-wrap;
@@ -572,7 +574,6 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
   --tag-results: #1a5fb4;
   --tag-dividends: #2f7d32;
   --tag-portfolio: #8a4baf;
-  --tag-other: #71717a;
   --unseen: #1a5fb4;
 }
 @media (prefers-color-scheme: dark) {
@@ -580,7 +581,6 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
     --tag-results: #6ba8f5;
     --tag-dividends: #6cc070;
     --tag-portfolio: #c391e6;
-    --tag-other: #a1a1aa;
     --unseen: #6ba8f5;
   }
 }
@@ -588,7 +588,6 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
   --tag-results: #6ba8f5;
   --tag-dividends: #6cc070;
   --tag-portfolio: #c391e6;
-  --tag-other: #a1a1aa;
   --unseen: #6ba8f5;
 }
 
@@ -705,9 +704,10 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
 :root[data-theme="dark"] .watchlist-count { color: #0b1a2e; }
 .watchlist-empty, .watchlist-paused { padding: 0.4rem 0.55rem; }
 .watchlist-group {
-  display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; padding-top: 0.5rem;
-  border-top: 1px solid var(--border); font-size: 0.8rem; color: var(--muted);
+  display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border); font-size: 0.8rem; color: var(--muted);
 }
+.add-button { padding: 0.25rem 0.6rem; font-size: 0.8rem; }
 .watchlist-group select { flex: 1 1 auto; font: inherit; }
 
 .sidebar-resizer { cursor: col-resize; position: relative; }
@@ -721,8 +721,11 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
 
 /* Feed */
 .feed-pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; padding-left: 1rem; }
+/* Rows stay readable on wide screens: title and date no more than ~64rem apart (ADR-016). */
+.feed-pane > * { width: 100%; max-width: 64rem; }
 .feed-controls { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; flex: 0 0 auto; }
-.feed-controls select { font: inherit; margin-left: auto; }
+.feed-controls select { font: inherit; }
+.feed-controls .status { margin: 0 0 0 auto; }
 .chips { display: flex; gap: 0.35rem; flex-wrap: wrap; }
 .chip { border-radius: 999px; padding: 0.3rem 0.8rem; font-size: 0.85rem; }
 .chip.is-active { background: var(--fg); color: var(--bg); border-color: var(--fg); }
@@ -730,7 +733,10 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
 
 .history-header { flex: 0 0 auto; margin-bottom: 0.75rem; }
 .history-header[hidden] { display: none; }
-.history-header h2 { margin: 0.25rem 0 0; font-size: 1.15rem; }
+.history-header h2 { margin: 0; font-size: 1.15rem; display: flex; align-items: baseline; gap: 0.6rem; }
+.history-header h2 .ticker { font-size: 0.8rem; }
+.history-header h2 .hint { font-size: 0.8rem; font-weight: 400; }
+#history-exit { display: none; }
 .history-header .hint { margin: 0.1rem 0 0; font-variant-numeric: tabular-nums; }
 .link-button {
   border: none; background: none; padding: 0.15rem 0; color: var(--accent); font: inherit; cursor: pointer;
@@ -791,10 +797,10 @@ a.filing-title:visited { color: var(--fg); }
   font-size: 0.72rem; font-weight: 600; padding: 0.1rem 0.5rem; border-radius: 999px; white-space: nowrap;
   border: 1px solid currentColor; max-width: 11rem; overflow: hidden; text-overflow: ellipsis;
 }
+.tag { justify-self: end; }
 .tag-results { color: var(--tag-results); }
 .tag-dividends { color: var(--tag-dividends); }
 .tag-portfolio { color: var(--tag-portfolio); }
-.tag-other { color: var(--tag-other); border-color: transparent; font-weight: 500; padding-left: 0; padding-right: 0; }
 .tag-trading { color: var(--tag-portfolio); }
 .tag-deals { color: var(--warning); }
 .tag-board { color: var(--muted); }
@@ -838,6 +844,8 @@ a.filing-title:visited { color: var(--fg); }
   .filing-trust { grid-area: trust; }
   .filing-title { grid-area: title; }
   .tag { grid-area: tag; justify-self: start; }
+  .tag-none { display: none; }
+  #history-exit { display: inline; }
   .filing-time { grid-area: time; }
   .history-header:not([hidden]) ~ .feed .filing,
   .history-header:not([hidden]) ~ .new-section .filing { grid-template-columns: 0.6rem minmax(0, 1fr) auto; grid-template-areas: 'dot title time' 'dot tag tag'; }
@@ -858,8 +866,8 @@ a.filing-title:visited { color: var(--fg); }
 .history-tab { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px; padding: 0.4rem 0.1rem; font: inherit; font-size: 0.9rem; color: var(--muted); cursor: pointer; }
 .history-tab:hover { color: var(--fg); }
 .history-tab[aria-selected="true"] { color: var(--fg); font-weight: 600; border-bottom-color: var(--accent); }
+.tab-count { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .feed-pane.show-figures > .feed-controls,
-.feed-pane.show-figures > .status,
 .feed-pane.show-figures > .new-section,
 .feed-pane.show-figures > .feed { display: none; }
 .history-figures { flex: 1 1 auto; min-height: 0; overflow: auto; padding-bottom: 2rem; }
@@ -878,3 +886,6 @@ a.filing-title:visited { color: var(--fg); }
 .figures-table a:hover { color: var(--accent); text-decoration: underline; }
 .figure-trend-cell { padding: 0 0.4rem; }
 .figure-trend { display: block; }
+
+/* Thin scrollbars: the watchlist and feed scroll side by side (ADR-016). */
+.watchlist-list, .feed, .history-figures, .new-section { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }

@@ -57,14 +57,14 @@
       <div class="watchlist-header">
         <button type="button" id="watchlist-toggle" class="watchlist-toggle" aria-expanded="false" aria-controls="watchlist-list">Watchlist</button>
         <h2 class="watchlist-heading">Watchlist</h2>
-        <button type="button" id="add-company-open" class="icon-button" title="Add trusts" aria-label="Add trusts">+</button>
+        <button type="button" id="add-company-open" class="add-button" title="Add trusts" aria-label="Add trusts">+ Add</button>
       </div>
-      <ul id="watchlist-list" class="watchlist-list"></ul>
       <label class="watchlist-group">Group
         <select id="group-filter" title="Limit the watchlist and feed to a group - set per company in Edit companies">
           <option value="all">All groups</option>
         </select>
       </label>
+      <ul id="watchlist-list" class="watchlist-list"></ul>
     </aside>
     <div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Resize watchlist" tabindex="0"></div>
 
@@ -72,7 +72,6 @@
       <div id="history-header" class="history-header" hidden>
         <button type="button" id="history-exit" class="link-button">&larr; All trusts</button>
         <h2 id="history-title"></h2>
-        <p id="history-lei" class="hint"></p>
         <div id="history-activity" class="history-activity" hidden></div>
         <div id="history-tabs" class="history-tabs" role="tablist" aria-label="History view" hidden></div>
       </div>
@@ -92,8 +91,8 @@
           <option value="1825">Last 5 years</option>
         </select>
         <label id="routine-toggle" class="routine-toggle" hidden title="Buybacks, voting rights and director dealings"><input type="checkbox" id="show-routine" /> Show routine filings</label>
+        <p id="status" class="status" aria-live="polite">Loading…</p>
       </div>
-      <p id="status" class="status" aria-live="polite">Loading…</p>
 
       <section id="new-section" class="new-section" hidden aria-labelledby="new-heading">
         <div class="new-header">

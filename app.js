@@ -42,7 +42,7 @@ const TRUST_CHIPS = [
   { id: 'all', label: 'All' },
   { id: 'results', label: 'Results', categories: ['Annual Financial Report', 'Half-year Financial Report'] },
   { id: 'dividends', label: 'Dividends', categories: ['Dividend Declaration'] },
-  { id: 'portfolio', label: 'Portfolio', categories: ['Portfolio Update'] },
+  { id: 'portfolio', label: 'Portfolio', categories: ['Portfolio Update', 'Geographical Distribution'] },
   { id: 'other', label: 'Other' },
 ];
 // Operating companies (ADR-011). Names not seen in the 2026-12-19 survey are
@@ -83,6 +83,7 @@ const SHORT_TYPE_LABELS = {
   'half-year financial report': 'Half-year',
   'dividend declaration': 'Dividend',
   'portfolio update': 'Portfolio',
+  'geographical distribution': 'Portfolio',
 };
 
 let autoRefreshTimer = null;
@@ -1208,7 +1209,7 @@ function renderHistoryFigures() {
   };
   const body = shown.map(([title, lines]) => `<tbody><tr class="figures-group"><th scope="colgroup" colspan="${rows.length + 2}">${escapeHtml(title)}</th></tr>${lines.map(lineRow).join('')}</tbody>`).join('');
   const tab = (id, label) => `<button type="button" role="tab" id="history-tab-${id}" class="history-tab" data-tab="${id}" aria-controls="${id === 'figures' ? 'history-figures' : 'feed'}" aria-selected="${historyTab.tab === id}" tabindex="${historyTab.tab === id ? 0 : -1}">${label}</button>`;
-  tabsEl.innerHTML = tab('filings', 'Filings') + tab('figures', `Key figures <span class="count-badge">${lineCount}</span>`);
+  tabsEl.innerHTML = tab('filings', 'Filings') + tab('figures', `Key figures <span class="tab-count">· ${lineCount}</span>`);
   tabsEl.hidden = false;
   el.innerHTML = `<h3 id="history-figures-heading" class="visually-hidden">Key figures</h3>
     <table class="figures-table"><thead><tr><th scope="col"><span class="visually-hidden">Figure</span></th><th scope="col"><span class="visually-hidden">Trend</span></th>${head}</tr></thead>${body}</table>`;
@@ -1246,6 +1247,10 @@ async function exportFigures() {
   downloadBlob(csv, 'text/csv;charset=utf-8', `rns-key-figures-${state.kind}-${new Date().toISOString().slice(0, 10)}.csv`);
 }
 
+function monthKey(d) {
+  return `${d.getFullYear()}-${d.getMonth()}`;
+}
+
 function renderHistoryActivity(items) {
   const containerEl = document.getElementById('history-activity');
   if (items.length === 0) {
@@ -1258,14 +1263,14 @@ function renderHistoryActivity(items) {
   const months = [];
   for (let i = 11; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    months.push({ key: `${d.getFullYear()}-${d.getMonth()}`, label: d.toLocaleDateString(undefined, { month: 'short' }), count: 0 });
+    months.push({ key: monthKey(d), label: d.toLocaleDateString(undefined, { month: 'short' }), count: 0 });
   }
   const byKey = new Map(months.map((m) => [m.key, m]));
 
   for (const item of items) {
     const d = item.publishedAt ? new Date(item.publishedAt) : null;
     if (!d || Number.isNaN(d.getTime())) continue;
-    const bucket = byKey.get(`${d.getFullYear()}-${d.getMonth()}`);
+    const bucket = byKey.get(monthKey(d));
     if (bucket) bucket.count++;
   }
 
@@ -1278,17 +1283,20 @@ function renderHistoryActivity(items) {
   const bars = months.map((m, i) => {
     const height = m.count > 0 ? Math.max(2, Math.round((m.count / maxCount) * chartHeight)) : 0;
     const x = i * (barWidth + gap);
-    return `<rect x="${x}" y="${chartHeight - height}" width="${barWidth}" height="${height}" rx="2" fill="${m.count > 0 ? 'var(--accent)' : 'var(--border)'}"><title>${escapeHtml(m.label)}: ${m.count} filing${m.count === 1 ? '' : 's'}</title></rect>`;
+    return `<rect data-month="${m.key}" x="${x}" y="${chartHeight - height}" width="${barWidth}" height="${height}" rx="2" fill="${m.count > 0 ? 'var(--accent)' : 'var(--border)'}"><title>${escapeHtml(m.label)}: ${m.count} filing${m.count === 1 ? '' : 's'}</title></rect>`;
   }).join('');
 
+  // Every third month, newest last, so the labels never crowd.
   const labels = months.map((m, i) => {
+    if ((months.length - 1 - i) % 3) return '';
     const x = i * (barWidth + gap) + barWidth / 2;
-    return `<text x="${x}" y="${chartHeight + 11}" font-size="8" fill="var(--muted)" text-anchor="middle">${escapeHtml(m.label[0])}</text>`;
+    return `<text x="${x}" y="${chartHeight + 12}" font-size="10" fill="var(--muted)" text-anchor="middle">${escapeHtml(m.label)}</text>`;
   }).join('');
+  const total = months.reduce((n, m) => n + m.count, 0);
 
   containerEl.innerHTML = `
-    <p class="hint history-activity-label">Filing activity, last 12 months</p>
-    <svg viewBox="0 0 ${width} ${chartHeight + 14}" width="100%" height="56" role="img" aria-label="Filings per month over the last 12 months">${bars}${labels}</svg>
+    <p class="hint history-activity-label">Last 12 months: ${total} filing${total === 1 ? '' : 's'}</p>
+    <svg viewBox="0 0 ${width} ${chartHeight + 16}" width="${width}" height="${chartHeight + 16}" role="img" aria-label="Filings per month over the last 12 months">${bars}${labels}</svg>
   `;
   containerEl.hidden = false;
 }
@@ -1297,7 +1305,7 @@ function renderHistoryActivity(items) {
 // Feed, watchlist and history mode (spec 2026-12-19, ADR-008).
 //
 // One loaded set per view - the main feed (every enabled trust, state.days)
-// and, while a trust is selected, its history (that trust, 365 days). Both
+// and, while a trust is selected, its history (that trust, historyDays()). Both
 // hold every filing type; chips, search and group only filter what's already
 // loaded, so none of them make a request.
 // ---------------------------------------------------------------------------
@@ -1641,12 +1649,13 @@ function filingRow(f, { showTrust, byMonth }) {
   const href = safeHref(f.url);
   const title = escapeHtml(f.title || '(untitled)');
   const unseen = isUnseen(f);
+  const chip = chipFor(f.category);
   return `
-    <li class="filing${unseen ? ' is-unseen' : ''}">
+    <li class="filing${unseen ? ' is-unseen' : ''}"${f.category ? ` title="${escapeHtml(f.category)}"` : ''}>
       <span class="filing-dot" aria-hidden="true"></span>
       ${showTrust ? `<button type="button" class="filing-trust" data-lei="${escapeHtml(f.lei || '')}" title="Show this ${currentKind().one}'s history">${tickerFor(f.lei) ? `<span class="ticker">${escapeHtml(tickerFor(f.lei))}</span> ` : ''}${escapeHtml(displayName(f.lei, f.company))}</button>` : ''}
       ${href ? `<a class="filing-title" href="${escapeHtml(href)}" target="_blank" rel="noopener" data-key="${escapeHtml(f.key)}">${title}</a>` : `<span class="filing-title">${title}</span>`}
-      <span class="tag tag-${chipFor(f.category)}" title="${escapeHtml(f.category || '')}">${escapeHtml(shortTypeLabel(f.category))}</span>
+      ${chip === 'other' ? '<span class="tag-none"></span>' : `<span class="tag tag-${chip}">${escapeHtml(shortTypeLabel(f.category))}</span>`}
       <time class="filing-time"${valid ? ` datetime="${escapeHtml(date.toISOString())}" title="${escapeHtml(date.toLocaleString())}"` : ''}>${escapeHtml(when)}</time>
       ${unseen ? '<span class="visually-hidden">(new)</span>' : ''}
     </li>`;
@@ -1656,14 +1665,15 @@ function renderGroups(filings, opts) {
   const groups = [];
   for (const f of filings) {
     const d = f.publishedAt ? new Date(f.publishedAt) : null;
-    const heading = groupHeading(d && !Number.isNaN(d.getTime()) ? d : null, opts.byMonth);
+    const valid = d && !Number.isNaN(d.getTime());
+    const heading = groupHeading(valid ? d : null, opts.byMonth);
     const last = groups[groups.length - 1];
     if (last && last.heading === heading) last.items.push(f);
-    else groups.push({ heading, items: [f] });
+    else groups.push({ heading, month: opts.byMonth && valid ? monthKey(d) : '', items: [f] });
   }
   return groups.map((g) => `
     <section class="feed-group">
-      <h3 class="feed-group-heading">${escapeHtml(g.heading)}</h3>
+      <h3 class="feed-group-heading"${g.month ? ` data-month="${g.month}"` : ''}>${escapeHtml(g.heading)}</h3>
       <ul class="filing-list">${g.items.map((f) => filingRow(f, opts)).join('')}</ul>
     </section>`).join('');
 }
@@ -1674,9 +1684,10 @@ function renderHistoryHeader() {
   if (!state.trust) { renderHistoryFigures(); return; }
   const company = loadWatchlist().find((c) => c.lei === state.trust);
   const sample = historyData.filings[0];
-  document.getElementById('history-title').textContent = displayName(state.trust, (company && company.name) || (sample && sample.company));
+  const titleEl = document.getElementById('history-title');
   const ticker = tickerFor(state.trust);
-  document.getElementById('history-lei').textContent = `${ticker ? `${ticker} · ` : ''}LEI ${state.trust}${company ? '' : ' · not in your watchlist'}`;
+  titleEl.innerHTML = `${escapeHtml(displayName(state.trust, (company && company.name) || (sample && sample.company)))}${ticker ? ` <span class="ticker">${escapeHtml(ticker)}</span>` : ''}${company ? '' : ' <span class="hint">not in your watchlist</span>'}`;
+  titleEl.title = `LEI ${state.trust}`;
   renderHistoryActivity(historyData.loaded ? historyData.filings : []);
   renderHistoryFigures();
 }
@@ -1866,6 +1877,11 @@ function initFeedControls() {
     markSeen(visibleFilings().filter(isUnseen).map((f) => f.key));
   });
   document.getElementById('history-exit').addEventListener('click', () => selectTrust(null));
+  document.getElementById('history-activity').addEventListener('click', (e) => {
+    const month = e.target.closest('rect[data-month]')?.dataset.month;
+    const heading = month && document.querySelector(`#feed .feed-group-heading[data-month="${month}"]`);
+    if (heading) heading.parentElement.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
   const historyTabs = document.getElementById('history-tabs');
   historyTabs.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-tab]');

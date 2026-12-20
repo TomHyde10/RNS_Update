@@ -86,6 +86,10 @@ describe('frontend (browser)', () => {
     assert.equal(await feedRows(), 5); // the 200-day filing is outside 30 days
     assert.equal(await page.isHidden('#new-section'), true);
     assert.match(await page.textContent('#status'), /^5 filings · last 30 days/);
+    const other = page.locator('.filing', { hasText: 'Transaction in Own Shares' });
+    assert.equal(await other.locator('.tag').count(), 0, 'Other rows carry no tag');
+    assert.equal(await other.getAttribute('title'), 'Transaction in Own Shares', 'category moves to the tooltip');
+    assert.equal(await page.textContent('.filing:has-text("Half-Year Results") .tag'), 'Half-year');
     assert.ok((await page.locator('.feed-group-heading').allTextContents()).includes('Today'));
     assert.ok((await page.locator('.watchlist-name').allTextContents()).includes('Merchants Trust PLC'));
     assert.equal(await count('#calendar-button, #due-dates-pill, #views-manager, .send-notification'), 0);
@@ -162,7 +166,11 @@ describe('frontend (browser)', () => {
     await page.waitForSelector('#history-header:not([hidden])');
     await page.waitForFunction(() => document.querySelectorAll('#feed .filing').length === 4);
     assert.match(page.url(), new RegExp(`trust=${FE}`));
-    assert.equal(await page.textContent('#history-title'), 'Merchants Trust PLC');
+    assert.equal(await page.textContent('#history-title'), 'Merchants Trust PLC MRCH');
+    assert.equal(await page.getAttribute('#history-title', 'title'), `LEI ${FE}`);
+    assert.equal(await page.textContent('.history-activity-label'), 'Last 12 months: 4 filings');
+    assert.equal(await page.isHidden('#history-exit'), true, 'desktop leaves history via the sidebar');
+    assert.equal(await page.isVisible('.feed-controls #status'), true, 'count sits on the filter row');
     assert.equal(await page.isHidden('#days-select'), true);
 
     await page.goBack();
@@ -287,7 +295,7 @@ describe('frontend (browser)', () => {
       await page.waitForSelector('#history-figures:not([hidden]) .figures-table');
       assert.equal(await page.isHidden('#feed'), true);
       assert.equal(await page.isHidden('#type-chips'), true);
-      assert.equal(await page.textContent('#history-tab-figures .count-badge'), '4');
+      assert.equal(await page.textContent('#history-tab-figures .tab-count'), '· 4');
       assert.deepEqual(await page.locator('.figures-group th').allTextContents(), ['Performance', 'Discount & buybacks', 'Other reported figures']);
       const line = '.figures-table tr:not(.figures-group)';
       const rowsText = await page.locator(`${line} th[scope="row"]`).allTextContents();
@@ -302,7 +310,7 @@ describe('frontend (browser)', () => {
       await page.waitForSelector('#feed', { state: 'visible' });
       assert.equal(await page.getAttribute('#history-tab-filings', 'aria-selected'), 'true');
       await page.click('#history-tab-figures');
-      await page.click('#history-exit');
+      await page.click('.watchlist-all');
       await page.waitForSelector('#history-header', { state: 'hidden' });
       assert.equal(await page.isVisible('#feed'), true, 'leaving history brings the feed back');
       assert.equal(await page.isVisible('#type-chips'), true);
