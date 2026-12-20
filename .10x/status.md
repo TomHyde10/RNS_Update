@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Verification complete — history-tabs (ADR-013) + trust-figure-sections (ADR-014) pushed, awaiting deploy
+**Phase:** history-layout (ADR-016): Planning complete, implementing
 **Last updated:** 2026-12-20
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -15,6 +15,7 @@ Remove the tag once the user confirms or corrects each one.
 | `notifications` | Email digests, Web Push, RSS | Built (.ics feed and per-report email removed, ADR-008) |
 | `company-tickers` | Searchable ticker per company | Built 2026-12-19; deploying |
 | `frontend-refresh` | Feed + watchlist page, trust history, new since last visit | Built and verified 2026-12-19; deploying |
+| `history-layout` | History page layout refinement (13 UX issues) | Planning complete |
 | `mcp-endpoint` | Read-only MCP server for Claude at `/mcp/<token>` | Live, 2026-12-19 |
 | `gilt-ladder` | Gilt ladder planner | Removed 2026-12-19 (ADR-005); `gilt_plans` table left in Postgres |
 
