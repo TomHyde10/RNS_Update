@@ -1,6 +1,6 @@
 # DevOps — index
 
-- Production: Northflank combined service, the only deployment (user-confirmed 2026-12-19, ADR-004). Build from GitHub `main` (buildpack or `Dockerfile`, node:18-alpine), `npm start`. Domain rns.tomhyde.co.uk.
+- Production: Northflank combined service, the only deployment (user-confirmed 2026-12-19, ADR-004). Build from GitHub `main` (buildpack or `Dockerfile`, node:22-alpine since ADR-019 (pdfjs-dist needs Node >= 22.13)), `npm start`. Domain rns.tomhyde.co.uk.
 - Config: env vars or Northflank secret files at `/etc/secrets/<NAME>` (absolute mount path required).
 - Branches: `main` is the working and default branch (verified 2026-12-19). Northflank build branch not verified from here; it should be `main`.
 - Render blueprint, Vercel `api/` functions and `middleware.js` removed 2026-12-19 (ADR-004); recoverable from git history.

@@ -2,7 +2,7 @@
 # needing this file at all (see README.md's "Deploying (Northflank)"
 # section) - this is the documented fallback for when buildpack detection
 # doesn't work, and an option if you'd rather have explicit control.
-FROM node:18-alpine
+FROM node:22-alpine
 WORKDIR /app
 
 COPY package*.json ./

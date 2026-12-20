@@ -582,8 +582,10 @@ watchlist and report data directly. Tools:
   every filing in the window regardless of category.
 - `get_document` - one filing as plain text, by its `url` from
   `search_reports`. Only `https://data.fca.org.uk/artefacts/...` links are
-  fetched (no redirects followed, 5 MB and 200,000-character caps, cached 10
-  minutes). PDFs aren't converted yet; use the results announcement.
+  fetched (no redirects followed; 5 MB for HTML, 40 MB for PDF; cached 10
+  minutes). PDFs are read too, and long documents come 200,000 characters at
+  a time via `offset` or `find` (see [Normalised statements](#normalised-statements)).
+  An ESEF `.zip` returns its tagged statement lines instead.
 - `get_figures` - key figures saved with `save_figures`, newest period first,
   by `leis`, `tickers` or `kind`.
 - `save_figures` - only offered when `MCP_ALLOW_WRITES=1`. Stores the key
@@ -649,9 +651,17 @@ is needed; saving needs `MCP_ALLOW_WRITES=1` like key figures.
   Claude's value differs from the tag, the tag wins and a warning is
   returned. `get_document` on a `.zip` link returns those tagged lines.
 - **Half-year**: there's no ESEF for half-years, so Claude reads the results
-  announcement and sends the lines itself. Some companies (Tesco, for one)
-  put the full half-year statements only in a PDF, which `get_document`
-  can't read yet, so only the headline lines in the announcement are saved.
+  and sends the lines itself. Some companies (Tesco, for one) put the full
+  half-year statements only in the PDF filed alongside the announcement;
+  `get_document` reads that too (below).
+- **PDFs** (ADR-019): `get_document` turns a PDF filing into text with
+  `pdfjs-dist` (`lib/pdfText.js`): one line per printed line, table columns
+  separated by tabs, `[page N]` markers. Long documents come 200,000
+  characters at a time (`offset` / `next_offset`), and `find` jumps to the
+  first match, e.g. "Group income statement". Up to 40 MB; scanned PDFs with
+  no text layer are refused. A full annual report (BP's, 26 MB) takes about
+  5 seconds and briefly needs about 350 MB of memory. Needs Node 22.13 or
+  newer.
 - **Template**: 37 fixed lines across income statement, balance sheet and
   cash flow (`LINES` in `lib/statements.js`, each with the IFRS concepts tried
   for it). Amounts in millions of the reporting currency (GBP, USD or EUR),
@@ -846,6 +856,7 @@ config/tickers.js               Default LSE ticker per LEI (ADR-009)
 config/watchlist.js             Default company list - seeds a fresh browser/shared watchlist, and the fallback for /api/reports called with no leis param
 lib/mcpServer.js                Read-only MCP endpoint for Claude (see "Connecting Claude (MCP)")
 lib/statements.js, lib/esef.js  Normalised statements: template, validation, one-off normalisation; ESEF zip/iXBRL reader (ADR-018)
+lib/pdfText.js                  PDF filing -> text for get_document (ADR-019)
 lib/statementsStore.js          Postgres storage for saved statements (shares figuresStore's pool)
 Dockerfile, .dockerignore       Fallback build path for Northflank (or anywhere else that wants a container)
 ```

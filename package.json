@@ -8,9 +8,10 @@
     "test": "node --test \"test/*.test.js\""
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22.13"
   },
   "dependencies": {
+    "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.0",
     "resend": "^6.27.0",
     "web-push": "^3.6.7"

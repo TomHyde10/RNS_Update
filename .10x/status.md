@@ -103,7 +103,12 @@ Bug: filings list had zero height on history pages with a long key-figures table
 - [x] ESEF reader checked on real Tesco, Shell, Unilever packages; Tesco FY + H1 round trip against local Postgres matched Tesco's adjusted operating profit and profit after tax
 - [x] Tests: 172 (169 pass, 3 skipped DB); with TEST_DATABASE_URL all DB suites pass; browser 15/15
 - [ ] Deploy, then save a first company through Claude; live check of the Statements tab
-- [ ] Open: half-year statements that are PDF-only (e.g. Tesco) need PDF reading in get_document
+- [x] PDF-only half-years: get_document now reads PDFs (ADR-019)
+
+## PDF documents (2026-12-20, ADR-019)
+- [x] pdfjs-dist; offset/find paging; Node 22.13+ (Dockerfile + engines)
+- [x] Real PDFs: Tesco interim (49 pages, 1.5 s) and prelims; BP annual report (26 MB, 1.7M chars, 5 s, ~335 MB RSS)
+- [ ] Deploy: check Northflank builds on Node 22 and the instance has memory headroom for a large PDF
 
 ## Figures overwrite (2026-12-20, ADR-015)
 - [x] Re-save overwrites; old history rows deleted at startup; `include_history` removed. Tests pass (incl. DB suites).
