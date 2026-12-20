@@ -99,6 +99,7 @@ describe('MCP key figures (ADR-012)', () => {
       const again = await call('save_figures', { ...base, figures: [{ id: 'nav_per_share', value: 561, unit: 'p' }], extras: [{ name: 'Net assets', value: 830, unit: 'GBPm' }] });
       assert.equal(again.structuredContent.replaced, true);
       const read = (await call('get_figures', { tickers: ['MRCH'] })).structuredContent;
+      assert.equal(read.saving_enabled, true);
       assert.equal(read.count, 1);
       assert.equal(read.figures[0].figures.nav_per_share.value, 561);
       assert.deepEqual(read.figures[0].extras, [{ name: 'Net assets', value: 830, unit: '£m' }]);
