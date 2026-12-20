@@ -46,6 +46,7 @@ describe('prices from Yahoo Finance, kept between calls (ADR-023)', () => {
   it('maps LSE tickers to Yahoo symbols', () => {
     assert.equal(prices.yahooSymbol('TSCO'), 'TSCO.L');
     assert.equal(prices.yahooSymbol('BT.A'), 'BT-A.L');
+    assert.equal(prices.yahooSymbol('JD.'), 'JD.L');
     assert.equal(prices.yahooSymbol(''), null);
   });
 
