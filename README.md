@@ -637,8 +637,8 @@ figures". Stored in Postgres (`filing_figures`), so `DATABASE_URL` is needed.
 
 For operating companies, Claude can save a full period of financial
 statements plus the one-off items the company excludes from its adjusted
-profit, and the app works out normalised (one-offs removed) profit
-(ADR-018). For example: "save Tesco's last annual report and interim results
+profit, and the app bridges reported figures to the company's adjusted
+figures and then to your own (ADR-018, ADR-021). For example: "save Tesco's last annual report and interim results
 as statements". Stored in Postgres (`filing_statements`), so `DATABASE_URL`
 is needed; saving needs `MCP_ALLOW_WRITES=1` like key figures.
 
@@ -678,19 +678,38 @@ is needed; saving needs `MCP_ALLOW_WRITES=1` like key figures.
   for it). Amounts in millions of the reporting currency (GBP, USD or EUR),
   EPS in pence or cents, weighted shares in millions. Costs, tax, capex and
   dividends paid are positive.
-- **One-offs**: each adjustment is `{ name, amount, tax_effect,
-  below_operating_profit }`, taken from the company's own adjusted-profit
-  reconciliation. `amount` is added back to reported profit (a charge is
-  positive, a gain negative); `tax_effect` is taken off after tax. Normalised
-  operating profit adds the operating items; normalised profit before tax adds
-  all of them; normalised profit after tax and to owners also takes off the
-  tax; normalised EPS is profit to owners ÷ weighted shares, or basic EPS
-  scaled by the change in profit to owners when no share count is saved.
-  Adjustments are assumed to belong wholly to the owners. Calculated by
-  `normalise()` on every read, never stored.
+- **One-offs**: each company adjustment is `{ name, amount, tax_effect,
+  below_operating_profit, in_depreciation }`, taken from the company's own
+  adjusted-profit reconciliation. `amount` is added back to reported profit
+  (a charge is positive, a gain negative); `tax_effect` is taken off after
+  tax; `in_depreciation` marks items inside depreciation and amortisation
+  (amortisation of acquired intangibles) so EBITDA doesn't count them twice.
+- **The bridge** (ADR-021), worked out by `bridge()` in `lib/statements.js`
+  on every read and never stored, for EBITDA (operating profit + D&A),
+  operating profit, profit before tax, profit after tax, profit to owners and
+  basic EPS: **reported → + company adjustments → company adjusted → + your
+  adjustments → your adjusted**. Claude also saves the company's own stated
+  adjusted figures (`stated_*` lines); the page ticks them when they match
+  reported + the company's adjustments, and shows the difference (Δ) when
+  not, which points at a missing or mis-signed item. EPS is profit to owners
+  ÷ weighted shares, or basic EPS scaled by the change in profit to owners
+  when no share count is saved. All adjustments are treated as the owners'.
+- **Your adjustments** are standing rules per company (table
+  `adjustment_rules`), applied to every period: *reverse* a company
+  adjustment by name (treat it as ordinary; its tax comes off too, or amount
+  × your tax rate when the company gave its tax as one separate item), or
+  *add* a statement line each period (share-based payments, impairment, or
+  D&A; add back or deduct, at your tax rate). Edit them under the Statements
+  tab (`PUT /api/adjustment-rules/<LEI>`, same login as the page) or through
+  Claude (`save_adjustment_rules`, needs `MCP_ALLOW_WRITES=1`). A rule that
+  finds nothing in a period is listed as not applied there. Reverse rules
+  match by name, so Claude is told to name items the same way every period.
+  Adding back a line the company already adjusts for (impairment, often)
+  counts it twice; the page and the tool warn about it.
 - On the site: a company's history page gets a **Statements** tab, one column
-  per saved filing: normalised figures, the one-offs, then the reported
-  statements. Hover a value to see whether it came from an XBRL tag (and
+  per saved filing: the bridge for each measure, the company's and your
+  adjustments, the reported statements, then your rules with a form to add
+  and remove them. Hover a value to see whether it came from an XBRL tag (and
   which) or was read by Claude (dotted underline). `GET /api/statements?leis=`.
 
 Setup:
@@ -866,7 +885,7 @@ server.js                       Plain persistent Node server: static files + eve
 config/tickers.js               Default LSE ticker per LEI (ADR-009)
 config/watchlist.js             Default company list - seeds a fresh browser/shared watchlist, and the fallback for /api/reports called with no leis param
 lib/mcpServer.js                Read-only MCP endpoint for Claude (see "Connecting Claude (MCP)")
-lib/statements.js, lib/esef.js  Normalised statements: template, validation, one-off normalisation; ESEF zip/iXBRL reader (ADR-018)
+lib/statements.js, lib/esef.js  Statements: template, validation, adjusted-profit bridge and your rules; ESEF zip/iXBRL reader (ADR-018, ADR-021)
 lib/pdfText.js                  PDF filing -> text for get_document (ADR-019)
 lib/statementsStore.js          Postgres storage for saved statements (shares figuresStore's pool)
 Dockerfile, .dockerignore       Fallback build path for Northflank (or anywhere else that wants a container)

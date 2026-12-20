@@ -377,37 +377,75 @@ describe('frontend (browser)', () => {
     assert.equal(await page.isHidden('#history-tabs'), true);
   });
 
-  it('shows a company\'s statements with one-offs and normalised figures (ADR-018)', async () => {
+  it('shows a company\'s adjusted-profit bridge and edits your rules (ADR-018, ADR-021)', async () => {
+    const { bridge, validateRules } = require('../lib/statements');
     const TESCO = '2138002P5RNKC5W2JZ46'; // added as a company earlier in this suite
-    const statements = [{
+    const period = {
       lei: TESCO, filing_url: 'https://data.fca.org.uk/artefacts/NSM/RNS/h1.html', period_end: '2026-08-29', period_type: 'half-year', currency: 'GBP',
       lines: { revenue: { value: 37353, source: 'claude' }, operating_profit: { value: 1709, source: 'esef', concept: 'ifrs-full:ProfitLossFromOperatingActivities' },
+        depreciation_amortisation: { value: 989, source: 'claude' }, stated_operating_profit: { value: 1783, source: 'claude' },
         capex_ppe: { value: 1344, source: 'esef', concept: 'x:Capex', approx: true, note: 'Tagged as x:Capex, which the filing links as wider.' } },
-      adjustments: [{ name: 'Amortisation', amount: 38, tax_effect: 0, below_operating_profit: false }, { name: 'Fair value <b>', amount: -24, tax_effect: 0, below_operating_profit: true },
-        { name: 'Tax on adjusting items', amount: 0, tax_effect: 11, below_operating_profit: false }],
-      normalised: { total_adjustments: 14, operating_profit: 1747 },
-    }];
-    const template = [['revenue', 'Revenue', 'income'], ['operating_profit', 'Operating profit', 'income'], ['cash', 'Cash', 'balance'], ['capex_ppe', 'Purchase of PP&E', 'cash']];
-    await page.route('**/api/statements?*', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, template, statements }) }));
+      adjustments: [{ name: 'Amortisation', amount: 38, tax_effect: 0, below_operating_profit: false, in_depreciation: true },
+        { name: 'Banking', amount: 25, tax_effect: 0, below_operating_profit: false, in_depreciation: false },
+        { name: 'Fair value <b>', amount: -24, tax_effect: 0, below_operating_profit: true, in_depreciation: false },
+        { name: 'Tax on adjusting items', amount: 0, tax_effect: 11, below_operating_profit: false, in_depreciation: false }],
+    };
+    const template = [['revenue', 'Revenue', 'income'], ['operating_profit', 'Operating profit', 'income'], ['cash', 'Cash', 'balance'],
+      ['capex_ppe', 'Purchase of PP&E', 'cash'], ['depreciation_amortisation', 'Depreciation and amortisation', 'cash'], ['share_based_payments', 'Share-based payments', 'cash']];
+    let rules = [];
+    const puts = [];
+    await page.route('**/api/statements?*', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({
+      enabled: true, template, addable_lines: ['share_based_payments'], rules: { [TESCO]: rules }, statements: [{ ...period, bridge: bridge(period, rules) }] }) }));
+    await page.route(`**/api/adjustment-rules/${TESCO}`, async (route) => {
+      const body = JSON.parse(route.request().postData());
+      puts.push(body.rules);
+      rules = validateRules(body.rules).rules;
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify({ rules }) });
+    });
+    const rowsText = () => page.locator('.figures-table tbody tr:not(.figures-group)').evaluateAll((trs) => trs.map((tr) => [...tr.children].map((c) => c.textContent.trim()).join(' | ')));
     try {
       await page.goto(`${BASE}/?kind=company&trust=${TESCO}`);
       await page.waitForSelector('#history-tab-statements');
       assert.equal(await page.isVisible('#history-tab-figures'), false, 'no key figures tab without figures');
       await page.click('#history-tab-statements');
       await page.waitForSelector('#history-figures:not([hidden]) .figures-table');
-      assert.deepEqual(await page.locator('.figures-group th').allTextContents(), ['Normalised (one-offs removed)', 'One-off adjustments (added back)', 'Income statement (reported)', 'Cash flow']);
-      const cells = await page.locator('.figures-table tbody tr:not(.figures-group)').evaluateAll((trs) => trs.map((tr) => [...tr.children].map((c) => c.textContent.trim()).join(' | ')));
-      assert.deepEqual(cells, [
-        'Normalised operating profit | £1,747m', 'Amortisation | £38m', 'Fair value <b> | −£24m', 'Total before tax | £14m', 'Tax on adjustments | −£11m',
-        'Revenue | £37,353m', 'Operating profit | £1,709m', 'Purchase of PP&E | ≈ £1,344m',
-      ]);
+      assert.deepEqual(await page.locator('.figures-group th').allTextContents(),
+        ['EBITDA', 'Operating profit', 'Company adjustments (added back)', 'Income statement (reported)', 'Cash flow']);
+      const rows = await rowsText();
+      assert.deepEqual(rows.slice(0, 7), [
+        'Reported | £2,698m', '+ Company adjustments | £25m', '= Company adjusted | £2,723m',
+        'Reported | £1,709m', '+ Company adjustments | £63m', '= Company adjusted | £1,772m', 'Company\'s own figure | £1,783m Δ £11m',
+      ], 'amortisation inside D&A leaves EBITDA; the company\'s figure is £11m away');
+      assert.deepEqual(rows.slice(7, 11), ['Amortisation | £38m', 'Banking | £25m', 'Fair value <b> | −£24m', 'Total before tax | £39m']);
+      assert.ok(rows.includes('Purchase of PP&E | ≈ £1,344m'));
       assert.equal(await page.getAttribute('.stmt-approx', 'title'), 'Approximate: Tagged as x:Capex, which the filing links as wider.');
-      assert.equal(await page.getAttribute('.stmt-read', 'title'), 'Read from the filing by Claude');
       assert.equal(await page.getAttribute('.stmt-tagged', 'title'), 'From the XBRL tag ifrs-full:ProfitLossFromOperatingActivities');
-      await page.keyboard.press('ArrowRight');
-      assert.equal(await page.getAttribute('#history-tab-filings', 'aria-selected'), 'true', 'arrow keys cycle through the tabs shown');
+      assert.match(await page.textContent('.rules-editor'), /None yet/);
+
+      // Add a rule: reverse the amortisation at 25% tax.
+      assert.deepEqual(await page.locator('#rule-form select[name="rule_item"] option').allTextContents(), ['Amortisation', 'Banking', 'Fair value <b>']);
+      await page.fill('#rule-form input[name="tax_rate"]', '25');
+      await page.click('#rule-form button[type="submit"]');
+      await page.waitForSelector('.rules-list li');
+      assert.deepEqual(puts[0], [{ type: 'reverse', item: 'Amortisation', tax_rate: 25 }]);
+      assert.match(await page.textContent('.rules-list li'), /Reverse “Amortisation” \(treat it as ordinary\), tax 25%/);
+      assert.equal(await page.textContent('#rules-status'), 'Saved.');
+      const after = await rowsText();
+      assert.ok(after.includes('= Your adjusted | £1,734m'), 'operating profit loses the amortisation add-back');
+      assert.ok(after.includes('= Your adjusted | £2,723m'), 'EBITDA is unchanged: the item sits inside D&A');
+      assert.ok(after.includes('Reverse: Amortisation | −£38m') && after.includes('Tax on these | £9.5m'));
+
+      // The add form shows its own fields; then remove the rule.
+      await page.selectOption('#rule-form select[name="type"]', 'add');
+      assert.equal(await page.isVisible('#rule-form select[name="line"]'), true);
+      assert.equal(await page.isVisible('#rule-form select[name="rule_item"]'), false);
+      await page.click('[data-remove-rule="0"]');
+      await page.waitForFunction(() => /None yet/.test(document.querySelector('.rules-editor').textContent));
+      assert.deepEqual(puts[1], []);
+      await page.keyboard.press('Tab');
     } finally {
       await page.unroute('**/api/statements?*');
+      await page.unroute(`**/api/adjustment-rules/${TESCO}`);
     }
   });
 

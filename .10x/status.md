@@ -105,6 +105,12 @@ Bug: filings list had zero height on history pages with a long key-figures table
 - [ ] Deploy, then save a first company through Claude; live check of the Statements tab
 - [x] PDF-only half-years: get_document now reads PDFs (ADR-019)
 
+## Adjusted-profit bridge (2026-12-20, ADR-021)
+- [x] Scope from user: page + Claude entry, standing rules per company, stated figures as a check, EBITDA/OP/PBT/PAT/EPS
+- [x] bridge(), rules (reverse/add), adjustment_rules table, PUT /api/adjustment-rules, MCP save_adjustment_rules, page bridge + rules editor
+- [x] Tesco H1 round trip: company adjusted matches Tesco's stated OP, PBT, PAT and EPS; rules applied to FY and H1; page edit verified
+- [x] Tests: 178 (175 pass, 3 skipped); with DB 183/184 pass, 1 skipped; browser 15/15
+
 ## ESEF gap filling (2026-12-20, ADR-020)
 - [x] Anchors (wider only), concept sums, flagged wider concepts; Claude's figure beats a flagged one
 - [x] Probe: 5 of 26 gaps filled across Tesco/Shell/Unilever; Tesco FY re-saved end to end (33 lines)

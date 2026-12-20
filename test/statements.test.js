@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const zlib = require('zlib');
 
 delete process.env.DATABASE_URL;
-const { validateStatements, normalise, mergeEsef } = require('../lib/statements');
+const { validateStatements, validateRules, bridge, mergeEsef } = require('../lib/statements');
 const { readZip, reportFromZip, parseAnchors, parseIxbrl, mapStatements, isEsefUrl } = require('../lib/esef');
 
 // A zip of { name: text } entries (deflated), enough for readZip.
@@ -111,14 +111,14 @@ describe('ESEF reader (ADR-018)', () => {
   });
 });
 
-describe('statement validation and normalisation (ADR-018)', () => {
+describe('statement validation and the adjusted-profit bridge (ADR-018, ADR-021)', () => {
   const base = { filing_url: 'https://data.fca.org.uk/artefacts/NSM/RNS/h1.html', period_end: '2025-06-30', period_type: 'half-year', currency: 'GBP' };
 
   it('accepts template lines and adjustments', () => {
     const { row, error } = validateStatements({ ...base, lines: [{ id: 'revenue', value: 10 }], adjustments: [{ name: 'Restructuring', amount: 5 }] });
     assert.equal(error, undefined);
     assert.deepEqual(row.lines, { revenue: { value: 10, source: 'claude' } });
-    assert.deepEqual(row.adjustments, [{ name: 'Restructuring', amount: 5, tax_effect: 0, below_operating_profit: false }]);
+    assert.deepEqual(row.adjustments, [{ name: 'Restructuring', amount: 5, tax_effect: 0, below_operating_profit: false, in_depreciation: false }]);
   });
 
   it('rejects bad input with a message', () => {
@@ -144,21 +144,63 @@ describe('statement validation and normalisation (ADR-018)', () => {
     assert.deepEqual(row.warnings, ['Revenue: you gave 90, the XBRL tag says 100; the tag was used.', 'w']);
   });
 
-  it('adds one-offs back and takes their tax off', () => {
-    const lines = { operating_profit: { value: 2985 }, pre_tax_profit: { value: 2403 }, profit: { value: 1787 }, profit_to_owners: { value: 1787 }, eps_basic: { value: 27.5 } };
-    const adjustments = [
-      { name: 'Property impairment', amount: 209, tax_effect: 50, below_operating_profit: false },
-      { name: 'Finance cost one-off', amount: 20, tax_effect: 5, below_operating_profit: true },
-    ];
-    const n = normalise({ lines, adjustments });
-    assert.equal(n.total_adjustments, 229);
-    assert.equal(n.operating_profit, 3194);
-    assert.equal(n.pre_tax_profit, 2632);
-    assert.equal(n.profit, 1961);
-    assert.equal(n.profit_to_owners, 1961);
-    assert.equal(n.eps, Math.round(27.5 * (1961 / 1787) * 100) / 100, 'scaled from basic EPS without a share count');
-    assert.equal(normalise({ lines: { ...lines, weighted_shares: { value: 6500 } }, adjustments }).eps, 30.17, 'from the share count when given');
-    assert.deepEqual(normalise({ lines: {}, adjustments: [] }), { total_adjustments: 0 });
+  // Tesco H1 2026/27 as saved from its interim PDF.
+  const lines = { operating_profit: { value: 1709 }, depreciation_amortisation: { value: 989 }, pre_tax_profit: { value: 1455 }, profit: { value: 1062 },
+    profit_to_owners: { value: 1060 }, weighted_shares: { value: 6285 }, eps_basic: { value: 16.9 }, share_based_payments: { value: 36 },
+    stated_operating_profit: { value: 1783 }, stated_profit: { value: 1101 }, stated_eps: { value: 17.5 }, stated_pre_tax_profit: { value: 1500 } };
+  const adjustments = [
+    { name: 'Amortisation of acquired intangibles', amount: 38, tax_effect: 0, below_operating_profit: false, in_depreciation: true },
+    { name: 'Banking separation costs', amount: 25, tax_effect: 0, below_operating_profit: false, in_depreciation: false },
+    { name: 'Restructuring', amount: 11, tax_effect: 0, below_operating_profit: false, in_depreciation: false },
+    { name: 'Fair value remeasurements', amount: -24, tax_effect: 0, below_operating_profit: true, in_depreciation: false },
+    { name: 'Tax on adjusting items', amount: 0, tax_effect: 11, below_operating_profit: false, in_depreciation: false },
+  ];
+
+  it('bridges reported to company adjusted and checks it against the company\'s own figures', () => {
+    const b = bridge({ lines, adjustments });
+    assert.deepEqual(b.reported, { ebitda: 2698, operating_profit: 1709, pre_tax_profit: 1455, profit: 1062, profit_to_owners: 1060, eps: 16.9 });
+    assert.equal(b.company.ebitda, 2734, 'amortisation inside D&A does not move EBITDA');
+    assert.equal(b.company.operating_profit, 1783);
+    assert.equal(b.company.pre_tax_profit, 1505);
+    assert.equal(b.company.profit, 1101);
+    assert.equal(b.company.eps, 17.49, 'profit to owners over weighted shares');
+    assert.deepEqual(b.check, { operating_profit: 0, pre_tax_profit: -5, profit: 0, eps: 0.01 }, 'a stated figure 5 off shows up');
+    assert.deepEqual(b.self, b.company, 'no rules: your adjusted equals the company\'s');
+    assert.deepEqual(b.own_items, []);
+  });
+
+  it('applies your rules on top: reverse a company item, add back a statement line', () => {
+    const { rules, error } = validateRules([
+      { type: 'reverse', item: 'AMORTISATION of acquired intangibles', tax_rate: 25 },
+      { type: 'add', line: 'share_based_payments', tax_rate: 25 },
+      { type: 'reverse', item: 'Pension curtailment' },
+      { type: 'add', line: 'impairment', sign: -1 },
+    ]);
+    assert.equal(error, undefined);
+    const b = bridge({ lines, adjustments }, rules);
+    assert.deepEqual(b.own_items.map((j) => [j.name, j.amount, j.tax_effect]), [['Reverse: Amortisation of acquired intangibles', -38, -9.5], ['Share-based payments', 36, 9]]);
+    assert.equal(b.self.ebitda, 2770, 'the reversed item sits inside D&A, so only the add-back moves EBITDA');
+    assert.equal(b.self.operating_profit, 1781);
+    assert.equal(b.self.pre_tax_profit, 1503);
+    assert.equal(b.self.profit, 1099.5);
+    assert.equal(b.self.eps, 17.46);
+    assert.deepEqual(b.not_applied.map((x) => x.reason), ['no company adjustment of that name this period', 'no impairment losses saved this period']);
+    // Without a share count, EPS scales reported basic EPS.
+    const noShares = { ...lines };
+    delete noShares.weighted_shares;
+    assert.equal(bridge({ lines: noShares, adjustments }).company.eps, Math.round(16.9 * (1099 / 1060) * 100) / 100);
+    assert.deepEqual(bridge({ lines: {}, adjustments: [] }), { reported: {}, company: {}, self: {}, stated: {}, check: {}, own_items: [], not_applied: [] });
+  });
+
+  it('rejects bad rules with a message', () => {
+    assert.match(validateRules('x').error, /list/);
+    assert.match(validateRules([{ type: 'drop' }]).error, /Rule 1: type must be/);
+    assert.match(validateRules([{ type: 'reverse' }]).error, /item must be/);
+    assert.match(validateRules([{ type: 'add', line: 'revenue' }]).error, /line must be one of share_based_payments/);
+    assert.match(validateRules([{ type: 'add', line: 'impairment', sign: 2 }]).error, /sign/);
+    assert.match(validateRules([{ type: 'reverse', item: 'x', tax_rate: 120 }]).error, /tax_rate/);
+    assert.deepEqual(validateRules([{ type: 'add', line: 'impairment' }]).rules,
+      [{ type: 'add', line: 'impairment', name: 'Impairment losses', sign: 1, tax_rate: 0, below_operating_profit: false, in_depreciation: false }]);
   });
 });
 
@@ -184,7 +226,7 @@ describe('MCP statement tools (ADR-018)', () => {
 
   it('save_statements is offered only with writes on, and checks the company and period first', async () => {
     const tools = (await handleMessage({ jsonrpc: '2.0', id: ++id, method: 'tools/list' })).result.tools.map((t) => t.name);
-    assert.ok(tools.includes('save_statements') && tools.includes('get_statements'));
+    assert.ok(['save_statements', 'get_statements', 'save_adjustment_rules'].every((t) => tools.includes(t)));
     // No database: the default watchlist (all trusts) is the watchlist; add a company for the test.
     const watchlist = require('../config/watchlist');
     const company = { lei: '2138002P5RNKC5W2JZ46', name: 'Tesco', kind: 'company' };
@@ -196,6 +238,10 @@ describe('MCP statement tools (ADR-018)', () => {
       assert.match(await say({ lei: company.lei, period_end: '2024-12-31' }), /period ending 2025-12-31/);
       assert.match(await say({ lei: company.lei, filing_url: 'https://data.fca.org.uk/artefacts/NSM/RNS/h1.html', period_type: 'half-year', lines: [{ id: 'revenue', value: 1 }] }), /currency is required/);
       assert.match(await say({ lei: company.lei }), /DATABASE_URL/);
+      const rules = async (args) => (await call('save_adjustment_rules', args)).content[0].text;
+      assert.match(await rules({ lei: watchlist[0].lei, rules: [] }), /operating companies/);
+      assert.match(await rules({ lei: company.lei, rules: [{ type: 'add', line: 'revenue' }] }), /line must be one of/);
+      assert.match(await rules({ lei: company.lei, rules: [{ type: 'reverse', item: 'Amortisation' }] }), /DATABASE_URL/);
     } finally {
       watchlist.pop();
     }
