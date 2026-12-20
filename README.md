@@ -165,7 +165,8 @@ are fetched again (see [The persistent NSM cache](#the-persistent-nsm-cache)).
 
 Clicking a trust (in the watchlist or on a feed row) shows its last 12
 months of filings of every type, or the feed's period if that's longer, grouped by month, with a short activity
-summary at the top, and any [key figures](#key-figures) Claude has saved.
+summary at the top. If Claude has saved [key figures](#key-figures), a
+**Filings | Key figures** tab bar appears; Filings is the default.
 Chips and search still apply. "← All trusts", or the browser's Back button,
 returns to the feed.
 
@@ -613,9 +614,12 @@ figures". Stored in Postgres (`filing_figures`), so `DATABASE_URL` is needed.
   are kept (`include_history` in `get_figures`). Nothing is ever deleted.
 - **Writes are off** until `MCP_ALLOW_WRITES=1` is set; they use the same
   token and IP check as the rest of `/mcp`, and can't change the watchlist.
-- On the site: a company's history page shows a **Key figures** table (one
-  column per period, each value linking to its filing, with a trend line per
-  figure; amounts over a period only join periods of the same type), and Menu
+- On the site: a company's history page has a **Key figures** tab (ADR-013): one
+  column per period, newest in bold, each value linking to its filing, with a
+  trend line per figure (amounts over a period only join periods of the same
+  type). Core figures are grouped (Valuation, Returns, Income, Costs & gearing;
+  for companies Results, Shareholder returns, Balance sheet), then Claude's
+  extras under "Other reported figures". Menu
   → **Download key figures (CSV)** exports the current Trusts or Companies
   list. Figures are read-only on the page (`GET /api/figures?leis=`).
 

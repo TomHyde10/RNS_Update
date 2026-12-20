@@ -278,13 +278,37 @@ describe('frontend (browser)', () => {
     await page.route('**/api/figures?*', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, figures }) }));
     try {
       await page.goto(`${BASE}/?trust=${FE}`);
+      await page.waitForSelector('#history-tabs:not([hidden])');
+      assert.equal(await page.getAttribute('#history-tab-filings', 'aria-selected'), 'true');
+      assert.equal(await page.isHidden('#history-figures'), true);
+      assert.ok((await page.locator('#feed').boundingBox()).height > 100, 'filings list has room');
+
+      await page.click('#history-tab-figures');
       await page.waitForSelector('#history-figures:not([hidden]) .figures-table');
-      const rowsText = await page.locator('.figures-table tbody th').allTextContents();
+      assert.equal(await page.isHidden('#feed'), true);
+      assert.equal(await page.isHidden('#type-chips'), true);
+      assert.equal(await page.textContent('#history-tab-figures .count-badge'), '4');
+      assert.deepEqual(await page.locator('.figures-group th').allTextContents(), ['Valuation', 'Other reported figures']);
+      const line = '.figures-table tr:not(.figures-group)';
+      const rowsText = await page.locator(`${line} th[scope="row"]`).allTextContents();
       assert.deepEqual(rowsText, ['NAV per share', 'Discount (−) / premium', '=HYPERLINK("http://x")', 'Net assets']);
-      assert.deepEqual(await page.locator('.figures-table tbody tr:first-child td a').allTextContents(), ['561p', '540.5p']);
-      assert.equal(await page.getAttribute('.figures-table tbody tr:first-child td a >> nth=0', 'href'), 'https://data.fca.org.uk/artefacts/NSM/RNS/h1.html');
-      assert.equal(await page.textContent('.figures-table tbody tr:nth-child(4) td a >> nth=0'), '£830m');
+      assert.deepEqual(await page.locator(`.figures-table tbody tr:not(.figures-group) >> nth=0`).locator('td a').allTextContents(), ['561p', '540.5p']);
+      assert.equal(await page.getAttribute(`.figures-table tbody tr:not(.figures-group) >> nth=0 >> td a >> nth=0`, 'href'), 'https://data.fca.org.uk/artefacts/NSM/RNS/h1.html');
+      assert.equal(await page.textContent(`.figures-table tbody tr:not(.figures-group) >> nth=3 >> td a >> nth=0`), '£830m');
+      assert.equal(await page.textContent(`.figures-table tbody tr:not(.figures-group) >> nth=2 >> td >> nth=1`), '–', 'missing value shows a dash');
       assert.equal(await count('.figures-table .figure-trend'), 3);
+
+      await page.keyboard.press('ArrowLeft');
+      await page.waitForSelector('#feed', { state: 'visible' });
+      assert.equal(await page.getAttribute('#history-tab-filings', 'aria-selected'), 'true');
+      await page.click('#history-tab-figures');
+      await page.click('#history-exit');
+      await page.waitForSelector('#history-header', { state: 'hidden' });
+      assert.equal(await page.isVisible('#feed'), true, 'leaving history brings the feed back');
+      assert.equal(await page.isVisible('#type-chips'), true);
+      await page.goto(`${BASE}/?trust=${FE}`);
+      await page.waitForSelector('#history-tabs:not([hidden])');
+      assert.equal(await page.getAttribute('#history-tab-filings', 'aria-selected'), 'true');
 
       await page.click('#menu-button');
       assert.equal(await page.isVisible('#export-figures'), true);
@@ -307,6 +331,7 @@ describe('frontend (browser)', () => {
     await page.waitForSelector('#history-header:not([hidden])');
     await page.waitForTimeout(300);
     assert.equal(await page.isHidden('#history-figures'), true);
+    assert.equal(await page.isHidden('#history-tabs'), true);
   });
 
   it('removes a trust from the side panel, and it stays removed after a reload', async () => {

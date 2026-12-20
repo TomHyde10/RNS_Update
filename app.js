@@ -1082,9 +1082,18 @@ async function adoptUrlParams() {
 // ---- Key figures (ADR-012) ---------------------------------------------------
 // Saved by Claude through MCP save_figures; read-only here. Core order per kind
 // mirrors CORE_FIGURES in lib/figures.js.
-const FIGURE_ORDER = {
-  trust: ['nav_per_share', 'share_price', 'discount', 'dividend_per_share', 'gearing', 'ongoing_charge', 'nav_total_return', 'share_price_total_return'],
-  company: ['revenue', 'operating_profit', 'pre_tax_profit', 'eps', 'dividend_per_share', 'net_debt'],
+const FIGURE_GROUPS = {
+  trust: [
+    ['Valuation', ['nav_per_share', 'share_price', 'discount']],
+    ['Returns', ['nav_total_return', 'share_price_total_return']],
+    ['Income', ['dividend_per_share']],
+    ['Costs & gearing', ['gearing', 'ongoing_charge']],
+  ],
+  company: [
+    ['Results', ['revenue', 'operating_profit', 'pre_tax_profit', 'eps']],
+    ['Shareholder returns', ['dividend_per_share']],
+    ['Balance sheet', ['net_debt']],
+  ],
 };
 const FIGURE_LABELS = {
   nav_per_share: 'NAV per share', share_price: 'Share price', discount: 'Discount (−) / premium', dividend_per_share: 'Dividend per share',
@@ -1096,6 +1105,8 @@ const PERIOD_LABELS = { annual: 'Annual', 'half-year': 'Half-year', quarter: 'Qu
 const PERIOD_FLOWS = new Set(['dividend_per_share', 'revenue', 'operating_profit', 'pre_tax_profit', 'eps', 'nav_total_return', 'share_price_total_return']);
 let figuresEnabled = false;
 const historyFigures = { lei: null, rows: [] };
+// Which history tab is showing; back to Filings whenever another trust is opened.
+const historyTab = { lei: null, tab: 'filings' };
 
 async function fetchFigures(leis) {
   const res = await fetch(`/api/figures?leis=${encodeURIComponent(leis.join(','))}`);
@@ -1139,34 +1150,56 @@ function sparkline(points, sameType) {
 
 function renderHistoryFigures() {
   const el = document.getElementById('history-figures');
+  const tabsEl = document.getElementById('history-tabs');
+  const pane = document.querySelector('.feed-pane');
+  if (historyTab.lei !== state.trust) Object.assign(historyTab, { lei: state.trust, tab: 'filings' });
   const rows = historyFigures.lei === state.trust ? historyFigures.rows : [];
-  if (!rows.length) { el.hidden = true; el.innerHTML = ''; return; }
+  if (!rows.length) {
+    el.hidden = true; el.innerHTML = ''; tabsEl.hidden = true; tabsEl.innerHTML = '';
+    pane.classList.remove('show-figures');
+    return;
+  }
   const company = loadWatchlist().find((c) => c.lei === state.trust);
-  const order = FIGURE_ORDER[kindOf(company) === 'company' || (!company && state.kind === 'company') ? 'company' : 'trust'];
-  const core = order.filter((id) => rows.some((r) => r.figures && r.figures[id]));
+  const groups = FIGURE_GROUPS[kindOf(company) === 'company' || (!company && state.kind === 'company') ? 'company' : 'trust'];
+  const has = (id) => rows.some((r) => r.figures && r.figures[id]);
   const extraNames = [...new Set(rows.flatMap((r) => (r.extras || []).map((e) => e.name)))].sort((a, b) => a.localeCompare(b));
-  const lines = [
-    ...core.map((id) => ({ label: FIGURE_LABELS[id] || id, get: (r) => r.figures[id], flow: PERIOD_FLOWS.has(id) })),
-    ...extraNames.map((name) => ({ label: name, get: (r) => (r.extras || []).find((e) => e.name === name), flow: false })),
-  ];
-  const head = rows.map((r) => {
+  const sections = [
+    ...groups.map(([title, ids]) => [title, ids.filter(has).map((id) => ({ label: FIGURE_LABELS[id] || id, get: (r) => r.figures[id], flow: PERIOD_FLOWS.has(id) }))]),
+    ['Other reported figures', extraNames.map((name) => ({ label: name, get: (r) => (r.extras || []).find((e) => e.name === name), flow: false }))],
+  ].filter(([, lines]) => lines.length);
+  const lineCount = sections.reduce((n, [, lines]) => n + lines.length, 0);
+  const latest = (i) => (i === 0 ? ' class="figures-latest"' : '');
+  const head = rows.map((r, i) => {
     const d = new Date(`${r.period_end}T00:00:00Z`);
     const when = Number.isNaN(d.getTime()) ? r.period_end : d.toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' });
-    return `<th scope="col">${escapeHtml(when)}<span class="hint">${escapeHtml(PERIOD_LABELS[r.period_type] || r.period_type)}</span></th>`;
+    return `<th scope="col"${latest(i)}>${escapeHtml(when)}<span class="hint">${escapeHtml(PERIOD_LABELS[r.period_type] || r.period_type)}</span></th>`;
   }).join('');
-  const body = lines.map((line) => {
+  const lineRow = (line) => {
     const points = rows.map((r) => line.get(r) && { ...line.get(r), type: r.period_type }).filter(Boolean);
-    const cells = rows.map((r) => {
+    const cells = rows.map((r, i) => {
       const f = line.get(r);
       const href = safeHref(r.filing_url);
-      if (!f) return '<td></td>';
-      return `<td>${href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener" title="Source filing">${escapeHtml(formatFigure(f))}</a>` : escapeHtml(formatFigure(f))}</td>`;
+      if (!f) return `<td${latest(i)}><span class="figures-empty" aria-label="No value">–</span></td>`;
+      return `<td${latest(i)}>${href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener" title="Source filing">${escapeHtml(formatFigure(f))}</a>` : escapeHtml(formatFigure(f))}</td>`;
     }).join('');
     return `<tr><th scope="row">${escapeHtml(line.label)}</th><td class="figure-trend-cell">${points.length ? sparkline(points, line.flow) : ''}</td>${cells}</tr>`;
-  }).join('');
-  el.innerHTML = `<h3 id="history-figures-heading">Key figures</h3>
-    <div class="figures-scroll"><table class="figures-table"><thead><tr><th scope="col"><span class="visually-hidden">Figure</span></th><th scope="col"><span class="visually-hidden">Trend</span></th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
-  el.hidden = false;
+  };
+  const body = sections.map(([title, lines]) => `<tbody><tr class="figures-group"><th scope="colgroup" colspan="${rows.length + 2}">${escapeHtml(title)}</th></tr>${lines.map(lineRow).join('')}</tbody>`).join('');
+  const tab = (id, label) => `<button type="button" role="tab" id="history-tab-${id}" class="history-tab" data-tab="${id}" aria-controls="${id === 'figures' ? 'history-figures' : 'feed'}" aria-selected="${historyTab.tab === id}" tabindex="${historyTab.tab === id ? 0 : -1}">${label}</button>`;
+  tabsEl.innerHTML = tab('filings', 'Filings') + tab('figures', `Key figures <span class="count-badge">${lineCount}</span>`);
+  tabsEl.hidden = false;
+  el.innerHTML = `<h3 id="history-figures-heading" class="visually-hidden">Key figures</h3>
+    <table class="figures-table"><thead><tr><th scope="col"><span class="visually-hidden">Figure</span></th><th scope="col"><span class="visually-hidden">Trend</span></th>${head}</tr></thead>${body}</table>`;
+  const showFigures = historyTab.tab === 'figures';
+  el.hidden = !showFigures;
+  pane.classList.toggle('show-figures', showFigures);
+}
+
+function selectHistoryTab(tab) {
+  if (tab === historyTab.tab) return;
+  historyTab.tab = tab;
+  renderHistoryFigures();
+  document.getElementById(`history-tab-${tab}`).focus();
 }
 
 async function exportFigures() {
@@ -1616,7 +1649,7 @@ function renderGroups(filings, opts) {
 function renderHistoryHeader() {
   const header = document.getElementById('history-header');
   header.hidden = !state.trust;
-  if (!state.trust) return;
+  if (!state.trust) { renderHistoryFigures(); return; }
   const company = loadWatchlist().find((c) => c.lei === state.trust);
   const sample = historyData.filings[0];
   document.getElementById('history-title').textContent = displayName(state.trust, (company && company.name) || (sample && sample.company));
@@ -1811,6 +1844,14 @@ function initFeedControls() {
     markSeen(visibleFilings().filter(isUnseen).map((f) => f.key));
   });
   document.getElementById('history-exit').addEventListener('click', () => selectTrust(null));
+  const historyTabs = document.getElementById('history-tabs');
+  historyTabs.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-tab]');
+    if (btn) selectHistoryTab(btn.dataset.tab);
+  });
+  historyTabs.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') selectHistoryTab(historyTab.tab === 'filings' ? 'figures' : 'filings');
+  });
   document.getElementById('refresh').addEventListener('click', reloadCurrent);
   document.getElementById('export-csv').addEventListener('click', () => { closeMenu(); exportCsv(); });
   document.getElementById('export-figures').addEventListener('click', () => { closeMenu(); exportFigures(); });

@@ -1,9 +1,9 @@
 # Handoff
 
-**Feature:** history-tabs (ADR-013) · **Date:** 2026-12-20 · **State:** planning complete → SDE
+**Feature:** history-tabs (ADR-013) · **Date:** 2026-12-20 · **State:** pushed to main, awaiting deploy + live check
 
-Build per `specs/2026-12-20-history-tabs-design.md` and `decisions/engineering-manager/history-tabs.md` (4 tasks).
-Root cause of missing filings: figures table inside the non-shrinking history header.
+History page: Filings | Key figures tabs (tab bar only when figures exist); figures grouped. Fixes the filings list
+collapsing to zero height under a long figures table. Live check: open Merchants, filings visible, Key figures tab.
 
-Previous: key-figures (ADR-012) live. Open user items: Northflank backup schedules + test restore (incl.
-`filing_figures`); `gilt_plans` drop; Murray International LEI.
+Open user items: Northflank backup schedules + test restore (incl. `filing_figures`); `gilt_plans` drop;
+Murray International LEI.

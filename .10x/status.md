@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Planning complete — history-tabs (ADR-013)
+**Phase:** Verification complete — history-tabs (ADR-013) pushed, awaiting Northflank deploy
 **Last updated:** 2026-12-20
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -87,6 +87,6 @@ None.
 ## History tabs (2026-12-20, ADR-013)
 Bug: filings list had zero height on history pages with a long key-figures table.
 - [x] Spec `specs/2026-12-20-history-tabs-design.md` approved; ADR-013; design + planning notes
-- [ ] Tab bar + moved figures panel; grouped table
-- [ ] Tests, README, QA/security note
+- [x] Tab bar + moved figures panel; grouped table
+- [x] Tests (163: 160 pass, 3 skipped; browser 13/13), README, QA/security review
 - [ ] Live check after deploy

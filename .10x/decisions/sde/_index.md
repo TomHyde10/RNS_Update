@@ -20,3 +20,4 @@
 - `five-year-feed.md` — 5-year periods from the saved cache (ADR-010), 2026-12-19
 - `operating-companies.md` — trusts and operating companies (ADR-011), 2026-12-19
 - `key-figures.md` — key figures via MCP (ADR-012), 2026-12-19
+- `history-tabs.md` — Filings | Key figures tabs (ADR-013), 2026-12-20
