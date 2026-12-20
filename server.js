@@ -47,7 +47,7 @@ const digestScheduler = require('./lib/digestScheduler');
 const watchlistStore = require('./lib/watchlistStore');
 const figuresStore = require('./lib/figuresStore');
 const statementsStore = require('./lib/statementsStore');
-const { bridge, validateRules, TEMPLATE, ADDABLE_LINES } = require('./lib/statements');
+const { bridge, RATIO_TEMPLATE } = require('./lib/statements');
 const seenStore = require('./lib/seenStore');
 const pushStore = require('./lib/pushStore');
 const webPush = require('./lib/webPush');
@@ -323,27 +323,7 @@ async function handleRequest(req, res) {
     return;
   }
 
-  // Your own adjustment rules for one company (ADR-021): the whole list, replaced. Same login as the page.
-  const rulesPath = /^\/api\/adjustment-rules\/([A-Za-z0-9]{20})$/.exec(parsed.pathname);
-  if (rulesPath && req.method === 'PUT') {
-    readJsonBody(req, res, async (body) => {
-      if (!statementsStore.enabled) { sendJson(req, res, 503, { error: 'Adjustment rules need a database (DATABASE_URL).' }); return; }
-      const lei = rulesPath[1].toUpperCase();
-      const { rules, error } = validateRules(body.rules);
-      if (error) { sendJson(req, res, 400, { error }); return; }
-      try {
-        const companies = watchlistStore.enabled ? await watchlistStore.listCompanies() : [];
-        if (watchlistStore.enabled && !companies.some((c) => c.lei === lei && c.kind === 'company')) { sendJson(req, res, 404, { error: 'Not a company on the watchlist.' }); return; }
-        sendJson(req, res, 200, { rules: await statementsStore.saveRules(lei, rules) });
-      } catch (err) {
-        console.error('Saving adjustment rules failed:', err.message || err);
-        sendJson(req, res, 500, { error: "Couldn't save the rules." });
-      }
-    });
-    return;
-  }
-
-  // Statements saved through MCP (ADR-018), each with its bridge (ADR-021).
+  // Statements saved through MCP (ADR-018), each with its ratios (ADR-022).
   if (parsed.pathname === '/api/statements' && req.method === 'GET') {
     if (!statementsStore.enabled) {
       sendJson(req, res, 200, { enabled: false, statements: [] });
@@ -351,8 +331,8 @@ async function handleRequest(req, res) {
     }
     const leis = [...new Set((parsed.searchParams.get('leis') || '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => LEI_RE.test(s)))].slice(0, 200);
     try {
-      const { rules, statements } = await statementsStore.listWithBridge(leis, bridge);
-      sendJson(req, res, 200, { enabled: true, template: TEMPLATE, addable_lines: ADDABLE_LINES, rules, statements });
+      const { statements } = await statementsStore.listWithBridge(leis, bridge);
+      sendJson(req, res, 200, { enabled: true, ratio_template: RATIO_TEMPLATE, statements });
     } catch (err) {
       console.error('Loading statements failed:', err.message || err);
       sendJson(req, res, 500, { error: "Couldn't load statements." });

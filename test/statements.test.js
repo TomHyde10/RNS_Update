@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const zlib = require('zlib');
 
 delete process.env.DATABASE_URL;
-const { validateStatements, validateRules, bridge, mergeEsef } = require('../lib/statements');
+const { validateStatements, validateRules, bridge, mergeEsef, ratios } = require('../lib/statements');
 const { readZip, reportFromZip, parseAnchors, parseIxbrl, mapStatements, isEsefUrl } = require('../lib/esef');
 
 // A zip of { name: text } entries (deflated), enough for readZip.
@@ -245,5 +245,45 @@ describe('MCP statement tools (ADR-018)', () => {
     } finally {
       watchlist.pop();
     }
+  });
+});
+
+describe('ratios (ADR-022)', () => {
+  const r4 = (v) => Math.round(v * 1e4) / 1e4;
+  const p = (period_end, period_type, vals) => ({ lei: 'L', period_end, period_type, lines: Object.fromEntries(Object.entries(vals).map(([k, v]) => [k, { value: v }])) });
+  const fy = p('2026-02-28', 'annual', { revenue: 200, operating_profit: 20, depreciation_amortisation: 10, profit_to_owners: 12, dividends_paid: 6, equity_to_owners: 100, borrowings_non_current: 50, cash: 20, current_assets: 40, current_liabilities: 80, inventories: 10 });
+  const h1 = p('2026-08-29', 'half-year', { revenue: 110, operating_profit: 12, depreciation_amortisation: 5, profit_to_owners: 7, dividends_paid: 4, equity_to_owners: 110, borrowings_non_current: 60, cash: 30, current_assets: 50, current_liabilities: 100, inventories: 20 });
+  const priorH1 = p('2025-08-30', 'half-year', { revenue: 100, operating_profit: 10, depreciation_amortisation: 5, profit_to_owners: 6, dividends_paid: 3 });
+
+  it('works out an annual period from its own flows and balances', () => {
+    const { basis, values } = ratios(fy, [fy]);
+    assert.equal(basis, 'annual');
+    assert.equal(values.operating_margin, 0.1);
+    assert.equal(values.roe, 0.12);
+    assert.equal(values.net_debt, 30);
+    assert.equal(values.net_debt_ebitda, 1);
+    assert.equal(values.payout_ratio, 0.5);
+    assert.equal(values.quick_ratio, 0.375);
+  });
+
+  it('uses the last twelve months for a half-year when the annual and prior half are saved', () => {
+    const { basis, values } = ratios(h1, [h1, fy, priorH1]);
+    assert.equal(basis, 'ltm');
+    assert.equal(values.operating_margin, r4(12 / 110), 'margins stay on the half\'s own figures');
+    assert.equal(values.roe, r4((12 + 7 - 6) / 110), 'LTM profit = annual + this half - prior half');
+    assert.equal(values.net_debt_ebitda, r4(30 / (20 + 12 - 10 + 10 + 5 - 5)));
+  });
+
+  it('leaves out full-year ratios for a half-year without the periods to build them', () => {
+    const { basis, values } = ratios(h1, [h1, fy]);
+    assert.equal(basis, null);
+    assert.equal(values.operating_margin, r4(12 / 110));
+    assert.equal(values.current_ratio, 0.5);
+    assert.ok(!('roe' in values) && !('net_debt_ebitda' in values) && !('payout_ratio' in values));
+  });
+
+  it('gives no debt multiple on negative EBITDA', () => {
+    const loss = p('2026-02-28', 'annual', { operating_profit: -30, depreciation_amortisation: 10, borrowings_non_current: 50, cash: 20 });
+    assert.ok(!('net_debt_ebitda' in ratios(loss, [loss]).values));
   });
 });

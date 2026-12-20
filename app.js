@@ -1123,7 +1123,7 @@ function ratio(a, b) {
   return { value: Math.round((a.value / b.value) * 100) / 100, unit: 'x', calc: true };
 }
 let figuresEnabled = false;
-const historyFigures = { lei: null, rows: [], statements: [], template: [], rules: [], addable: [] };
+const historyFigures = { lei: null, rows: [], statements: [], ratioTemplate: [] };
 // Which history tab is showing; back to Filings whenever another trust is opened.
 const historyTab = { lei: null, tab: 'filings' };
 
@@ -1145,7 +1145,7 @@ async function fetchStatements(lei) {
 }
 
 async function loadHistoryFigures(lei) {
-  Object.assign(historyFigures, { lei, rows: [], statements: [], template: [], rules: [], addable: [] });
+  Object.assign(historyFigures, { lei, rows: [], statements: [], ratioTemplate: [] });
   const company = loadWatchlist().find((c) => c.lei === lei);
   const [figures, statements] = await Promise.allSettled([
     fetchFigures([lei]),
@@ -1156,7 +1156,7 @@ async function loadHistoryFigures(lei) {
     else console.warn(figures.reason.message || figures.reason);
     if (statements.status === 'fulfilled') {
       const d = statements.value;
-      Object.assign(historyFigures, { statements: d.statements || [], template: d.template || [], rules: (d.rules || {})[lei] || [], addable: d.addable_lines || [] });
+      Object.assign(historyFigures, { statements: d.statements || [], ratioTemplate: d.ratio_template || [] });
     }
     else console.warn(statements.reason.message || statements.reason);
   }
@@ -1233,22 +1233,11 @@ function renderHistoryFigures() {
     + (stmts.length ? tab('statements', `Statements <span class="tab-count">· ${stmts.length}</span>`) : '');
   tabsEl.hidden = false;
   el.setAttribute('aria-labelledby', `history-tab-${historyTab.tab === 'statements' ? 'statements' : 'figures'}`);
-  el.innerHTML = historyTab.tab === 'statements' ? statementsTable(stmts, historyFigures.template) + (['bridge', 'self'].includes(statementsBasis()) ? rulesEditor(stmts, historyFigures) : '') : `<h3 id="history-figures-heading" class="visually-hidden">Key figures</h3>
+  el.innerHTML = historyTab.tab === 'statements' ? statementsTable(stmts, historyFigures.ratioTemplate) : `<h3 id="history-figures-heading" class="visually-hidden">Key figures</h3>
     <table class="figures-table"><thead><tr><th scope="col"><span class="visually-hidden">Figure</span></th><th scope="col"><span class="visually-hidden">Trend</span></th>${head}</tr></thead>${body}</table>`;
   const showFigures = historyTab.tab !== 'filings';
   el.hidden = !showFigures;
   pane.classList.toggle('show-figures', showFigures);
-}
-
-// Reported lines, the one-off adjustments and the normalised figures the server worked out, one column per period.
-// Bridge (ADR-021) per measure: reported -> company adjusted (checked against the company's own figure)
-// -> your adjusted; then both sets of adjustments and the reported statements. One column per period.
-// Which figures the Statements tab shows, remembered in this browser.
-const BASIS_KEY = 'rns-statements-basis';
-const BASES = [['ifrs', 'IFRS statements'], ['bridge', 'Full bridge'], ['reported', 'Reported'], ['company', 'Company adjusted'], ['self', 'Your adjusted']];
-function statementsBasis() {
-  const saved = localStorage.getItem(BASIS_KEY);
-  return BASES.some(([id]) => id === saved) ? saved : 'ifrs';
 }
 
 // The primary statements in IFRS order (IAS 1, IAS 7): [line id, label, sign, subtotal, fallback].
@@ -1280,16 +1269,11 @@ const IFRS_LAYOUT = [
     ['dividends_paid', 'Dividends paid', -1], ['financing_cash_flow', 'Net cash from financing activities', 1, true],
     ['net_cash_flow', 'Net change in cash and cash equivalents', 1, true, sumOf('operating_cash_flow', 'investing_cash_flow', 'financing_cash_flow')]]],
 ];
-const BRIDGE_MEASURES = [['ebitda', 'EBITDA'], ['operating_profit', 'Operating profit'], ['pre_tax_profit', 'Profit before tax'], ['profit', 'Profit after tax'], ['eps', 'Basic EPS']];
-function statementsTable(stmts, template) {
+// The reported statements in IFRS layout, then ratios the server worked out from them (ADR-022). One column per period.
+function statementsTable(stmts, ratioTemplate) {
   const sym = (r) => ({ GBP: '£', USD: '$', EUR: '€' }[r.currency] || '');
-  const signed = (v, unit) => `${v < 0 ? '−' : ''}${formatFigure({ value: Math.abs(v), unit })}`;
-  const money = (r, v) => signed(v, `${sym(r)}m`);
-  const perShare = (r, v) => signed(v, r.currency === 'GBP' ? 'p' : 'c');
-  const fmt = (r, id, v) => (id === 'weighted_shares' ? `${v.toLocaleString(undefined, { maximumFractionDigits: 1 })}m` : id.startsWith('eps') || id === 'stated_eps' ? perShare(r, v) : money(r, v));
   const latest = (i) => (i === 0 ? ' class="figures-latest"' : '');
   const empty = (i) => `<td${latest(i)}><span class="figures-empty" aria-label="No value">–</span></td>`;
-  const has = (v) => v !== undefined && v !== null;
   const head = stmts.map((r, i) => {
     const d = new Date(`${r.period_end}T00:00:00Z`);
     const when = Number.isNaN(d.getTime()) ? r.period_end : d.toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -1298,173 +1282,38 @@ function statementsTable(stmts, template) {
     return `<th scope="col"${latest(i)}>${href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener" title="Source filing">${label}</a>` : label}</th>`;
   }).join('');
   const row = (label, cell, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><th scope="row">${escapeHtml(label)}</th>${stmts.map((r, i) => cell(r, i)).join('')}</tr>`;
+  const section = (title, rowsHtml) => (rowsHtml ? `<tbody><tr class="figures-group"><th scope="colgroup" colspan="${stmts.length + 1}">${escapeHtml(title)}</th></tr>${rowsHtml}</tbody>` : '');
+  const table = (caption, body) => `<table class="figures-table"><caption class="visually-hidden">${caption}</caption><thead><tr><th scope="col"><span class="visually-hidden">Line</span></th>${head}</tr></thead>${body}</table>`;
+  // Plain numbers in millions, negatives in brackets, as printed in UK accounts.
+  const num = (v, places = 1, min = 0) => { const t = Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: min, maximumFractionDigits: places }); return v < 0 ? `(${t})` : t; };
   const sourced = (l, i, text) => {
     const how = l.source !== 'esef' ? 'Read from the filing by Claude' : l.approx ? `Approximate: ${l.note || l.concept}` : `From the XBRL tag ${l.concept || ''}`;
     const cls = l.source !== 'esef' ? 'read' : l.approx ? 'approx' : 'tagged';
     return `<td${latest(i)}><span class="stmt-${cls}" title="${escapeHtml(how)}">${l.approx ? '≈ ' : ''}${escapeHtml(text)}</span></td>`;
   };
-  const reported = (id) => (r, i) => (r.lines[id] ? sourced(r.lines[id], i, fmt(r, id, r.lines[id].value)) : empty(i));
-  const calc = (get, unit, title = 'Calculated') => (r, i) => {
-    const v = get(r);
-    return has(v) ? `<td${latest(i)}><span class="figures-calc" title="${escapeHtml(title)}">${escapeHtml(unit === 'eps' ? perShare(r, v) : money(r, v))}</span></td>` : empty(i);
+  const calcCell = (i, text, title) => `<td${latest(i)}><span class="figures-calc" title="${escapeHtml(title)}">${escapeHtml(text)}</span></td>`;
+  const ifrsRow = ([id, label, sign = 1, total, fallback]) => {
+    if (!stmts.some((r) => r.lines[id] || (fallback && fallback(r) !== null))) return '';
+    const places = id.startsWith('eps') ? 2 : 1;
+    return row(label, (r, i) => {
+      const l = r.lines[id];
+      if (l) return sourced(l, i, num(sign * l.value, places));
+      const v = fallback ? fallback(r) : null;
+      return v === null ? empty(i) : calcCell(i, num(sign * v, places), 'Calculated from the totals above');
+    }, total ? 'stmt-total' : '');
   };
-  const section = (title, rowsHtml) => (rowsHtml ? `<tbody><tr class="figures-group"><th scope="colgroup" colspan="${stmts.length + 1}">${escapeHtml(title)}</th></tr>${rowsHtml}</tbody>` : '');
-
-  const basis = statementsBasis();
-  const ownUsed = stmts.some((r) => r.bridge.own_items.length);
-  const bridgeSection = ([m, label]) => {
-    if (!stmts.some((r) => has(r.bridge.reported[m]) || has(r.bridge.company[m]))) return '';
-    const b = (r) => r.bridge;
-    const diff = (a, z) => (r) => (has(b(r)[a][m]) && has(b(r)[z][m]) ? b(r)[z][m] - b(r)[a][m] : null);
-    const stated = (r, i) => {
-      const v = b(r).stated[m];
-      if (!has(v)) return empty(i);
-      const off = b(r).check[m];
-      const tol = m === 'eps' ? 0.05 : 0.5; // rounding in the company's own figures
-      const mark = !has(off) ? '' : Math.abs(off) <= tol
-        ? ' <span class="stmt-check-ok" title="Matches reported plus the company\'s adjustments">✓</span>'
-        : ` <span class="stmt-check-off" title="The company's figure is ${escapeHtml(m === 'eps' ? perShare(r, off) : money(r, off))} away from reported plus its adjustments: an adjustment may be missing or mis-signed">Δ ${escapeHtml(m === 'eps' ? perShare(r, off) : money(r, off))}</span>`;
-      return `<td${latest(i)}><span class="stmt-read" title="The company's own adjusted figure, read by Claude">${escapeHtml(m === 'eps' ? perShare(r, v) : money(r, v))}</span>${mark}</td>`;
-    };
-    if (basis !== 'bridge') {
-      const [, basisLabel] = BASES.find(([id]) => id === basis);
-      if (!stmts.some((r) => has(b(r)[basis][m]))) return '';
-      return section(label, row(basisLabel, calc((r) => b(r)[basis][m], m, basisLabel), 'bridge-total')
-        + (basis === 'company' && stmts.some((r) => has(b(r).stated[m])) ? row('Company\'s own figure', stated) : ''));
-    }
-    return section(label, [
-      row('Reported', calc((r) => b(r).reported[m], m, 'As reported')),
-      row('+ Company adjustments', calc(diff('reported', 'company'), m)),
-      row('= Company adjusted', calc((r) => b(r).company[m], m, 'Reported plus the company\'s adjustments'), 'bridge-total'),
-      stmts.some((r) => has(b(r).stated[m])) ? row('Company\'s own figure', stated) : '',
-      ownUsed ? row('+ Your adjustments', calc(diff('company', 'self'), m)) : '',
-      ownUsed ? row('= Your adjusted', calc((r) => b(r).self[m], m, 'Company adjusted plus your rules'), 'bridge-total') : '',
-    ].join(''));
-  };
-
-  // Pre-tax amounts by name; the tax on them is one line of its own (a tax-only item has amount 0).
-  const itemRows = (itemsOf) => {
-    const names = [...new Set(stmts.flatMap((r) => itemsOf(r).filter((j) => j.amount).map((j) => j.name)))];
-    const taxOf = (r) => itemsOf(r).reduce((t, j) => t + (j.tax_effect || 0), 0);
-    const where = (j) => [j.below_operating_profit ? 'Below operating profit' : 'In operating profit', j.in_depreciation ? 'inside depreciation and amortisation' : ''].filter(Boolean).join(', ');
-    return names.map((name) => row(name, (r, i) => {
-      const j = itemsOf(r).find((a) => a.name === name && a.amount);
-      return j ? `<td${latest(i)}><span title="${escapeHtml(where(j))}">${escapeHtml(money(r, j.amount))}</span></td>` : empty(i);
-    })).join('')
-      + (names.length ? row('Total before tax', calc((r) => itemsOf(r).reduce((t, j) => t + j.amount, 0), 'money')) : '')
-      + (stmts.some((r) => taxOf(r)) ? row('Tax on these', calc((r) => -taxOf(r), 'money')) : '');
-  };
-  const statementRows = (which) => template.filter(([id, , st]) => st === which && stmts.some((r) => r.lines[id])).map(([id, label]) => row(label, reported(id))).join('');
-  const switcher = `<div class="kind-switch basis-switch" role="group" aria-label="Figures shown">${BASES.map(([id, text]) => `<button type="button" data-basis="${id}" aria-pressed="${basis === id}">${text}</button>`).join('')}</div>`;
-  if (basis === 'ifrs') {
-    // Plain numbers in millions, negatives in brackets, as printed in UK accounts.
-    const num = (id, v) => { const s = Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: id.startsWith('eps') ? 2 : 1 }); return v < 0 ? `(${s})` : s; };
-    const ifrsRow = ([id, label, sign = 1, total, fallback]) => {
-      if (!stmts.some((r) => r.lines[id] || (fallback && fallback(r) !== null))) return '';
-      return row(label, (r, i) => {
-        const l = r.lines[id];
-        if (l) return sourced(l, i, num(id, sign * l.value));
-        const v = fallback ? fallback(r) : null;
-        return v === null ? empty(i) : `<td${latest(i)}><span class="figures-calc" title="Calculated from the totals above">${escapeHtml(num(id, sign * v))}</span></td>`;
-      }, total ? 'bridge-total' : '');
-    };
-    const units = [...new Set(stmts.map((r) => `${sym(r) || r.currency}m`))].join(', ');
-    return `<h3 class="visually-hidden">Financial statements</h3>${switcher}
+  const ratioText = (unit, v) => (unit === 'pct' ? `${num(v * 100, 1, 1)}%` : unit === 'x' ? `${num(v, 2, 2)}×` : num(v));
+  const ratioRows = (group) => ratioTemplate.filter(([id, , g]) => g === group && stmts.some((r) => r.ratios && id in r.ratios.values))
+    .map(([id, label, , unit]) => row(label, (r, i) => (r.ratios && id in r.ratios.values ? calcCell(i, ratioText(unit, r.ratios.values[id]), 'Calculated by the app from the statements') : empty(i)))).join('');
+  const groups = [...new Set(ratioTemplate.map(([, , g]) => g))];
+  const units = [...new Set(stmts.map((r) => `${sym(r) || r.currency}m`))].join(', ');
+  const ratiosHtml = groups.map((g) => section(g, ratioRows(g))).join('');
+  return `<h3 class="visually-hidden">Financial statements</h3>
     <p class="hint">${escapeHtml(units)}; earnings per share in ${stmts.every((r) => r.currency === 'GBP') ? 'pence' : 'pence or cents'}. Costs, outflows and liabilities in brackets; blank where the filing gave no figure.</p>
-    <table class="figures-table"><thead><tr><th scope="col"><span class="visually-hidden">Line</span></th>${head}</tr></thead>
-    ${IFRS_LAYOUT.map(([title, lines]) => section(title, lines.map(ifrsRow).join(''))).join('')}</table>`;
-  }
-  return `<h3 class="visually-hidden">Statements and adjusted-profit bridge</h3>${switcher}
-    <table class="figures-table"><thead><tr><th scope="col"><span class="visually-hidden">Line</span></th>${head}</tr></thead>
-    ${BRIDGE_MEASURES.map(bridgeSection).join('')}
-    ${basis === 'reported' ? '' : section('Company adjustments (added back)', itemRows((r) => r.adjustments))}${basis === 'bridge' || basis === 'self' ? section('Your adjustments', itemRows((r) => r.bridge.own_items)) : ''}
-    ${section('Income statement (reported)', statementRows('income'))}${section('Balance sheet', statementRows('balance'))}${section('Cash flow', statementRows('cash'))}</table>`;
-}
-
-// Your standing rules for this company (ADR-021), edited here or through Claude (save_adjustment_rules).
-function ruleText(rule, template) {
-  const tax = rule.tax_rate ? `, tax ${rule.tax_rate}%` : '';
-  if (rule.type === 'reverse') return `Reverse “${rule.item}” (treat it as ordinary)${tax}`;
-  const label = (template.find(([id]) => id === rule.line) || [, rule.line])[1];
-  const flags = [rule.below_operating_profit && 'below operating profit', rule.in_depreciation && 'inside D&A'].filter(Boolean).join(', ');
-  return `${rule.sign < 0 ? 'Deduct' : 'Add back'} ${label.toLowerCase()} as “${rule.name}”${flags ? ` (${flags})` : ''}${tax}`;
-}
-
-function rulesEditor(stmts, { rules, addable, template }) {
-  const items = [...new Set(stmts.flatMap((r) => r.adjustments.filter((j) => j.amount).map((j) => j.name)))];
-  const when = (r) => new Date(`${r.period_end}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' });
-  const list = rules.length ? `<ol class="rules-list">${rules.map((rule, n) => {
-    const missed = stmts.filter((r) => r.bridge.not_applied.some((x) => JSON.stringify(x.rule) === JSON.stringify(rule))).map(when);
-    return `<li><span>${escapeHtml(ruleText(rule, template))}</span>${missed.length ? ` <span class="hint">not applied in ${escapeHtml(missed.join(', '))}</span>` : ''}
-      <button type="button" class="link-button" data-remove-rule="${n}">Remove</button></li>`;
-  }).join('')}</ol>` : '<p class="hint">None yet: your adjusted figures equal the company\'s.</p>';
-  const option = (v, label) => `<option value="${escapeHtml(v)}">${escapeHtml(label)}</option>`;
-  const lineLabel = (id) => (template.find(([t]) => t === id) || [, id])[1];
-  return `<section class="rules-editor" aria-labelledby="rules-heading">
-    <h3 id="rules-heading">Your adjustment rules</h3>
-    <p class="hint">Applied to every period of this company, on top of the company's own adjustments. Don't add back a line the company already adjusts for (often impairment): it would count twice.</p>
-    ${list}
-    <form id="rule-form">
-      <fieldset><legend>Add a rule</legend>
-        <label>Type <select name="type">${option('reverse', 'Reverse a company adjustment')}${option('add', 'Adjust by a statement line')}</select></label>
-        <span data-rule-for="reverse"><label>Company adjustment <select name="rule_item">${items.map((n) => option(n, n)).join('')}</select></label></span>
-        <span data-rule-for="add" hidden>
-          <label>Line <select name="line">${addable.map((id) => option(id, lineLabel(id))).join('')}</select></label>
-          <label>Direction <select name="sign">${option('1', 'Add back')}${option('-1', 'Deduct')}</select></label>
-          <label><input type="checkbox" name="below_operating_profit"> Below operating profit</label>
-          <label><input type="checkbox" name="in_depreciation"> Inside D&amp;A</label>
-        </span>
-        <label>Tax rate % <input name="tax_rate" type="number" min="0" max="100" step="0.1" value="25" inputmode="decimal"></label>
-        <button type="submit">Add rule</button>
-        <span id="rules-status" role="status"></span>
-      </fieldset>
-    </form>
-  </section>`;
-}
-
-async function saveRules(rules) {
-  const lei = historyFigures.lei;
-  const status = document.getElementById('rules-status');
-  try {
-    const res = await fetch(`/api/adjustment-rules/${encodeURIComponent(lei)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rules }) });
-    const { ok, data } = await parseJsonResponse(res);
-    if (!ok) throw new Error(data.error || 'Couldn\'t save the rules.');
-    await loadHistoryFigures(lei);
-    const after = document.getElementById('rules-status');
-    if (after) after.textContent = 'Saved.';
-  } catch (err) {
-    if (status) status.textContent = err.message || String(err);
-  }
-}
-
-function wireRulesEditor() {
-  const panel = document.getElementById('history-figures');
-  panel.addEventListener('change', (e) => {
-    if (e.target.name !== 'type' || !e.target.closest('#rule-form')) return;
-    for (const g of panel.querySelectorAll('[data-rule-for]')) g.hidden = g.dataset.ruleFor !== e.target.value;
-  });
-  panel.addEventListener('submit', (e) => {
-    if (e.target.id !== 'rule-form') return;
-    e.preventDefault();
-    const f = e.target.elements;
-    const tax = Number(f.tax_rate.value) || 0;
-    const rule = f.type.value === 'reverse'
-      ? { type: 'reverse', item: f.rule_item.value, tax_rate: tax }
-      : { type: 'add', line: f.line.value, sign: Number(f.sign.value), tax_rate: tax, below_operating_profit: f.below_operating_profit.checked, in_depreciation: f.in_depreciation.checked };
-    if (rule.type === 'reverse' && !rule.item) { document.getElementById('rules-status').textContent = 'There are no company adjustments to reverse.'; return; }
-    saveRules([...historyFigures.rules, rule]);
-  });
-  panel.addEventListener('click', (e) => {
-    const basis = e.target.closest('[data-basis]')?.dataset.basis;
-    if (basis) {
-      localStorage.setItem(BASIS_KEY, basis);
-      renderHistoryFigures();
-      panel.querySelector(`[data-basis="${basis}"]`)?.focus();
-      return;
-    }
-    const n = e.target.closest('[data-remove-rule]')?.dataset.removeRule;
-    if (n !== undefined) saveRules(historyFigures.rules.filter((_, i) => i !== Number(n)));
-  });
+    ${table('Financial statements', IFRS_LAYOUT.map(([title, lines]) => section(title, lines.map(ifrsRow).join(''))).join(''))}
+    ${ratiosHtml ? `<h3 class="stmt-ratios-heading">Ratios</h3>
+    <p class="hint">Calculated from the statements above, on closing balances. Margins and interest cover use each period's own figures. Returns, turnover, debt multiples and dividend ratios need a full year: for a half-year, the last 12 months, shown only when the previous annual and the same half a year earlier are saved. Debt includes leases.</p>
+    ${table('Ratios', ratiosHtml)}` : ''}`;
 }
 
 function selectHistoryTab(tab) {
@@ -2132,7 +1981,6 @@ function initFeedControls() {
     const heading = month && document.querySelector(`#feed .feed-group-heading[data-month="${month}"]`);
     if (heading) heading.parentElement.scrollIntoView({ block: 'start', behavior: 'smooth' });
   });
-  wireRulesEditor();
   const historyTabs = document.getElementById('history-tabs');
   historyTabs.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-tab]');

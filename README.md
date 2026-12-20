@@ -689,9 +689,9 @@ is needed; saving needs `MCP_ALLOW_WRITES=1` like key figures.
   operating profit, profit before tax, profit after tax, profit to owners and
   basic EPS: **reported → + company adjustments → company adjusted → + your
   adjustments → your adjusted**. Claude also saves the company's own stated
-  adjusted figures (`stated_*` lines); the page ticks them when they match
-  reported + the company's adjustments, and shows the difference (Δ) when
-  not, which points at a missing or mis-signed item. EPS is profit to owners
+  adjusted figures (`stated_*` lines); `get_statements` checks them against
+  reported + the company's adjustments and returns the difference (`check`);
+  non-zero points at a missing or mis-signed item. EPS is profit to owners
   ÷ weighted shares, or basic EPS scaled by the change in profit to owners
   when no share count is saved. All adjustments are treated as the owners'.
 - **Your adjustments** are standing rules per company (table
@@ -699,24 +699,27 @@ is needed; saving needs `MCP_ALLOW_WRITES=1` like key figures.
   adjustment by name (treat it as ordinary; its tax comes off too, or amount
   × your tax rate when the company gave its tax as one separate item), or
   *add* a statement line each period (share-based payments, impairment, or
-  D&A; add back or deduct, at your tax rate). Edit them under the Statements
-  tab (`PUT /api/adjustment-rules/<LEI>`, same login as the page) or through
+  D&A; add back or deduct, at your tax rate). Set them through
   Claude (`save_adjustment_rules`, needs `MCP_ALLOW_WRITES=1`). A rule that
   finds nothing in a period is listed as not applied there. Reverse rules
   match by name, so Claude is told to name items the same way every period.
   Adding back a line the company already adjusts for (impairment, often)
-  counts it twice; the page and the tool warn about it.
+  counts it twice; the tool warns about it.
 - On the site: a company's history page gets a **Statements** tab, one column
-  per saved filing: the bridge for each measure, the company's and your
-  adjustments, the reported statements, then your rules with a form to add
-  and remove them. Hover a value to see whether it came from an XBRL tag (and
-  which) or was read by Claude (dotted underline). `GET /api/statements?leis=`.
-  A switch above the table picks the figures shown: **IFRS statements** (the
-  default: income statement, statement of financial position and cash flows
-  in IFRS order, costs and liabilities in brackets, missing totals worked out
-  from their parts), **Full bridge**,
-  **Reported** (no adjustment), **Company adjusted** (with the company's own
-  figure as a check) or **Your adjusted**. The choice is kept in this browser.
+  per saved filing, showing reported figures only: income statement,
+  statement of financial position and cash flows in IFRS order, costs and
+  liabilities in brackets, missing totals worked out from their parts. Hover
+  a value to see whether it came from an XBRL tag (and which) or was read by
+  Claude (dotted underline). The bridge and your rules stay in the data and
+  in `get_statements`, but the page no longer shows them (ADR-022).
+- **Ratios** (ADR-022) under the statements, worked out by the app from the
+  saved lines, so Claude never calculates them: margins, returns, turnover,
+  liquidity, leverage (debt includes leases) and coverage. Margins and
+  interest cover use each period's own figures. Ratios that set flows
+  against balances, and dividend ratios, need a year: for a half-year that
+  is the last 12 months (previous annual + this half − the same half a year
+  earlier), left out unless both periods are saved. `get_statements` returns
+  them too, rounded to 4 places. `GET /api/statements?leis=`.
 
 Setup:
 
