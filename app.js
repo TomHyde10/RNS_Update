@@ -1233,7 +1233,7 @@ function renderHistoryFigures() {
     + (stmts.length ? tab('statements', `Statements <span class="tab-count">· ${stmts.length}</span>`) : '');
   tabsEl.hidden = false;
   el.setAttribute('aria-labelledby', `history-tab-${historyTab.tab === 'statements' ? 'statements' : 'figures'}`);
-  el.innerHTML = historyTab.tab === 'statements' ? statementsTable(stmts, historyFigures.template) + rulesEditor(stmts, historyFigures) : `<h3 id="history-figures-heading" class="visually-hidden">Key figures</h3>
+  el.innerHTML = historyTab.tab === 'statements' ? statementsTable(stmts, historyFigures.template) + (['bridge', 'self'].includes(statementsBasis()) ? rulesEditor(stmts, historyFigures) : '') : `<h3 id="history-figures-heading" class="visually-hidden">Key figures</h3>
     <table class="figures-table"><thead><tr><th scope="col"><span class="visually-hidden">Figure</span></th><th scope="col"><span class="visually-hidden">Trend</span></th>${head}</tr></thead>${body}</table>`;
   const showFigures = historyTab.tab !== 'filings';
   el.hidden = !showFigures;
@@ -1243,6 +1243,13 @@ function renderHistoryFigures() {
 // Reported lines, the one-off adjustments and the normalised figures the server worked out, one column per period.
 // Bridge (ADR-021) per measure: reported -> company adjusted (checked against the company's own figure)
 // -> your adjusted; then both sets of adjustments and the reported statements. One column per period.
+// Which figures the Statements tab shows (ADR-022), remembered in this browser.
+const BASIS_KEY = 'rns-statements-basis';
+const BASES = [['bridge', 'Full bridge'], ['reported', 'Reported'], ['company', 'Company adjusted'], ['self', 'Your adjusted']];
+function statementsBasis() {
+  const saved = localStorage.getItem(BASIS_KEY);
+  return BASES.some(([id]) => id === saved) ? saved : 'bridge';
+}
 const BRIDGE_MEASURES = [['ebitda', 'EBITDA'], ['operating_profit', 'Operating profit'], ['pre_tax_profit', 'Profit before tax'], ['profit', 'Profit after tax'], ['eps', 'Basic EPS']];
 function statementsTable(stmts, template) {
   const sym = (r) => ({ GBP: '£', USD: '$', EUR: '€' }[r.currency] || '');
@@ -1274,6 +1281,7 @@ function statementsTable(stmts, template) {
   };
   const section = (title, rowsHtml) => (rowsHtml ? `<tbody><tr class="figures-group"><th scope="colgroup" colspan="${stmts.length + 1}">${escapeHtml(title)}</th></tr>${rowsHtml}</tbody>` : '');
 
+  const basis = statementsBasis();
   const ownUsed = stmts.some((r) => r.bridge.own_items.length);
   const bridgeSection = ([m, label]) => {
     if (!stmts.some((r) => has(r.bridge.reported[m]) || has(r.bridge.company[m]))) return '';
@@ -1289,6 +1297,12 @@ function statementsTable(stmts, template) {
         : ` <span class="stmt-check-off" title="The company's figure is ${escapeHtml(m === 'eps' ? perShare(r, off) : money(r, off))} away from reported plus its adjustments: an adjustment may be missing or mis-signed">Δ ${escapeHtml(m === 'eps' ? perShare(r, off) : money(r, off))}</span>`;
       return `<td${latest(i)}><span class="stmt-read" title="The company's own adjusted figure, read by Claude">${escapeHtml(m === 'eps' ? perShare(r, v) : money(r, v))}</span>${mark}</td>`;
     };
+    if (basis !== 'bridge') {
+      const [, basisLabel] = BASES.find(([id]) => id === basis);
+      if (!stmts.some((r) => has(b(r)[basis][m]))) return '';
+      return section(label, row(basisLabel, calc((r) => b(r)[basis][m], m, basisLabel), 'bridge-total')
+        + (basis === 'company' && stmts.some((r) => has(b(r).stated[m])) ? row('Company\'s own figure', stated) : ''));
+    }
     return section(label, [
       row('Reported', calc((r) => b(r).reported[m], m, 'As reported')),
       row('+ Company adjustments', calc(diff('reported', 'company'), m)),
@@ -1312,10 +1326,11 @@ function statementsTable(stmts, template) {
       + (stmts.some((r) => taxOf(r)) ? row('Tax on these', calc((r) => -taxOf(r), 'money')) : '');
   };
   const statementRows = (which) => template.filter(([id, , st]) => st === which && stmts.some((r) => r.lines[id])).map(([id, label]) => row(label, reported(id))).join('');
-  return `<h3 class="visually-hidden">Statements and adjusted-profit bridge</h3>
+  const switcher = `<div class="kind-switch basis-switch" role="group" aria-label="Figures shown">${BASES.map(([id, text]) => `<button type="button" data-basis="${id}" aria-pressed="${basis === id}">${text}</button>`).join('')}</div>`;
+  return `<h3 class="visually-hidden">Statements and adjusted-profit bridge</h3>${switcher}
     <table class="figures-table"><thead><tr><th scope="col"><span class="visually-hidden">Line</span></th>${head}</tr></thead>
     ${BRIDGE_MEASURES.map(bridgeSection).join('')}
-    ${section('Company adjustments (added back)', itemRows((r) => r.adjustments))}${section('Your adjustments', itemRows((r) => r.bridge.own_items))}
+    ${basis === 'reported' ? '' : section('Company adjustments (added back)', itemRows((r) => r.adjustments))}${basis === 'bridge' || basis === 'self' ? section('Your adjustments', itemRows((r) => r.bridge.own_items)) : ''}
     ${section('Income statement (reported)', statementRows('income'))}${section('Balance sheet', statementRows('balance'))}${section('Cash flow', statementRows('cash'))}</table>`;
 }
 
@@ -1393,6 +1408,13 @@ function wireRulesEditor() {
     saveRules([...historyFigures.rules, rule]);
   });
   panel.addEventListener('click', (e) => {
+    const basis = e.target.closest('[data-basis]')?.dataset.basis;
+    if (basis) {
+      localStorage.setItem(BASIS_KEY, basis);
+      renderHistoryFigures();
+      panel.querySelector(`[data-basis="${basis}"]`)?.focus();
+      return;
+    }
     const n = e.target.closest('[data-remove-rule]')?.dataset.removeRule;
     if (n !== undefined) saveRules(historyFigures.rules.filter((_, i) => i !== Number(n)));
   });

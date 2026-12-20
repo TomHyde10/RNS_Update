@@ -711,6 +711,9 @@ is needed; saving needs `MCP_ALLOW_WRITES=1` like key figures.
   adjustments, the reported statements, then your rules with a form to add
   and remove them. Hover a value to see whether it came from an XBRL tag (and
   which) or was read by Claude (dotted underline). `GET /api/statements?leis=`.
+  A switch above the table picks the figures shown: **Full bridge**,
+  **Reported** (no adjustment), **Company adjusted** (with the company's own
+  figure as a check) or **Your adjusted**. The choice is kept in this browser.
 
 Setup:
 

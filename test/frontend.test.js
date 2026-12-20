@@ -442,7 +442,27 @@ describe('frontend (browser)', () => {
       await page.click('[data-remove-rule="0"]');
       await page.waitForFunction(() => /None yet/.test(document.querySelector('.rules-editor').textContent));
       assert.deepEqual(puts[1], []);
-      await page.keyboard.press('Tab');
+
+      // The basis switch (ADR-022): one figure per measure, only the relevant sections, remembered on reload.
+      const groups = () => page.locator('.figures-group th').allTextContents();
+      assert.equal(await page.getAttribute('[data-basis="bridge"]', 'aria-pressed'), 'true');
+      await page.click('[data-basis="reported"]');
+      assert.equal(await page.getAttribute('[data-basis="reported"]', 'aria-pressed'), 'true');
+      assert.deepEqual(await groups(), ['EBITDA', 'Operating profit', 'Income statement (reported)', 'Cash flow']);
+      assert.deepEqual((await rowsText()).slice(0, 2), ['Reported | £2,698m', 'Reported | £1,709m']);
+      assert.equal(await page.isVisible('.rules-editor'), false);
+      await page.click('[data-basis="company"]');
+      assert.deepEqual(await groups(), ['EBITDA', 'Operating profit', 'Company adjustments (added back)', 'Income statement (reported)', 'Cash flow']);
+      assert.deepEqual((await rowsText()).slice(0, 3), ['Company adjusted | £2,723m', 'Company adjusted | £1,772m', 'Company\'s own figure | £1,783m Δ £11m']);
+      assert.equal(await page.isVisible('.rules-editor'), false);
+      await page.click('[data-basis="self"]');
+      assert.deepEqual((await rowsText()).slice(0, 2), ['Your adjusted | £2,723m', 'Your adjusted | £1,772m']);
+      assert.equal(await page.isVisible('.rules-editor'), true);
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.basis), 'self', 'focus stays on the switch');
+      await page.reload();
+      await page.click('#history-tab-statements');
+      await page.waitForSelector('[data-basis="self"][aria-pressed="true"]');
+      await page.click('[data-basis="bridge"]');
     } finally {
       await page.unroute('**/api/statements?*');
       await page.unroute(`**/api/adjustment-rules/${TESCO}`);

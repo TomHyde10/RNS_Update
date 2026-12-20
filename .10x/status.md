@@ -108,6 +108,7 @@ Bug: filings list had zero height on history pages with a long key-figures table
 ## Adjusted-profit bridge (2026-12-20, ADR-021)
 - [x] Scope from user: page + Claude entry, standing rules per company, stated figures as a check, EBITDA/OP/PBT/PAT/EPS
 - [x] bridge(), rules (reverse/add), adjustment_rules table, PUT /api/adjustment-rules, MCP save_adjustment_rules, page bridge + rules editor
+- [x] Basis switch on the Statements tab: full bridge / reported / company adjusted / your adjusted (localStorage `rns-statements-basis`)
 - [x] Tesco H1 round trip: company adjusted matches Tesco's stated OP, PBT, PAT and EPS; rules applied to FY and H1; page edit verified
 - [x] Tests: 178 (175 pass, 3 skipped); with DB 183/184 pass, 1 skipped; browser 15/15
 

@@ -900,6 +900,7 @@ a.filing-title:visited { color: var(--fg); }
 .figures-table tr.bridge-total th, .figures-table tr.bridge-total td { font-weight: 600; }
 .stmt-check-ok { color: var(--accent); }
 .stmt-check-off { color: var(--danger); font-weight: 600; }
+.basis-switch { margin: 0 0 0.75rem; }
 .rules-editor { margin-top: 1.5rem; max-width: 60rem; }
 .rules-editor h3 { font-size: 1rem; margin: 0 0 0.25rem; }
 .rules-list { padding-left: 1.25rem; }
