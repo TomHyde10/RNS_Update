@@ -127,6 +127,8 @@ describe('frontend (browser)', () => {
     assert.equal(await page.getAttribute(fe, 'title'), 'Merchants Trust PLC');
     assert.equal(await page.locator(`${fe} .watchlist-name`).evaluate((el) => el.getBoundingClientRect().width), 1);
     assert.equal(await page.innerText('.watchlist-all .watchlist-name'), 'All');
+    const shown = await page.locator('.watchlist-item:not(.watchlist-all)').evaluateAll((els) => els.map((el) => (el.querySelector('.ticker') || el.querySelector('.watchlist-name')).textContent));
+    assert.deepEqual(shown, [...shown].sort((x, y) => x.localeCompare(y)), 'sidebar sorted by ticker');
     assert.equal(await page.isHidden(`.watchlist-remove[data-lei="${FE}"]`), true);
     await page.fill('#search', 'mrch');
     const trusts = await page.locator('#feed .filing-trust').allTextContents();

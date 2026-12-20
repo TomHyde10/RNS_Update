@@ -1600,7 +1600,8 @@ function renderWatchlist() {
     .filter(isCompanyEnabled)
     .filter((c) => groupMatches(c.lei, groupByLei, groupFilter))
     .map((c) => ({ lei: c.lei, name: displayName(c.lei, c.name), ticker: tickerFor(c.lei) }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    // The default sidebar shows tickers only (ADR-017), so sort by what's shown; no ticker → name.
+    .sort((a, b) => (a.ticker || a.name).localeCompare(b.ticker || b.name));
   const counts = unseenCountsByLei();
   const total = companies.reduce((sum, c) => sum + (counts.get(c.lei) || 0), 0);
   const paused = ofKind.filter((c) => !isCompanyEnabled(c)).length;
