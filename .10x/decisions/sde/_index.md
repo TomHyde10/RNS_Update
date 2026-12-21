@@ -27,3 +27,4 @@
 - `ticker-sidebar` — ticker-only sidebar, feed fills width (ADR-017), 2026-12-20
 - `as-written-statements.md` — statements as printed, ESEF builder + Claude (ADR-024), 2026-12-21
 - `mcp-add-company.md` — find/add watchlist companies over MCP (ADR-025), 2026-12-21
+- `nsm-concurrency.md` — 8 NSM requests at once, 200-LEI cap removed, 2026-12-21

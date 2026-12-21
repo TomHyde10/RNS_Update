@@ -312,7 +312,7 @@ async function handleRequest(req, res) {
       sendJson(req, res, 200, { enabled: false, figures: [] });
       return;
     }
-    const leis = [...new Set((parsed.searchParams.get('leis') || '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => LEI_RE.test(s)))].slice(0, 200);
+    const leis = [...new Set((parsed.searchParams.get('leis') || '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => LEI_RE.test(s)))];
     try {
       sendJson(req, res, 200, { enabled: true, figures: await figuresStore.listFigures(leis) });
     } catch (err) {
@@ -328,7 +328,7 @@ async function handleRequest(req, res) {
       sendJson(req, res, 200, { enabled: false, statements: [] });
       return;
     }
-    const leis = [...new Set((parsed.searchParams.get('leis') || '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => LEI_RE.test(s)))].slice(0, 200);
+    const leis = [...new Set((parsed.searchParams.get('leis') || '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => LEI_RE.test(s)))];
     try {
       sendJson(req, res, 200, { enabled: true, statements: await statementsStore.listStatements(leis) });
     } catch (err) {

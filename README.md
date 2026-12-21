@@ -349,6 +349,11 @@ above.
 
 ### The persistent NSM cache
 
+Whatever asks (the feed, digests, push, MCP), at most 8 NSM requests run at
+once across the whole server (`NSM_CONCURRENCY` in `lib/fetchReports.js`);
+the rest queue. A large watchlist therefore refreshes in waves instead of
+sending hundreds of searches to the FCA at the same moment.
+
 Each watched company's raw NSM results are cached for
 `NSM_CACHE_TTL_MINUTES` (default 10) so a burst of refreshes within that
 window doesn't re-hit NSM for every company again (`fetchForLeiCached()` in

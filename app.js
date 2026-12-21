@@ -1285,7 +1285,11 @@ async function exportFigures() {
   const companies = loadWatchlist().filter((c) => kindOf(c) === state.kind);
   let rows;
   try {
-    rows = await fetchFigures(companies.map((c) => c.lei));
+    // 200 LEIs a request keeps the URL short however big the watchlist is.
+    const leis = companies.map((c) => c.lei);
+    const chunks = [];
+    for (let i = 0; i < leis.length; i += 200) chunks.push(leis.slice(i, i + 200));
+    rows = (await Promise.all(chunks.map(fetchFigures))).flat().sort((a, b) => String(b.period_end).localeCompare(String(a.period_end)));
   } catch (err) {
     window.alert(err.message || String(err));
     return;

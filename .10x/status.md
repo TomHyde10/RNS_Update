@@ -138,3 +138,7 @@ Bug: filings list had zero height on history pages with a long key-figures table
 ## MCP add company (2026-12-21, ADR-025)
 - [x] find_company / add_company, tests, README
 - [ ] Deploy, refresh MCP connector
+
+## NSM concurrency (2026-12-21)
+- [x] 8-request cap across the server; 200-LEI cap removed from figures/statements
+- [ ] Deploy

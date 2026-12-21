@@ -131,6 +131,25 @@ describe('fetchReports caching end-to-end (mocked NSM, in-memory cache)', () => 
     };
   }
 
+  it('never has more than NSM_CONCURRENCY NSM requests in flight, however many companies', async () => {
+    const { NSM_CONCURRENCY } = require('../lib/fetchReports');
+    const leis = Array.from({ length: 50 }, (_, i) => `CONC${String(i).padStart(16, '0')}`);
+    let active = 0;
+    let peak = 0;
+    let calls = 0;
+    global.fetch = async () => {
+      calls++;
+      peak = Math.max(peak, ++active);
+      await new Promise((r) => setTimeout(r, 5));
+      active--;
+      return { ok: true, json: async () => ({ hits: { hits: [] } }) };
+    };
+    const { status } = await fetchReports({ leis: leis.join(','), days: 7 });
+    assert.equal(status, 200);
+    assert.equal(calls, 50);
+    assert.equal(peak, NSM_CONCURRENCY);
+  });
+
   it('a cold cache does one full-size fetch and caches the result', async () => {
     const now = new Date();
     let calls = 0;
