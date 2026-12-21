@@ -14,6 +14,7 @@ const AUTH = `Basic ${Buffer.from(`admin:${PASSWORD}`).toString('base64')}`;
 const LEI = 'HARDENINGTEST0000001';
 
 let nsmMode = 'ok';
+let nsmCalls = 0;
 function nsmItem(i) {
   const when = new Date(Date.now() - i * 60 * 60 * 1000).toISOString();
   return { lei: LEI, company: 'Hardening plc', headline: `Report ${i} ${'x'.repeat(80)}`, type: 'Half-year Financial Report', disclosure_id: `h${i}`, publication_date: when, submitted_date: when, unused_field: 'dropped by slimItem' };
@@ -30,6 +31,7 @@ describe('server hardening', () => {
     delete process.env.APP_URL;
 
     global.fetch = async () => {
+      nsmCalls++;
       if (nsmMode === 'html') return { ok: true, json: async () => { throw new SyntaxError('Unexpected token <'); } };
       return { ok: true, json: async () => ({ hits: { hits: Array.from({ length: 30 }, (_, i) => ({ _source: nsmItem(i) })) } }) };
     };
@@ -154,6 +156,24 @@ describe('server hardening', () => {
     assert.equal(body.leis.length, 400);
     assert.equal(body.scannedItems, undefined);
     assert.equal((await post({ leis }, { authorization: '' })).status, 401);
+  });
+
+  it('ADR-026: a several-company view is served from cache; one company, or refresh=1, goes to the NSM', async () => {
+    // NSM_CACHE_TTL_MINUTES=0 here, so anything that honours the TTL always reaches the fake NSM.
+    const two = [`${LEI.slice(0, 19)}2`, `${LEI.slice(0, 19)}3`];
+    const post = (body) => fetchReal(`${BASE}/api/reports`, { method: 'POST', headers: { authorization: AUTH, 'content-type': 'application/json' }, body: JSON.stringify({ days: '7', all: '1', ...body }) });
+    let before = nsmCalls;
+    assert.equal((await post({ leis: two })).status, 200);
+    assert.equal(nsmCalls - before, 2, 'never cached: fetched');
+    before = nsmCalls;
+    assert.equal((await post({ leis: two })).status, 200);
+    assert.equal(nsmCalls - before, 0, 'cached: served as is');
+    before = nsmCalls;
+    await post({ leis: two, refresh: '1' });
+    assert.equal(nsmCalls - before, 2, 'Refresh button: past the TTL, fetched');
+    before = nsmCalls;
+    await post({ leis: [two[0]] });
+    assert.equal(nsmCalls - before, 1, 'one company: past the TTL, fetched');
   });
 
   it('ADR-012: /api/figures answers disabled without a database, behind the login', async () => {

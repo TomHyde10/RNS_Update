@@ -28,3 +28,4 @@
 - `as-written-statements.md` — statements as printed, ESEF builder + Claude (ADR-024), 2026-12-21
 - `mcp-add-company.md` — find/add watchlist companies over MCP (ADR-025), 2026-12-21
 - `nsm-concurrency.md` — 8 NSM requests at once, 200-LEI cap removed, 2026-12-21
+- `background-jobs.md` — warm-up, nightly ESEF build, feed from cache (ADR-026), 2026-12-21

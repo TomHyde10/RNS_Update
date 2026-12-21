@@ -52,6 +52,7 @@ const pushStore = require('./lib/pushStore');
 const webPush = require('./lib/webPush');
 const { sendPushForSubscription } = require('./lib/sendPush');
 const mcpServer = require('./lib/mcpServer');
+const backgroundJobs = require('./lib/backgroundJobs');
 
 const PORT = process.env.PORT || 3000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -271,6 +272,12 @@ async function handleRequest(req, res) {
   if (parsed.pathname === '/api/reports') {
     const answer = async (get) => {
       const resolved = resolveReportQuery(get);
+      // ADR-026: a view of several companies is served from the cache however old (the background warm-up
+      // keeps it current); one company's page, or refresh=1 (the Refresh button), refreshes past the TTL.
+      // Companies never cached, or cached too shallow for the window, are still fetched.
+      if (!resolved.error && get('refresh') !== '1' && String(resolved.query.leis || '').split(',').filter(Boolean).length !== 1) {
+        resolved.query.maxAgeMs = Infinity;
+      }
       const { status, body } = resolved.error
         ? { status: resolved.status, body: { error: resolved.error } }
         : await fetchReports(resolved.query);
@@ -876,10 +883,35 @@ async function scheduleNextDigestCheck() {
   }, intervalMs).unref();
 }
 
+// ADR-026: cache warm-up at 07:15 and 13:15 UK on weekdays; ESEF statements built at startup and 02:30 UK.
+// BACKGROUND_JOBS=0 turns both off; they never run under node --test (NODE_TEST_CONTEXT).
+async function enabledCompanies() {
+  return watchlistStore.enabled ? (await watchlistStore.listCompanies()).filter((c) => c.enabled) : watchlist;
+}
+function startBackgroundJobs() {
+  if (process.env.BACKGROUND_JOBS === '0' || process.env.NODE_TEST_CONTEXT) return;
+  backgroundJobs.scheduleAt(['07:15', '13:15'], { weekdaysOnly: true }, async () => {
+    const leis = (await enabledCompanies()).map((c) => c.lei);
+    const t = Date.now();
+    const r = await backgroundJobs.warmCache({ leis, fetchReports });
+    console.log(`Cache warm-up: ${r.companies} companies, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
+  });
+  if (!statementsStore.enabled) return;
+  const buildNight = async () => {
+    const leis = (await enabledCompanies()).filter((c) => c.kind === 'company').map((c) => c.lei);
+    const t = Date.now();
+    const r = await backgroundJobs.buildAllEsef({ leis, plan: mcpServer.extractionPlan, build: mcpServer.buildEsef });
+    console.log(`ESEF build: ${r.companies} companies, ${r.built} filings built, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
+  };
+  buildNight().catch((err) => console.error('ESEF build failed:', err.message || err));
+  backgroundJobs.scheduleAt(['02:30'], {}, buildNight);
+}
+
 server.listen(PORT, () => {
   console.log(`RNS Update running at http://localhost:${PORT}`);
   // MCP_ALLOW_WRITES (ADR-012): says whether Claude is offered save_figures.
   console.log(`MCP figure saving: ${mcpServer.writesAllowed() ? 'on' : 'off'}${mcpServer.writesAllowed() && !figuresStore.enabled ? ' (but no DATABASE_URL)' : ''}`);
+  startBackgroundJobs();
   if (subscriptionStore.enabled || pushStore.enabled) {
     runDueDigests(); // catch up on anything due right after a cold start
     runDuePush();

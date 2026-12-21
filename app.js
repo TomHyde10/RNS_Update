@@ -1471,12 +1471,12 @@ function feedQuery({ leis, days, rss = false }) {
   return params.toString();
 }
 
-async function fetchFilings(leis, days) {
+async function fetchFilings(leis, days, { refresh = false } = {}) {
   // POST: the LEIs go in the body, so the request stays small however long the watchlist.
   const res = await fetch('/api/reports', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(Object.fromEntries(new URLSearchParams(feedQuery({ leis, days })))),
+    body: JSON.stringify({ ...Object.fromEntries(new URLSearchParams(feedQuery({ leis, days }))), ...(refresh ? { refresh: '1' } : {}) }),
   });
   const { ok, status, data } = await parseJsonResponse(res);
   if (!ok) throw new Error(data.error || `HTTP ${status}`);
@@ -1522,7 +1522,9 @@ function isUnseen(filing) {
   return published > trackingSince() && !seenSet.has(filing.key);
 }
 
-async function loadFeed() {
+// refresh: the user asked (Refresh button, Retry), so the server refreshes companies past the cache TTL
+// instead of serving the feed from cache (ADR-026).
+async function loadFeed({ refresh = false } = {}) {
   const leis = activeLeis();
   const kind = state.kind;
   feedData.loading = true;
@@ -1534,7 +1536,7 @@ async function loadFeed() {
     return;
   }
   try {
-    const { filings, meta } = await fetchFilings(leis, state.days);
+    const { filings, meta } = await fetchFilings(leis, state.days, { refresh });
     if (kind !== state.kind) return; // switched kind meanwhile; that load wins
     rememberFcaNames(filings);
     await refreshSeen();
@@ -1604,8 +1606,8 @@ async function loadHistory(lei) {
   }
 }
 
-function reloadCurrent() {
-  loadFeed();
+function reloadCurrent({ refresh = false } = {}) {
+  loadFeed({ refresh });
   if (state.trust) loadHistory(state.trust);
 }
 
@@ -1794,7 +1796,7 @@ function renderFeed() {
   if (data.error) {
     newSection.hidden = true;
     feedEl.innerHTML = `<div class="feed-message feed-error">Couldn't load filings: ${escapeHtml(data.error)}. <button type="button" id="feed-retry">Retry</button></div>`;
-    document.getElementById('feed-retry').addEventListener('click', reloadCurrent);
+    document.getElementById('feed-retry').addEventListener('click', () => reloadCurrent({ refresh: true }));
     return;
   }
   if (!data.loaded) {
@@ -1965,7 +1967,7 @@ function initFeedControls() {
     const step = e.key === 'ArrowRight' ? 1 : tabs.length - 1;
     selectHistoryTab(tabs[(tabs.indexOf(historyTab.tab) + step) % tabs.length]);
   });
-  document.getElementById('refresh').addEventListener('click', reloadCurrent);
+  document.getElementById('refresh').addEventListener('click', () => reloadCurrent({ refresh: true }));
   document.getElementById('export-csv').addEventListener('click', () => { closeMenu(); exportCsv(); });
   document.getElementById('export-figures').addEventListener('click', () => { closeMenu(); exportFigures(); });
   document.getElementById('group-filter').addEventListener('change', (e) => {

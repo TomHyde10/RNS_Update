@@ -349,6 +349,22 @@ above.
 
 ### The persistent NSM cache
 
+**When the feed goes to the NSM** (ADR-026): a view of several companies is
+served from the cache however old it is, and only companies never cached
+(or cached for a shorter window) are fetched. Opening one company refreshes
+it once its cache is older than `NSM_CACHE_TTL_MINUTES`, and the Refresh
+button (↻) refreshes everything on screen. Fresh filings otherwise arrive by
+the background warm-up.
+
+**Background jobs** (`lib/backgroundJobs.js`, UK time):
+- **Cache warm-up**, 07:15 and 13:15 on weekdays: every enabled company,
+  two at a time.
+- **ESEF statements**, at startup and 02:30 daily (needs `DATABASE_URL`):
+  every operating company's ESEF annual reports not yet built, one at a time,
+  as `build_statements` would. A filing that fails is skipped until the next
+  restart. Each run logs a one-line summary.
+- `BACKGROUND_JOBS=0` turns both off.
+
 Whatever asks (the feed, digests, push, MCP), at most 8 NSM requests run at
 once across the whole server (`NSM_CONCURRENCY` in `lib/fetchReports.js`);
 the rest queue. A large watchlist therefore refreshes in waves instead of
@@ -445,6 +461,7 @@ section for full setup steps. Any of these can also be provided as a
 | `DATABASE_URL` | [Persistent cache, shared watchlist/seen tracking](#sharing-data-across-browsers-and-devices-postgres), [automatic digests](#automatic-email-digests), [push](#push-notifications) | Postgres connection string. |
 | `DATABASE_SSL_CA`, `DATABASE_SSL_VERIFY` | — | Only if your Postgres provider's TLS cert isn't in Node's default trust store. |
 | `NSM_CACHE_TTL_MINUTES` | — | Default `10`; `0` disables caching. |
+| `BACKGROUND_JOBS` | — | `0` turns off the cache warm-up and the ESEF statements build (ADR-026). |
 | `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM` | [Automatic email digests](#automatic-email-digests) | Resend account + verified sender. |
 | `NOTIFY_EMAIL_TO` | Email recipient fallback | Required if `APP_PASSWORD` is unset. |
 | `APP_URL` | — | Adds a "manage preferences" link to digest email footers. |
