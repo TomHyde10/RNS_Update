@@ -1045,14 +1045,15 @@ function startBackgroundJobs() {
     if (!targeted && await runEsef(trigger, { leis: companies.map((c) => c.lei), names })) {
       await buildLogStore.setPlannedAt().catch((err) => console.error("Couldn't record the build plan time:", err.message || err));
     }
-    const older = targeted
-      ? (await buildLogStore.listLog({ status: 'failed' })).filter((r) => names[r.lei] && (r.builder_version || 0) < BUILDER_VERSION)
-      : [];
-    const outdated = await statementsStore.outdated(BUILDER_VERSION);
-    const targets = [
-      ...older.map((r) => ({ lei: r.lei, url: r.filing_url, kind: r.kind, period_end: r.period_end, filed: r.filed })),
-      ...outdated.map((r) => ({ lei: r.lei, url: r.filing_url, kind: 'annual', period_end: r.period_end, filed: null })),
-    ];
+    // Each built filing is saved before the next starts (by filing link). A failed rebuild keeps the old row, so the
+    // build log, not the row, says it was already tried with this builder.
+    const targets = backgroundJobs.rebuildTargets({
+      names,
+      failed: targeted ? await buildLogStore.listLog({ status: 'failed' }) : [],
+      outdated: await statementsStore.outdated(BUILDER_VERSION),
+      failedNow: await buildLogStore.failedUrls(BUILDER_VERSION),
+      version: BUILDER_VERSION,
+    });
     if (targets.length) await runEsef(`${trigger} rebuild`, { names, targets });
   };
   // After the startup refresh, so the plans read fresh filings from the cache.

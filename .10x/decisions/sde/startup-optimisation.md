@@ -18,3 +18,6 @@ Audit findings 2-11, after the price feed stalled startup builds.
 
 Tests: 210 pass without a database; 231 with a local Postgres 16. `test/mcpCompanies.test.js` is flaky in database
 mode on the committed code too (passes alone; fails some full runs): not from this change.
+
+## Follow-up (2026-12-21)
+- A statement whose rebuild fails keeps its old row, so it stayed "outdated" and was rebuilt at every startup and 02:30. `rebuildTargets` (lib/backgroundJobs.js) now leaves out filings that already failed with the current builder (`failedUrls(version)`; `listLog` hides them because a row exists). Retry failed and Rebuild with vN still force them.

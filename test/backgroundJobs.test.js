@@ -1,7 +1,7 @@
 // Background jobs (ADR-026): UK-time scheduling, warm-up batching, nightly ESEF build.
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { nextUkTime, refreshAll, refreshStatus, buildAllEsef, failedFilings, esefStatus, pauseEsef, resumeEsef } = require('../lib/backgroundJobs');
+const { nextUkTime, refreshAll, refreshStatus, buildAllEsef, failedFilings, esefStatus, pauseEsef, resumeEsef, rebuildTargets } = require('../lib/backgroundJobs');
 
 describe('nextUkTime', () => {
   it('reads times as UK wall clock in winter (GMT) and summer (BST)', () => {
@@ -187,5 +187,22 @@ describe('retry and rebuild targets (ADR-030)', () => {
     assert.ok(cleared);
     assert.deepEqual(built, [['A', 'old.zip']]);
     assert.deepEqual(failures, [['bad.zip', 2]]);
+  });
+});
+
+describe('rebuildTargets', () => {
+  it('leaves out an outdated statement whose rebuild already failed with this builder, and old failures of unwatched companies', () => {
+    const targets = rebuildTargets({
+      names: { A: 'A plc' },
+      failed: [
+        { lei: 'A', filing_url: 'a-v1.zip', kind: 'annual', period_end: '2023-12-31', filed: '2024-03-01', builder_version: 1 },
+        { lei: 'B', filing_url: 'b-v1.zip', builder_version: 1 },
+        { lei: 'A', filing_url: 'a-v3.zip', builder_version: 3 },
+      ],
+      outdated: [{ lei: 'A', filing_url: 'a-old.zip', period_end: '2024-12-31' }, { lei: 'A', filing_url: 'a-tried.zip', period_end: '2022-12-31' }],
+      failedNow: new Set(['a-tried.zip', 'a-v3.zip']),
+      version: 3,
+    });
+    assert.deepEqual(targets.map((t) => t.url), ['a-v1.zip', 'a-old.zip']);
   });
 });
