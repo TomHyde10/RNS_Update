@@ -249,10 +249,12 @@ describe('frontend (browser)', () => {
     await page.waitForFunction(() => document.querySelectorAll('#feed .filing, #new-list .filing').length === 2);
     assert.equal(await page.textContent('.watchlist-all .watchlist-name'), 'All companies');
     assert.match(await page.getAttribute('#feed-link', 'href'), /exclude=/);
+    // The routine types aren't sent until the toggle asks for them (it reloads).
+    const shown = (n) => page.waitForFunction((k) => document.querySelectorAll('#feed .filing, #new-list .filing').length === k, n);
     await page.check('#show-routine');
-    assert.equal(await total(), 3);
+    await shown(3);
     await page.uncheck('#show-routine');
-    assert.equal(await total(), 2);
+    await shown(2);
     await page.click('.chip[data-type="trading"]');
     assert.equal(await total(), 1);
 

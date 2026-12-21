@@ -362,6 +362,7 @@ above.
 
 **When the server goes to the NSM** (ADR-031): only in the FCA filing
 refresh, at startup (each redeploy) and at 07:15 and 13:15 UK on weekdays.
+At startup, companies refreshed within the last hour are skipped (ADR-036).
 It brings every company on the watchlist up to date, 8 at a time: what's
 new since its last refresh, or its whole history back 8 years (to the NSM's
 start in April 2020) when never cached. While it runs, the page shows a
@@ -376,20 +377,23 @@ is tried again after 15 s, 30 s, 1 min and 2 min before the company counts
 as failed. A timeout or 5xx is an outage, not throttling: that company fails
 at once; the Background jobs panel lists why companies failed. `GET /api/refresh` gives the refresh
 status; the Background jobs panel shows it too. The startup statement build
-waits for the startup refresh.
+waits for the startup refresh, but not for the closing prices, which carry on
+behind the splash while digests, push and builds run (ADR-036).
 
 **Memory**: with `DATABASE_URL`, filings aren't held in memory; each request reads its date window from
 Postgres (ADR-032). Without a database, memory is the only copy and holds everything.
 
 **Background jobs** (`lib/backgroundJobs.js`, UK time):
 - **FCA filing refresh**, at startup and 07:15 and 13:15 on weekdays (above).
-- **ESEF statements**, at startup and 02:30 daily (needs `DATABASE_URL`):
+- **ESEF statements**, at 02:30 daily (needs `DATABASE_URL`):
   every operating company's ESEF annual reports not yet built, one at a time,
   as `build_statements` would. Filings already saved are never rebuilt. What
   can't be completed goes in the `build_log` table (read with MCP
-  `get_build_log`): a filing that fails isn't retried by this job (ask Claude
-  to retry it), and filings only Claude can read are listed there too. Each
-  run logs a one-line summary.
+  `get_build_log`): a filing that fails isn't retried by this job until the
+  builder version goes up (or ask Claude to retry it), and filings only Claude
+  can read are listed there too. Startup builds only statements and failures
+  from an older builder version, without planning every company (ADR-036).
+  Each run logs a one-line summary.
 - `BACKGROUND_JOBS=0` turns both off.
 
 Whatever asks (the feed, digests, push, MCP), at most 8 NSM requests run at
@@ -414,9 +418,6 @@ What reaches the FCA, per company:
 - **A refresh:** one small request for the newest filings; only new or changed ones are written. A company
   never cached (or cached shallower) gets one full fetch, a few pages of 1,000.
 
-The old `nsm_cache` table (one JSON array per company) is copied across, one company at a time, the first
-time each company is asked for after the ADR-032 deploy, then never read again. Once the deploy is confirmed
-it can be dropped by hand: `DROP TABLE IF EXISTS nsm_cache;`.
 
 This is a plain `pg.Pool` connection over TLS with the server's certificate
 verified by default. If your provider's certificate isn't in Node's
@@ -492,7 +493,7 @@ section for full setup steps. Any of these can also be provided as a
 | `MCP_TOKEN` | [Connecting Claude (MCP)](#connecting-claude-mcp) | Long random value, sent by Claude in a header. |
 | `MCP_ALLOW_WRITES` | [Key figures](#key-figures) | `1` (or `true`) lets Claude save key figures through MCP. Off by default. Needs `DATABASE_URL`. Env var or secret file; the startup log says "MCP figure saving: on". |
 | `MCP_ALLOWED_IPS` | [Connecting Claude (MCP)](#connecting-claude-mcp) | IPs/CIDRs allowed to call `/mcp`. Default: Anthropic's outbound ranges. `any` turns the check off. |
-| `EODHD_API_KEY` | Closing prices (ADR-034) | EODHD key with bulk downloads (not on the free plan). Env var or secret file. Prices are filled behind the splash screen at each filing refresh: every empty weekday of the last 5 years (about 100 calls a weekday), 2 calls per new company for 5 years of history and splits, and a split check on any 20% move; moves are split-adjusted; each company's history is fetched once (logged in `price_codes`), and a run stops at 2,000 calls (ADR-035) and shown in the sidebar, company page, feed and MCP `get_prices`. Check coverage with `node scripts/eodhd-check.js`. |
+| `EODHD_API_KEY` | Closing prices (ADR-034) | EODHD key with bulk downloads (not on the free plan). Env var or secret file. Prices are filled behind the splash screen at each filing refresh: every empty weekday of the last 5 years (about 100 calls a weekday), 2 calls per new company for 5 years of history and splits, and a split check on any 20% move; moves are split-adjusted; each company's history is fetched once (logged in `price_codes`), and a run stops at 2,000 calls (ADR-035) and shown in the sidebar, company page, feed and MCP `get_prices`. Coverage shows in Background jobs. |
 | `SECRET_FILE_DIR` | — | Default `/etc/secrets`; see [secret files](#secret-files-instead-of-secret-variables). |
 
 ## API integration notes: the NSM search

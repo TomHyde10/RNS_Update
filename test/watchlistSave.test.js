@@ -12,7 +12,7 @@ describe('watchlist saves keep companies added elsewhere', { skip: !TEST_DATABAS
   const C = 'CCCCCCCCCCCCCCCCCC03';
   let saved;
   before(async () => { saved = await store.listCompanies(); await store.replaceCompanies([{ lei: A, name: 'A' }, { lei: B, name: 'B' }]); });
-  after(async () => { await store.replaceCompanies(saved); await require('../lib/figuresStore').getPool().end(); });
+  after(async () => { await store.replaceCompanies(saved); await require('../lib/db').getPool().end(); });
 
   it('deletes only the removed LEIs', async () => {
     await store.addCompany({ lei: C, name: 'C', kind: 'company' }); // Claude's add_company after the page loaded

@@ -129,7 +129,7 @@ describe('build log (ADR-029)', () => {
     failedFilings.clear();
     const calls = [];
     const log = {
-      failedUrls: async () => new Set(['old-bad.zip']),
+      failedUrls: async (version) => { calls.push(['failedUrls', version]); return new Set(['old-bad.zip']); },
       recordPlan: async (lei, filings) => { calls.push(['plan', lei, filings.length]); if (lei === 'B') throw new Error('db down'); },
       recordFailure: async (lei, f, error) => calls.push(['failed', lei, f.url, error]),
       recordPlanFailure: async (lei, error) => calls.push(['plan_failed', lei, error]),
@@ -146,12 +146,12 @@ describe('build log (ADR-029)', () => {
     const realError = console.error;
     console.error = () => {};
     try {
-      assert.deepEqual(await buildAllEsef({ leis: ['A', 'B', 'C'], plan, build, log }), { companies: 3, built: 1, failed: 1 });
+      assert.deepEqual(await buildAllEsef({ leis: ['A', 'B', 'C'], plan, build, log, version: 3 }), { companies: 3, built: 1, failed: 1 });
     } finally {
       console.error = realError;
     }
     assert.deepEqual(built, ['A.zip'], 'old-bad.zip is never retried');
-    assert.deepEqual(calls, [['plan', 'A', 3], ['plan', 'B', 3], ['failed', 'B', 'B.zip', 'unreadable'], ['plan_failed', 'C', 'NSM 503']]);
+    assert.deepEqual(calls, [['failedUrls', 3], ['plan', 'A', 3], ['plan', 'B', 3], ['failed', 'B', 'B.zip', 'unreadable'], ['plan_failed', 'C', 'NSM 503']]);
   });
 });
 

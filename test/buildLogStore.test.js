@@ -13,7 +13,7 @@ describe('lib/buildLogStore.js', { skip: !TEST_DATABASE_URL }, () => {
   before(async () => {
     log = require('../lib/buildLogStore');
     statementsStore = require('../lib/statementsStore');
-    pool = require('../lib/figuresStore').getPool();
+    pool = require('../lib/db').getPool();
     await log.listLog(); // creates the tables
     await pool.query('DELETE FROM build_log WHERE lei = $1', [LEI]);
     await pool.query('DELETE FROM reported_statements WHERE lei = $1', [LEI]);
@@ -38,6 +38,9 @@ describe('lib/buildLogStore.js', { skip: !TEST_DATABASE_URL }, () => {
     assert.equal(rows[0].attempts, 2);
     assert.equal(rows[0].error, 'still unreadable');
     assert.ok((await log.failedUrls()).has('z.zip'));
+    assert.ok(!(await log.failedUrls(2)).has('z.zip'), 'a failure by an older (unrecorded) builder is tried again');
+    await log.recordFailure(LEI, { url: 'z.zip', kind: 'annual', period_end: '2025-02-22', filed: '2025-05-01' }, 'still unreadable', 2);
+    assert.ok((await log.failedUrls(2)).has('z.zip'), 'but not once the current builder has failed it');
     // Next plan: the half-year is gone (say, now listed under another URL); failures stay.
     await log.recordPlan(LEI, [{ url: 'a.pdf', status: 'claude_must_read', kind: 'annual' }]);
     rows = await log.listLog({ leis: [LEI] });

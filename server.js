@@ -8,7 +8,7 @@ const { URL } = require('url');
 const crypto = require('crypto');
 const zlib = require('zlib');
 
-// Secret files must load before the lib/ requires below (cacheStore reads
+// Secret files must load before the lib/ requires below (lib/db.js reads
 // DATABASE_URL at load time).
 require('./lib/secretFiles');
 
@@ -36,6 +36,7 @@ const { sendPushForSubscription } = require('./lib/sendPush');
 const mcpServer = require('./lib/mcpServer');
 const backgroundJobs = require('./lib/backgroundJobs');
 const buildLogStore = require('./lib/buildLogStore');
+const cacheStore = require('./lib/cacheStore');
 const priceStore = require('./lib/priceStore');
 const prices = require('./lib/prices');
 const { BUILDER_VERSION } = require('./lib/esef');
@@ -522,6 +523,7 @@ async function handleRequest(req, res) {
         const companies = Array.isArray(body.removed)
           ? await watchlistStore.saveCompanies(valid, body.removed.filter((l) => typeof l === 'string').map((l) => l.toUpperCase()))
           : await watchlistStore.replaceCompanies(valid);
+        codesCache = null;
         // ADR-031: a newly added company's filings are fetched at once, not at the next scheduled refresh.
         for (const c of valid.filter((x) => !before.has(x.lei))) {
           refreshCompany(c.lei).catch((err) => console.error(`Fetching ${c.lei} failed:`, err.message || err));
@@ -923,15 +925,22 @@ function startDigestTimer() {
 let esefSchedule = null;
 let refreshSchedule = null;
 const allCompanies = async () => (watchlistStore.enabled ? watchlistStore.listCompanies() : watchlist);
+// A redeploy shortly after a refresh skips the companies fetched within the hour (they'd only be re-asked for nothing).
+const STARTUP_FRESH_MS = 60 * 60 * 1000;
 async function refreshFilings(trigger) {
-  const leis = (await allCompanies()).map((c) => c.lei);
+  let leis = (await allCompanies()).map((c) => c.lei);
+  if (trigger === 'startup') {
+    const states = await cacheStore.getStates(leis).catch(() => new Map());
+    leis = leis.filter((lei) => !(states.get(lei) && Date.now() - states.get(lei).fetchedAt < STARTUP_FRESH_MS));
+  }
   // Read before the refresh so the price step starts the moment it ends: no gap for the splash to lift in.
   const codes = prices.enabled() ? await codesByLei().catch(() => new Map()) : new Map();
   const t = Date.now();
   const r = await backgroundJobs.refreshAll({ leis, refreshCompany, trigger });
   if (!r) return;
   console.log(`FCA refresh (${trigger}): ${r.companies} companies, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
-  await updatePrices(trigger, codes); // behind the splash, like the filings (ADR-034)
+  // Not awaited: the splash still covers it (refreshState), but digests, push and the startup builds don't wait on EODHD.
+  updatePrices(trigger, codes);
   await runDueDigests({ immediate: true });
   await runDuePush();
 }
@@ -947,9 +956,16 @@ async function updatePrices(trigger, codes) {
   }
 }
 
-// Watched companies' EODHD codes: Map(lei -> code), companies without a ticker left out.
-async function codesByLei() {
-  return new Map((await mcpServer.listCompanies()).filter((c) => c.ticker).map((c) => [c.lei, prices.eodhdCode(c.ticker)]));
+// Watched companies' EODHD codes: Map(lei -> code), companies without a ticker left out. Read on every feed page,
+// so kept a minute; a save from the page clears it (an MCP add_company shows within the minute).
+let codesCache = null;
+function codesByLei() {
+  if (!codesCache || Date.now() - codesCache.at > 60 * 1000) {
+    const map = mcpServer.listCompanies().then((list) => new Map(list.filter((c) => c.ticker).map((c) => [c.lei, prices.eodhdCode(c.ticker)])));
+    codesCache = { at: Date.now(), map };
+    map.catch(() => { if (codesCache && codesCache.map === map) codesCache = null; });
+  }
+  return codesCache.map;
 }
 
 // Each report gets `price`: the close and move on its trading day (ADR-034), when stored.
@@ -998,15 +1014,22 @@ function startBackgroundJobs() {
       if (r) console.log(`ESEF build (${trigger}): ${r.companies} companies, ${r.built} filings built, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
     });
   };
+  // ADR-036: 02:30 plans every company (new filings); startup builds only what's known to need it: statements and
+  // failures from an older builder. A Rebuild cut short (a restart loses the run and any pause) finishes here too.
   buildNight = async (trigger = 'nightly') => {
     const companies = (await enabledCompanies()).filter((c) => c.kind === 'company');
     const names = Object.fromEntries(companies.map((c) => [c.lei, c.name || c.lei]));
-    await runEsef(trigger, { leis: companies.map((c) => c.lei), names });
-    // A Rebuild cut short (a restart loses the run and any pause) carries on here, so it always finishes.
+    const startup = trigger === 'startup';
+    if (!startup) await runEsef(trigger, { leis: companies.map((c) => c.lei), names });
+    const older = startup
+      ? (await buildLogStore.listLog({ status: 'failed' })).filter((r) => names[r.lei] && (r.builder_version || 0) < BUILDER_VERSION)
+      : [];
     const outdated = await statementsStore.outdated(BUILDER_VERSION);
-    if (outdated.length) {
-      await runEsef(`${trigger} rebuild`, { names, targets: outdated.map((r) => ({ lei: r.lei, url: r.filing_url, kind: 'annual', period_end: r.period_end, filed: null })) });
-    }
+    const targets = [
+      ...older.map((r) => ({ lei: r.lei, url: r.filing_url, kind: r.kind, period_end: r.period_end, filed: r.filed })),
+      ...outdated.map((r) => ({ lei: r.lei, url: r.filing_url, kind: 'annual', period_end: r.period_end, filed: null })),
+    ];
+    if (targets.length) await runEsef(`${trigger} rebuild`, { names, targets });
   };
   // After the startup refresh, so the plans read fresh filings from the cache.
   Promise.all([startupRefresh, buildLogStore.getPaused()

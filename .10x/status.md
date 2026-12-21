@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Price feed (EODHD, ADR-034) built and tested locally; not pushed. ESEF builder v2 on main.
+**Phase:** Startup optimisation (ADR-036) built and tested locally; not pushed. Price feed on main.
 **Last updated:** 2026-12-21
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -19,6 +19,13 @@ Remove the tag once the user confirms or corrects each one.
 | `ticker-sidebar` | Ticker-only sidebar, feed fills width (supersedes ADR-016 cap) | Built + verified; on main, awaiting deploy |
 | `mcp-endpoint` | Read-only MCP server for Claude at `/mcp/<token>` | Live, 2026-12-19 |
 | `gilt-ladder` | Gilt ladder planner | Removed 2026-12-19 (ADR-005); `gilt_plans` table left in Postgres |
+
+## Startup optimisation (2026-12-21, ADR-036)
+- [x] Request timeout and 5-minute limit on the price run (55020cb)
+- [x] Shared pool, fresh companies skipped at startup, prices not awaited, targeted startup build, old-builder failures retried
+- [x] Routine filings left out server-side; ticker map cached; eodhd-check script and nsm_cache copy deleted
+- [ ] Push and deploy; check the startup log shows an ESEF build within minutes, and the 268 v1 failures retried
+- [ ] User drops `nsm_cache` (`DROP TABLE IF EXISTS nsm_cache;`)
 
 ## Price feed (2026-12-21, ADR-034)
 - [x] Coverage tested on Northflank: 365 of 367 watchlist tickers on EODHD; PAC missing; 4 listings in USD/EUR

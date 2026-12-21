@@ -1457,7 +1457,8 @@ function feedQuery({ leis, days, rss = false }) {
   // RSS can't filter "Other" by category, so All and Other both get every type.
   if (rss && chip && chip.categories) params.set('categories', chip.categories.join(','));
   else params.set('all', '1');
-  if (rss && hiddenRoutineTypes().length) params.set('exclude', hiddenRoutineTypes().join(','));
+  // Hidden routine types aren't sent at all (most of a big company's filings); the toggle reloads.
+  if (hiddenRoutineTypes().length) params.set('exclude', hiddenRoutineTypes().join(','));
   return params.toString();
 }
 
@@ -1545,6 +1546,8 @@ const priceTitle = (p) => `Close ${shortDate(p.date)}: ${formatClose(p)}${p.chan
 async function loadFeed() {
   const leis = activeLeis();
   const kind = state.kind;
+  const routine = showRoutine();
+  const current = () => kind === state.kind && routine === showRoutine(); // else a newer load wins
   feedData.loading = true;
   feedData.error = null;
   if (!state.trust) renderFeed();
@@ -1557,15 +1560,15 @@ async function loadFeed() {
     const pricesLoaded = loadPrices();
     const { filings, meta } = await fetchFilings(leis, state.days);
     await pricesLoaded;
-    if (kind !== state.kind) return; // switched kind meanwhile; that load wins
+    if (!current()) return;
     rememberFcaNames(filings);
     await refreshSeen();
     Object.assign(feedData, { filings, meta, loaded: true });
     document.getElementById('last-updated').textContent = `Updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
   } catch (err) {
-    if (kind === state.kind) feedData.error = err.message || String(err);
+    if (current()) feedData.error = err.message || String(err);
   } finally {
-    if (kind === state.kind) {
+    if (current()) {
       feedData.loading = false;
       renderAll();
     }
@@ -1604,16 +1607,18 @@ async function loadHistory(lei) {
   Object.assign(historyData, { lei, filings: [], meta: null, loaded: false, error: null, loading: true });
   loadHistoryFigures(lei); // not awaited: the filings don't wait for figures
   renderAll();
+  const routine = showRoutine();
+  const current = () => historyData.lei === lei && routine === showRoutine(); // else a newer load wins
   try {
     const { filings, meta } = await fetchFilings([lei], historyDays());
-    if (historyData.lei !== lei) return; // another trust was picked meanwhile
+    if (!current()) return;
     rememberFcaNames(filings);
     await refreshSeen();
     Object.assign(historyData, { filings, meta, loaded: true });
   } catch (err) {
-    if (historyData.lei === lei) historyData.error = err.message || String(err);
+    if (current()) historyData.error = err.message || String(err);
   } finally {
-    if (historyData.lei === lei) historyData.loading = false;
+    if (current()) historyData.loading = false;
     renderAll();
   }
 }
@@ -1929,6 +1934,7 @@ function initFeedControls() {
   routine.addEventListener('change', () => {
     localStorage.setItem(ROUTINE_KEY, routine.checked ? '1' : '0');
     renderAll();
+    reloadCurrent();
   });
 
   const chipsEl = document.getElementById('type-chips');

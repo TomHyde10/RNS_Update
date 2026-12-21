@@ -1,0 +1,44 @@
+// The closing-price store (ADR-034/035), against a real database (TEST_DATABASE_URL only). Dates are in January
+// 2001 so they can't meet real closes.
+const { it, after } = require('node:test');
+const assert = require('node:assert/strict');
+
+const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
+if (TEST_DATABASE_URL) process.env.DATABASE_URL = TEST_DATABASE_URL;
+const skip = !TEST_DATABASE_URL;
+
+const CODE = 'ZZPRICETEST.LSE';
+const store = require('../lib/priceStore');
+const pool = () => require('../lib/db').getPool();
+
+after(async () => {
+  if (skip) return;
+  await pool().query('DELETE FROM price_closes WHERE code = $1', [CODE]);
+  await pool().query('DELETE FROM price_splits WHERE code = $1', [CODE]);
+  await pool().query("DELETE FROM price_days WHERE date BETWEEN '2001-01-01' AND '2001-01-31'");
+  await pool().end();
+});
+
+const close = (date, value) => ({ code: CODE, date, close: value, volume: 1000, currency: 'GBX' });
+
+it('adjusts the move on a split day, and a recorded split stops the split check', { skip }, async () => {
+  await store.saveCloses([close('2001-01-08', 680), close('2001-01-09', 345)]);
+  assert.deepEqual(await store.bigMoves([CODE], ['2001-01-09'], 20), [{ code: CODE, date: '2001-01-09' }]);
+  await store.saveSplits([{ code: CODE, date: '2001-01-09', ratio: 2 }]); // 2-for-1
+  assert.deepEqual(await store.bigMoves([CODE], ['2001-01-09'], 20), []);
+  const rows = await store.closes([CODE], '2001-01-08', '2001-01-09', 10);
+  assert.deepEqual(rows.map((r) => [r.date, r.close, r.change_p]), [['2001-01-08', 680, null], ['2001-01-09', 345, 1.47]]);
+});
+
+it('lists empty weekdays but not ones already answered for (a bank holiday)', { skip }, async () => {
+  await store.saveCloses([close('2001-01-10', 350), close('2001-01-12', 352), close('2001-01-16', 360)]);
+  assert.deepEqual(await store.missingDays('2001-01-08', '2001-01-16'), ['2001-01-11', '2001-01-15']);
+  await store.markDays(['2001-01-15']);
+  assert.deepEqual(await store.missingDays('2001-01-08', '2001-01-16'), ['2001-01-11']);
+});
+
+it('reads a weekend filing against the next trading day, moved from the close before', { skip }, async () => {
+  const found = await store.reactions([{ code: CODE, day: '2001-01-13' }]); // a Saturday; Monday the 15th was a holiday
+  assert.deepEqual(found.get(`${CODE}|2001-01-13`), { date: '2001-01-16', close: 360, change_p: 2.27, currency: 'GBX' });
+  assert.deepEqual((await store.latest([CODE])).get(CODE).date, '2001-01-16');
+});
