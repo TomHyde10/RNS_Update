@@ -377,9 +377,16 @@ async function handleRequest(req, res) {
     if (statementsStore.enabled) {
       try { outdated = await statementsStore.outdated(BUILDER_VERSION); } catch (err) { console.error('Loading outdated statements failed:', err.message || err); }
     }
+    let coverage = null;
+    if (prices.enabled()) {
+      try {
+        const codes = [...new Set((await codesByLei()).values())];
+        coverage = { companies: codes.length, ...(await priceStore.coverage(codes)) };
+      } catch (err) { console.error('Loading price coverage failed:', err.message || err); }
+    }
     sendJson(req, res, 200, {
       refresh: refreshState(),
-      prices: { enabled: prices.enabled(), running: prices.status.running, last: prices.status.last },
+      prices: { enabled: prices.enabled(), running: prices.status.running, last: prices.status.last, coverage },
       enabled: Boolean(statementsStore.enabled && esefSchedule),
       esef: {
         running, last, failed, paused, next: esefSchedule && esefSchedule.next,

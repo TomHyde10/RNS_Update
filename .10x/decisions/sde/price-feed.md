@@ -27,3 +27,6 @@ the wrong listing (one ETF match) still shows that listing's price, flagged in t
   lifts between the two; `/api/refresh` reports the price step as `step: 'prices'`.
 - Tests: fake store and EODHD covering first run, short gap (bulk), unpublished newest day, long gap (per code),
   split check. SQL re-checked on Postgres 16 (split day 680p -> 345p on 2-for-1 shows +1.47%).
+- `price_codes` history log (code, history_from, fetched_at, row_count); backfill reads it. 2,000-call limit per
+  run (`maxCalls`), stops cleanly and resumes next refresh. `/api/jobs` returns coverage; panel shows it.
+  Tests: empty-history code fetched once; limit stops and resumes. SQL checked on Postgres 16.

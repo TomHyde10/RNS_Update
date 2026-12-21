@@ -2114,6 +2114,11 @@ function priceParts(job) {
   const parts = ['<h3>Closing prices</h3>'];
   if (!job.enabled) return [...parts, '<p>Off: needs EODHD_API_KEY and the database.</p>'];
   if (job.running) parts.push(`<p><strong>Now:</strong> Updating · started ${escapeHtml(jobTime(job.running.started))}</p>`);
+  const cov = job.coverage;
+  if (cov) {
+    parts.push(`<p><strong>Coverage:</strong> ${cov.withHistory} of ${companiesCount(cov.companies)} have prices${cov.from && cov.to ? ` from ${escapeHtml(shortDate(cov.from))} to ${escapeHtml(shortDate(cov.to))}` : ''}${
+      cov.noData.length ? ` · no prices on EODHD: ${escapeHtml(cov.noData.join(', '))}` : ''}</p>`);
+  }
   const last = job.last;
   if (!last) return [...parts, job.running ? '' : '<p>No update yet: runs after the next filing refresh.</p>'];
   const days = last.days.length > 3 ? `${last.days.length} days filled` : last.days.length ? `days ${last.days.map(shortDate).join(', ')}` : '';

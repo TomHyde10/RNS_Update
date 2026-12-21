@@ -29,11 +29,13 @@ describe('weekdays', () => {
 
 // A fake store over arrays, with missingDays/bigMoves computed the way the SQL does.
 function fakeStore(closes = [], days = []) {
-  const db = { closes: [...closes], splits: [], days: new Set(days) };
+  // Codes with stored closes count as already logged, as after their backfill.
+  const db = { closes: [...closes], splits: [], days: new Set(days), logged: new Map(closes.map((r) => [r.code, 1])) };
   const key = (r) => `${r.code}|${r.date}`;
   return {
     db,
-    codesWithRows: async (codes) => new Set(db.closes.map((r) => r.code).filter((c) => codes.includes(c))),
+    loggedCodes: async (codes) => new Set(codes.filter((c) => db.logged.has(c))),
+    logCode: async ({ code, rows }) => { db.logged.set(code, rows); },
     missingDays: async (from, to) => weekdays(from, to).filter((d) => !db.days.has(d) && !db.closes.some((r) => r.date === d)),
     saveCloses: async (rows) => { const m = new Map(db.closes.map((r) => [key(r), r])); rows.forEach((r) => m.set(key(r), r)); db.closes = [...m.values()]; return rows.length; },
     saveSplits: async (rows) => { db.splits.push(...rows); return rows.length; },
@@ -96,6 +98,30 @@ describe('update', () => {
     assert.ok(store.db.days.has('2021-12-27')); // a day no code had: answered for
     assert.equal(store.db.closes.find((r) => r.code === 'CPG').currency, 'USD');
     assert.equal(status.last, run);
+    assert.equal(store.db.logged.get('MRCH'), 2);
+  });
+
+  it('logs a code EODHD has no prices for, so its history is never fetched again', async () => {
+    const store = fakeStore([{ code: 'MRCH', date: '2026-12-21', close: 683 }], weekdays(from, '2026-12-20'));
+    const api = fakeApi({ MRCH: { '2026-12-21': 683 } }); // CPG listed, but no prices
+    const first = await update({ codes: ['MRCH', 'CPG'], now, get: api.get, store });
+    assert.equal(first.calls, 3); // symbol list, CPG closes, CPG splits
+    assert.equal(store.db.logged.get('CPG'), 0);
+    const again = await update({ codes: ['MRCH', 'CPG'], now, get: api.get, store });
+    assert.equal(again.calls, 0);
+  });
+
+  it('stops at the per-run call limit and carries on next run', async () => {
+    const store = fakeStore();
+    const api = fakeApi({ MRCH: { '2026-12-21': 683 }, CPG: { '2026-12-21': 36 } });
+    const run = await update({ codes: ['MRCH', 'CPG'], now, get: api.get, store, maxCalls: 4 });
+    assert.equal(run.capped, true);
+    assert.equal(run.calls, 4); // list, both closes, MRCH splits; CPG splits would pass the limit
+    assert.match(run.errors[0], /4-call limit/);
+    assert.equal(store.db.logged.size, 1);
+    const next = await update({ codes: ['MRCH', 'CPG'], now, get: api.get, store, maxCalls: 4 });
+    assert.equal(next.capped, false);
+    assert.equal(store.db.logged.size, 2);
   });
 
   it('fills a short gap with one whole-exchange call per day', async () => {
