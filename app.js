@@ -101,6 +101,9 @@ let watchlistCache = [];
 // LEI -> default ticker from config/tickers.js (via /api/watchlist), used
 // when a company's own ticker is blank.
 let defaultTickers = {};
+// ADR-037: drafted GICS sectors by LEI (config/sectors.js) and the 11 sector names, from /api/watchlist.
+let defaultSectors = {};
+let SECTORS = [];
 let watchlistBackend = 'local';
 
 function loadWatchlist() {
@@ -201,6 +204,8 @@ async function mergeDefaultsIntoWatchlist() {
       defaultTickers = Object.fromEntries(Object.entries(data.tickers)
         .filter(([lei, t]) => LEI_RE.test(lei) && typeof t === 'string' && TICKER_RE.test(t)));
     }
+    if (data.sectors && typeof data.sectors === 'object') defaultSectors = data.sectors;
+    if (Array.isArray(data.sectorList)) SECTORS = data.sectorList.filter((s) => typeof s === 'string');
     const companies = Array.isArray(data.companies) ? data.companies : [];
     const defaults = companies
       .filter((c) => c && typeof c.lei === 'string' && LEI_RE.test(c.lei.toUpperCase()))
@@ -530,6 +535,43 @@ function getGroups() {
   return [...groups].sort((a, b) => a.localeCompare(b));
 }
 
+// GICS sector (ADR-037): the company's own, else the drafted default, else Financials for a trust.
+function sectorOf(company) {
+  if (!company) return '';
+  return company.sector || defaultSectors[company.lei] || (kindOf(company) === 'company' ? '' : 'Financials');
+}
+function sectorFor(lei) {
+  return sectorOf(loadWatchlist().find((c) => c.lei === lei));
+}
+function setCompanySector(lei, sector) {
+  const watchlist = loadWatchlist();
+  const company = watchlist.find((c) => c.lei === lei);
+  if (!company) return;
+  company.sector = SECTORS.includes(sector) ? sector : '';
+  saveWatchlist(watchlist);
+}
+
+// The sidebar's sector view: 'all' (flat), '__by' (under sector headings) or one sector (watchlist and feed).
+const SECTOR_VIEW_KEY = 'rns-sector-view';
+function loadSectorView() {
+  return localStorage.getItem(SECTOR_VIEW_KEY) || 'all';
+}
+function sectorMatches(lei) {
+  const view = loadSectorView();
+  return view === 'all' || view === '__by' || sectorFor(lei) === view;
+}
+function renderSectorOptions() {
+  const select = document.getElementById('sector-filter');
+  if (!select) return;
+  const present = new Set(loadWatchlist().filter((c) => kindOf(c) === state.kind).map(sectorOf).filter(Boolean));
+  const list = SECTORS.filter((s) => present.has(s));
+  const current = loadSectorView();
+  select.innerHTML = '<option value="all">All sectors</option><option value="__by">By sector</option>'
+    + list.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+  select.value = current === 'all' || current === '__by' || list.includes(current) ? current : 'all';
+  if (select.value !== current) localStorage.setItem(SECTOR_VIEW_KEY, select.value);
+}
+
 function companyGroupByLei() {
   return new Map(loadWatchlist().map((c) => [c.lei, (c.group || '').trim()]));
 }
@@ -577,6 +619,10 @@ function renderEditCompanyList() {
       <input type="text" class="edit-company-name" data-lei="${escapeHtml(company.lei)}" placeholder="${escapeHtml(displayName(company.lei))}" value="${escapeHtml(company.name || '')}" aria-label="Name" title="Name - leave empty to use the FCA's" />
       <input type="text" class="edit-company-ticker" data-lei="${escapeHtml(company.lei)}" placeholder="${escapeHtml(defaultTickers[company.lei] || 'Ticker')}" aria-label="Ticker" title="LSE ticker - shown in the watchlist and matched by search" maxlength="12" value="${escapeHtml(normaliseTicker(company.ticker))}" />
       <input type="text" class="edit-company-group" data-lei="${escapeHtml(company.lei)}" list="${groupListId}" placeholder="Group…" title="Sector/portfolio group - used to filter the report list and build views" value="${escapeHtml(company.group || '')}" />
+      <select class="edit-company-sector" data-lei="${escapeHtml(company.lei)}" aria-label="GICS sector" title="GICS sector - leave on Default to use the drafted one">
+        <option value="">Default${sectorOf({ ...company, sector: '' }) ? `: ${escapeHtml(sectorOf({ ...company, sector: '' }))}` : ''}</option>
+        ${SECTORS.map((s) => `<option value="${escapeHtml(s)}"${company.sector === s ? ' selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+      </select>
       <span class="lei">${escapeHtml(company.lei)}</span>
       <button type="button" class="history-company" data-lei="${escapeHtml(company.lei)}" data-name="${escapeHtml(displayName(company.lei, company.name))}" aria-label="Filing history" title="Filing history">&#128337;</button>
       <button type="button" class="remove-company" data-lei="${escapeHtml(company.lei)}" aria-label="Remove ${escapeHtml(displayName(company.lei, company.name))}" title="Remove">&times;</button>
@@ -602,6 +648,14 @@ function renderEditCompanyList() {
   listEl.querySelectorAll('.edit-company-ticker').forEach((input) => {
     input.addEventListener('change', () => {
       input.value = setCompanyTicker(input.dataset.lei, input.value);
+      renderAll();
+    });
+  });
+
+  listEl.querySelectorAll('.edit-company-sector').forEach((select) => {
+    select.addEventListener('change', () => {
+      setCompanySector(select.dataset.lei, select.value);
+      renderSectorOptions();
       renderAll();
     });
   });
@@ -964,7 +1018,7 @@ async function importWatchlistFile(file) {
 
     const valid = parsed
       .filter((c) => c && typeof c.lei === 'string' && LEI_RE.test(c.lei.toUpperCase()))
-      .map((c) => ({ lei: c.lei.toUpperCase(), name: (c.name || '').trim(), kind: kindOf(c) }));
+      .map((c) => ({ lei: c.lei.toUpperCase(), name: (c.name || '').trim(), kind: kindOf(c), sector: SECTORS.includes(c.sector) ? c.sector : '' }));
 
     if (valid.length === 0) {
       statusEl.textContent = 'No valid entries found in that file (expected {"lei": "...", "name": "..."} objects).';
@@ -1653,7 +1707,8 @@ function chipAndGroupFiltered(filings, { applyGroup }) {
   const groupByLei = applyGroup && groupFilter !== 'all' ? companyGroupByLei() : null;
   return filings.filter((f) => (state.type === 'all' || chipFor(f.category) === state.type)
     && !isHiddenRoutine(f)
-    && (!groupByLei || groupMatches(f.lei, groupByLei, groupFilter)));
+    && (!groupByLei || groupMatches(f.lei, groupByLei, groupFilter))
+    && (!applyGroup || sectorMatches(f.lei)));
 }
 
 function visibleFilings() {
@@ -1675,16 +1730,19 @@ function unseenCountsByLei() {
 }
 
 function renderWatchlist() {
+  renderSectorOptions(); // the sectors present depend on the kind and the watchlist
   const listEl = document.getElementById('watchlist-list');
   const groupFilter = loadGroupFilter();
   const groupByLei = companyGroupByLei();
   const ofKind = loadWatchlist().filter((c) => kindOf(c) === state.kind);
   const companies = ofKind
     .filter(isCompanyEnabled)
-    .filter((c) => groupMatches(c.lei, groupByLei, groupFilter))
-    .map((c) => ({ lei: c.lei, name: displayName(c.lei, c.name), ticker: tickerFor(c.lei), price: priceByLei.get(c.lei) }))
+    .filter((c) => groupMatches(c.lei, groupByLei, groupFilter) && sectorMatches(c.lei))
+    .map((c) => ({ lei: c.lei, name: displayName(c.lei, c.name), ticker: tickerFor(c.lei), price: priceByLei.get(c.lei), sector: sectorOf(c) }))
     // The default sidebar shows tickers only (ADR-017), so sort by what's shown; no ticker → name.
     .sort((a, b) => (a.ticker || a.name).localeCompare(b.ticker || b.name));
+  const bySector = loadSectorView() === '__by';
+  if (bySector) companies.sort((a, b) => (a.sector || '~').localeCompare(b.sector || '~'));
   const counts = unseenCountsByLei();
   const total = companies.reduce((sum, c) => sum + (counts.get(c.lei) || 0), 0);
   const paused = ofKind.filter((c) => !isCompanyEnabled(c)).length;
@@ -1699,7 +1757,9 @@ function renderWatchlist() {
     return;
   }
   listEl.innerHTML = item(null, currentKind().all, total, ' watchlist-all')
-    + companies.map((c) => item(c.lei, c.name, counts.get(c.lei) || 0, '', c.ticker, c.price)).join('')
+    + companies.map((c, i) => (bySector && (i === 0 || companies[i - 1].sector !== c.sector)
+      ? `<li class="watchlist-sector" role="presentation">${escapeHtml(c.sector || 'No sector')}</li>` : '')
+      + item(c.lei, c.name, counts.get(c.lei) || 0, '', c.ticker, c.price)).join('')
     + (paused ? `<li class="hint watchlist-paused">${paused} paused (Menu → Edit companies)</li>` : '');
   listEl.querySelectorAll('.watchlist-item').forEach((btn) => {
     btn.addEventListener('click', () => selectTrust(btn.dataset.lei || null));
@@ -2006,6 +2066,10 @@ function initFeedControls() {
   document.getElementById('export-figures').addEventListener('click', () => { closeMenu(); exportFigures(); });
   document.getElementById('group-filter').addEventListener('change', (e) => {
     saveGroupFilter(e.target.value);
+    renderAll();
+  });
+  document.getElementById('sector-filter').addEventListener('change', (e) => {
+    localStorage.setItem(SECTOR_VIEW_KEY, e.target.value);
     renderAll();
   });
   document.getElementById('watchlist-toggle').addEventListener('click', (e) => {

@@ -20,6 +20,7 @@ const lookupCache = new Map();
 const { buildRssFeed } = require('./lib/buildFeed');
 const watchlist = require('./config/watchlist');
 const defaultTickers = require('./config/tickers');
+const sectors = require('./config/sectors');
 const { normaliseTicker } = require('./lib/ticker');
 const { checkBasicAuth, REALM, clientKey, retryAfterSeconds, recordFailure, recordSuccess } = require('./lib/basicAuth');
 const { sealView, openView, resolveReportQuery } = require('./lib/viewToken');
@@ -463,7 +464,7 @@ async function handleRequest(req, res) {
 
   if (parsed.pathname === '/api/watchlist') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ companies: watchlist, tickers: defaultTickers }));
+    res.end(JSON.stringify({ companies: watchlist, tickers: defaultTickers, sectors: sectors.DEFAULTS, sectorList: sectors.SECTORS }));
     return;
   }
 
@@ -515,6 +516,7 @@ async function handleRequest(req, res) {
           group: typeof c.group === 'string' ? c.group.trim().slice(0, 100) : '',
           ticker: normaliseTicker(c.ticker),
           kind: c.kind === 'company' ? 'company' : 'trust', // ADR-011
+          sector: sectors.SECTORS.includes(c.sector) ? c.sector : '', // ADR-037; blank falls back to config/sectors.js
         }));
       try {
         // `removed` (the page's own deletions) means: upsert these, delete only those, so a company added since

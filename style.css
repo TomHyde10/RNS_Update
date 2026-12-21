@@ -254,6 +254,7 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
 
 #sort-select,
 #group-filter,
+#sector-filter,
 .feed-controls select,
 .stmt-bar select {
   font: inherit;
@@ -735,7 +736,11 @@ a, a:visited { color: var(--accent); }
 }
 .add-button { padding: 0.25rem 0.6rem; font-size: 0.8rem; }
 .watchlist-group select { flex: 1 1 auto; font: inherit; }
-#group-filter { font-size: 0.8rem; padding: 0.3rem 0.35rem; }
+#group-filter, #sector-filter { font-size: 0.8rem; padding: 0.3rem 0.35rem; }
+.watchlist-sector {
+  padding: 0.6rem 0.55rem 0.2rem; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.03em;
+  text-transform: uppercase; color: var(--muted);
+}
 
 .sidebar-resizer { cursor: col-resize; position: relative; }
 .sidebar-resizer::after {
