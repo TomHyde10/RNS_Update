@@ -913,8 +913,12 @@ a.filing-title:visited { color: var(--fg); }
 
 /* Statement builds panel (ADR-027) */
 .jobs-progress { width: 100%; height: 0.8rem; }
+/* The panel body scrolls inside the card; long error text and links wrap instead of spilling out. */
+#jobs { overflow-y: auto; min-height: 0; overflow-wrap: anywhere; }
 .jobs-failed-heading { font-size: 0.9rem; margin: 1rem 0 0.3rem; }
 .jobs-failed { margin: 0; padding-left: 1.2rem; font-size: 0.85rem; }
+.jobs-failed li + li { margin-top: 0.5rem; }
+.jobs-error { display: block; color: var(--muted); }
 .jobs-controls { margin: 0 0 0.6rem; }
 
 /* ADR-031: the FCA refresh splash screen, above everything (overlays are z-index 100). */

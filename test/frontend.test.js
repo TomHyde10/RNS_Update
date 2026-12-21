@@ -445,7 +445,8 @@ describe('frontend (browser)', () => {
       assert.match(text, /112 of 300 companies · building TESCO PLC \(annual to 2024-02-24\)/);
       assert.match(text, /41 filings built · 2 failed/);
       assert.match(text, /300 companies · 57 built · 1 failed · 6 min/);
-      assert.match(text, /SHELL PLC · annual to 2025-12-31 — The ESEF package is too large to read\./);
+      assert.match(text, /SHELL PLC · annual to 2025-12-31 · filingThe ESEF package is too large to read\./);
+      assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("jobs")).overflowY), "auto", "the panel body scrolls inside its card");
       // ADR-030: builder version line; retry and rebuild wait while a build runs.
       assert.match(text, /Builder: v2 · 37 statements built by an older version \(from v1\)/);
       assert.equal(await page.isDisabled('#jobs-rebuild'), true);

@@ -2112,7 +2112,7 @@ function renderJobs(data) {
   if (last) parts.push(`<p><strong>Last run:</strong> ${escapeHtml(jobTime(last.started))} (${escapeHtml(last.trigger)}) · ${last.companies} companies · ${last.built} built · ${last.failed} failed · ${minutes(last.started, last.finished)}</p>`);
   if (failed.length) {
     parts.push(`<h3 class="jobs-failed-heading">Failed (not retried; Claude can retry with build_statements)</h3><ul class="jobs-failed">${failed.map((f) =>
-      `<li>${escapeHtml(f.name)}${f.period_end ? ` · annual to ${escapeHtml(f.period_end)}` : ''} — ${escapeHtml(f.error)}${safeHref(f.url) ? ` <a href="${escapeHtml(safeHref(f.url))}" target="_blank" rel="noopener">filing</a>` : ''}</li>`).join('')}</ul>`);
+      `<li>${escapeHtml(f.name)}${f.period_end ? ` · annual to ${escapeHtml(f.period_end)}` : ''}${safeHref(f.url) ? ` · <a href="${escapeHtml(safeHref(f.url))}" target="_blank" rel="noopener">filing</a>` : ''}<span class="jobs-error">${escapeHtml(f.error)}</span></li>`).join('')}</ul>`);
   }
   el.innerHTML = parts.join('');
 }
