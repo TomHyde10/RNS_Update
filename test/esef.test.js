@@ -20,6 +20,14 @@ describe('lib/esef.js buildStatements (Tesco FY2024/25)', () => {
     assert.deepEqual(built.warnings, []);
   });
 
+  it('keeps a per-share line\'s tagged amount and currency beside the printed pence (ADR-037)', () => {
+    const basic = built.statements.income.lines.find((l) => l.concept === 'ifrs-full:BasicEarningsLossPerShare');
+    assert.deepEqual(basic.values, [null, null, 23.79, null, null, 16.74]);
+    assert.equal(basic.per_share.currency, 'GBP');
+    assert.deepEqual(basic.per_share.values.map((v) => (v === null ? null : Math.round(v * 1e6) / 1e6)), [null, null, 0.2379, null, null, 0.1674]);
+    assert.equal(line('income', 'Revenue').per_share, undefined);
+  });
+
   it('keeps the income statement\'s printed columns, including before / after adjusting items', () => {
     const cols = built.statements.income.columns.map((c) => c.label);
     assert.deepEqual(cols, [

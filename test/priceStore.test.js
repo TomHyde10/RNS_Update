@@ -13,7 +13,7 @@ const pool = () => require('../lib/db').getPool();
 
 after(async () => {
   if (skip) return;
-  await pool().query('DELETE FROM price_closes WHERE code = $1', [CODE]);
+  await pool().query("DELETE FROM price_closes WHERE code = $1 OR (code = 'GBPUSD.FOREX' AND date < '2002-01-01')", [CODE]);
   await pool().query('DELETE FROM price_splits WHERE code = $1', [CODE]);
   await pool().query("DELETE FROM price_days WHERE date BETWEEN '2001-01-01' AND '2001-01-31'");
   await pool().end();
@@ -30,8 +30,9 @@ it('adjusts the move on a split day, and a recorded split stops the split check'
   assert.deepEqual(rows.map((r) => [r.date, r.close, r.change_p]), [['2001-01-08', 680, null], ['2001-01-09', 345, 1.47]]);
 });
 
-it('lists empty weekdays but not ones already answered for (a bank holiday)', { skip }, async () => {
+it('lists empty weekdays but not ones already answered for (a bank holiday); exchange rates don\'t count', { skip }, async () => {
   await store.saveCloses([close('2001-01-10', 350), close('2001-01-12', 352), close('2001-01-16', 360)]);
+  await store.saveCloses([{ code: 'GBPUSD.FOREX', date: '2001-01-11', close: 1.48, currency: '' }]);
   assert.deepEqual(await store.missingDays('2001-01-08', '2001-01-16'), ['2001-01-11', '2001-01-15']);
   await store.markDays(['2001-01-15']);
   assert.deepEqual(await store.missingDays('2001-01-08', '2001-01-16'), ['2001-01-11']);

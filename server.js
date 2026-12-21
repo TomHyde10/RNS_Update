@@ -953,6 +953,8 @@ async function updatePrices(trigger, codes) {
   try {
     const run = await prices.update({ codes: [...codes.values()], trigger });
     if (run && run.calls) console.log(`Prices (${trigger}): ${run.calls} API calls, ${run.saved} closes saved, ${run.backfilled} backfilled, ${run.splits} splits, ${run.errors.length} errors`);
+    const fx = await prices.updateFx();
+    if (fx.errors.length) console.error(`Exchange rates (${trigger}): ${fx.errors.join('; ')}`);
   } catch (err) {
     console.error('Price update failed:', err.message || err);
   }
