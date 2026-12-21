@@ -30,3 +30,4 @@
 - `nsm-concurrency.md` — 8 NSM requests at once, 200-LEI cap removed, 2026-12-21
 - `background-jobs.md` — warm-up, nightly ESEF build, feed from cache (ADR-026), 2026-12-21
 - `build-progress.md` — Statement builds panel (ADR-027), 2026-12-21
+- `build-log.md` — persistent build log + MCP get_build_log (ADR-029), 2026-12-21

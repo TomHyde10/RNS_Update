@@ -198,7 +198,8 @@ encrypted `v` token still open: their companies are added to your watchlist
   date, link).
 - **Statement builds**: progress of the server's ESEF statement builds
   (ADR-026/027): the run in progress (companies done, the one being built,
-  filings built and failed), the next and last runs, and filings that failed.
+  filings built and failed), the next and last runs, and filings that failed
+  (from the build log, so they survive restarts).
   **Pause** lets the filing being built finish, then holds the run (and any
   run due meanwhile) until **Resume** (ADR-028).
   Updates every 3 seconds while open; resets when the server restarts,
@@ -368,8 +369,11 @@ the background warm-up.
   two at a time.
 - **ESEF statements**, at startup and 02:30 daily (needs `DATABASE_URL`):
   every operating company's ESEF annual reports not yet built, one at a time,
-  as `build_statements` would. A filing that fails is skipped until the next
-  restart. Each run logs a one-line summary.
+  as `build_statements` would. Filings already saved are never rebuilt. What
+  can't be completed goes in the `build_log` table (read with MCP
+  `get_build_log`): a filing that fails isn't retried by this job (ask Claude
+  to retry it), and filings only Claude can read are listed there too. Each
+  run logs a one-line summary.
 - `BACKGROUND_JOBS=0` turns both off.
 
 Whatever asks (the feed, digests, push, MCP), at most 8 NSM requests run at
@@ -634,6 +638,11 @@ watchlist and report data directly. Tools:
   reports since April 2020 and which still need statements (see
   [Statements as written](#statements-as-written)).
 - `get_statements` - saved statements, by `leis`, `tickers` or `kind`.
+- `get_build_log` - what the server's statement builds couldn't complete,
+  by company: `failed` (an ESEF filing it couldn't read, with the error),
+  `needs_claude` (PDF annual reports and half-years) and `plan_failed`
+  (filing list unavailable). Filings with saved statements are left out
+  (ADR-029).
 - `build_statements`, `save_statements` - only offered when
   `MCP_ALLOW_WRITES=1`: the server builds an ESEF filing's statements, or
   stores the ones Claude read.

@@ -87,7 +87,7 @@ describe('/mcp', () => {
 
   it('lists tools and calls list_companies', async () => {
     const list = await (await rpc(URL_OK, { jsonrpc: '2.0', id: 2, method: 'tools/list' })).json();
-    assert.deepEqual(list.result.tools.map((t) => t.name), ['list_companies', 'find_company', 'search_reports', 'get_document', 'get_figures', 'get_extraction_plan', 'get_statements']);
+    assert.deepEqual(list.result.tools.map((t) => t.name), ['list_companies', 'find_company', 'search_reports', 'get_document', 'get_figures', 'get_extraction_plan', 'get_build_log', 'get_statements']);
 
     const call = await (await rpc(URL_OK, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'list_companies', arguments: {} } })).json();
     assert.ok(call.result.structuredContent.companies.length > 0);

@@ -53,6 +53,7 @@ const webPush = require('./lib/webPush');
 const { sendPushForSubscription } = require('./lib/sendPush');
 const mcpServer = require('./lib/mcpServer');
 const backgroundJobs = require('./lib/backgroundJobs');
+const buildLogStore = require('./lib/buildLogStore');
 
 const PORT = process.env.PORT || 3000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -359,7 +360,16 @@ async function handleRequest(req, res) {
 
   // Progress of the ESEF statement builds (ADR-027), for the menu's "Statement builds" panel.
   if (parsed.pathname === '/api/jobs' && req.method === 'GET') {
-    const { running, last, failed, paused } = backgroundJobs.esefStatus;
+    const { running, last, paused } = backgroundJobs.esefStatus;
+    let failed = [];
+    if (statementsStore.enabled) {
+      try {
+        const names = Object.fromEntries((await enabledCompanies()).map((c) => [c.lei, c.name || c.lei]));
+        failed = (await buildLogStore.listLog({ status: 'failed' })).map((r) => ({ ...r, name: names[r.lei] || r.lei, url: r.filing_url }));
+      } catch (err) {
+        console.error('Loading the build log failed:', err.message || err);
+      }
+    }
     sendJson(req, res, 200, {
       enabled: Boolean(statementsStore.enabled && esefSchedule),
       esef: { running, last, failed, paused, next: esefSchedule && esefSchedule.next },
@@ -928,6 +938,7 @@ function startBackgroundJobs() {
       names: Object.fromEntries(companies.map((c) => [c.lei, c.name || c.lei])),
       plan: mcpServer.extractionPlan,
       build: mcpServer.buildEsef,
+      log: buildLogStore,
       trigger,
     });
     if (!r) return; // already running

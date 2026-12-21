@@ -2080,7 +2080,7 @@ function renderJobs(data) {
   if (next) parts.push(`<p><strong>Next run:</strong> ${escapeHtml(jobTime(next))}</p>`);
   if (last) parts.push(`<p><strong>Last run:</strong> ${escapeHtml(jobTime(last.started))} (${escapeHtml(last.trigger)}) · ${last.companies} companies · ${last.built} built · ${last.failed} failed · ${minutes(last.started, last.finished)}</p>`);
   if (failed.length) {
-    parts.push(`<h3 class="jobs-failed-heading">Failed (skipped until the next restart)</h3><ul class="jobs-failed">${failed.map((f) =>
+    parts.push(`<h3 class="jobs-failed-heading">Failed (not retried; Claude can retry with build_statements)</h3><ul class="jobs-failed">${failed.map((f) =>
       `<li>${escapeHtml(f.name)}${f.period_end ? ` · annual to ${escapeHtml(f.period_end)}` : ''} — ${escapeHtml(f.error)} <a href="${escapeHtml(f.url)}" target="_blank" rel="noopener">filing</a></li>`).join('')}</ul>`);
   }
   el.innerHTML = parts.join('');

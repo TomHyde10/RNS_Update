@@ -54,8 +54,6 @@ describe('buildAllEsef', () => {
       assert.deepEqual(await buildAllEsef({ leis: ['L'], plan, build }), { companies: 1, built: 1, failed: 1 });
       assert.deepEqual(built, ['a.zip']);
       assert.deepEqual(await buildAllEsef({ leis: ['L'], plan, build }), { companies: 1, built: 1, failed: 0 });
-      assert.equal(esefStatus.failed.length, 1);
-      assert.equal(esefStatus.failed[0].error, 'unreadable');
       assert.equal(esefStatus.last.built, 1);
       assert.equal(esefStatus.running, null);
     } finally {
@@ -67,7 +65,6 @@ describe('buildAllEsef', () => {
 describe('esefStatus', () => {
   it('shows the run in progress, and refuses a second run meanwhile', async () => {
     failedFilings.clear();
-    esefStatus.failed.length = 0;
     let release;
     const gate = new Promise((r) => { release = r; });
     const plan = async () => ({ filings: [{ url: 'x.zip', status: 'server_can_build', period_end: '2025-02-22' }] });
@@ -117,5 +114,36 @@ describe('pause and resume (ADR-028)', () => {
     resumeEsef();
     assert.deepEqual(await run, { companies: 1, built: 0, failed: 0 });
     assert.equal(esefStatus.paused, false);
+  });
+});
+
+describe('build log (ADR-029)', () => {
+  it('skips logged failures, records plans, failures and plan errors, and survives a log that throws', async () => {
+    failedFilings.clear();
+    const calls = [];
+    const log = {
+      failedUrls: async () => new Set(['old-bad.zip']),
+      recordPlan: async (lei, filings) => { calls.push(['plan', lei, filings.length]); if (lei === 'B') throw new Error('db down'); },
+      recordFailure: async (lei, f, error) => calls.push(['failed', lei, f.url, error]),
+      recordPlanFailure: async (lei, error) => calls.push(['plan_failed', lei, error]),
+    };
+    const plan = async (lei) => {
+      if (lei === 'C') throw new Error('NSM 503');
+      return { filings: [
+        { url: `${lei}.zip`, status: 'server_can_build' }, { url: 'old-bad.zip', status: 'server_can_build' },
+        { url: `${lei}.pdf`, status: 'claude_must_read' },
+      ] };
+    };
+    const built = [];
+    const build = async (lei, url) => { if (url === 'B.zip') throw new Error('unreadable'); built.push(url); };
+    const realError = console.error;
+    console.error = () => {};
+    try {
+      assert.deepEqual(await buildAllEsef({ leis: ['A', 'B', 'C'], plan, build, log }), { companies: 3, built: 1, failed: 1 });
+    } finally {
+      console.error = realError;
+    }
+    assert.deepEqual(built, ['A.zip'], 'old-bad.zip is never retried');
+    assert.deepEqual(calls, [['plan', 'A', 3], ['plan', 'B', 3], ['failed', 'B', 'B.zip', 'unreadable'], ['plan_failed', 'C', 'NSM 503']]);
   });
 });
