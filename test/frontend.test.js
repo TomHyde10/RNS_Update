@@ -377,51 +377,45 @@ describe('frontend (browser)', () => {
     assert.equal(await page.isHidden('#history-tabs'), true);
   });
 
-  it('shows a company\'s statements in IFRS layout with ratios (ADR-018, ADR-022)', async () => {
-    const { ratios, RATIO_TEMPLATE, valuation, VALUATION_TEMPLATE } = require('../lib/statements');
+  it('shows a company\'s statements as printed, one filing at a time (ADR-024)', async () => {
     const TESCO = '2138002P5RNKC5W2JZ46'; // added as a company earlier in this suite
-    const line = (value, extra) => ({ value, source: 'claude', ...extra });
-    const period = {
-      lei: TESCO, filing_url: 'https://data.fca.org.uk/artefacts/NSM/RNS/h1.html', period_end: '2026-08-29', period_type: 'half-year', currency: 'GBP',
-      lines: { revenue: line(37353), operating_profit: line(1709, { source: 'esef', concept: 'ifrs-full:ProfitLossFromOperatingActivities' }),
-        finance_costs: line(343), non_current_assets: line(31193), current_assets: line(9138), inventories: line(3074),
-        current_liabilities: line(14715), non_current_liabilities: line(14022), equity: line(11594),
-        equity_to_owners: line(11599), shares_outstanding: line(6300),
-        capex_ppe: line(664, { source: 'esef', concept: 'x:Capex', approx: true, note: 'Tagged as x:Capex, which the filing links as wider.' }) },
-      adjustments: [],
+    const cols = [{ label: '26 weeks to 2026-08-29', period_end: '2026-08-29' }, { label: '26 weeks to 2025-08-30', period_end: '2025-08-30' }];
+    const st = (title, lines) => ({ title, columns: cols, lines });
+    const half = {
+      lei: TESCO, filing_url: 'https://data.fca.org.uk/artefacts/NSM/RNS/h1.html', period_end: '2026-08-29', period_type: 'half-year', source: 'claude', currency: 'GBP', scale: 1000000, warnings: [],
+      statements: {
+        income: st('Group income statement', [
+          { label: 'Continuing operations', kind: 'heading', values: [null, null] },
+          { label: 'Revenue', kind: 'line', values: [37353, 35000] },
+          { label: 'Cost of sales', kind: 'line', values: [-34000, -32000.5] },
+          { label: 'Gross profit', kind: 'subtotal', values: [3353, 2999.5], sum_of: [1, 2] },
+        ]),
+        balance: st('Group balance sheet', [{ label: 'Net assets', kind: 'total', values: [11594, null], sum_of: [] }]),
+        cashflow: st('Group cash flow statement', [{ label: 'Cash generated from operations', kind: 'line', values: [2000, 1800] }]),
+      },
     };
-    await page.route('**/api/statements?*', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({
-      enabled: true, ratio_template: RATIO_TEMPLATE, valuation_template: VALUATION_TEMPLATE,
-      current: { [TESCO]: { price: 3, price_date: '2026-12-18', ...valuation(period, [period], 3) } },
-      statements: [{ ...period, ratios: ratios(period, [period]), valuation: { error: 'No share price for this date.' } }] }) }));
-    const rowsText = (n) => page.locator('.figures-table').nth(n).locator('tbody tr:not(.figures-group)')
+    const annual = { ...half, filing_url: 'https://data.fca.org.uk/artefacts/NSM/Portal/NI-1/NI-1_X-2026-02-28.zip', period_end: '2026-02-28', period_type: 'annual', source: 'esef',
+      warnings: ['Balance sheet: something to check.'], statements: { ...half.statements, income: st('Income statement', [{ label: 'Revenue', kind: 'line', values: [70000, 69000] }]) } };
+    await page.route('**/api/statements?*', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, statements: [half, annual] }) }));
+    const rowsText = (n) => page.locator('.stmt-table').nth(n).locator('tbody tr')
       .evaluateAll((trs) => trs.map((tr) => [...tr.children].map((c) => c.textContent.trim()).join(' | ')));
     try {
       await page.goto(`${BASE}/?kind=company&trust=${TESCO}`);
-      await page.waitForSelector('#history-tab-statements');
-      assert.equal(await page.isVisible('#history-tab-figures'), false, 'no key figures tab without figures');
       await page.click('#history-tab-statements');
-      await page.waitForSelector('#history-figures:not([hidden]) .figures-table');
-      assert.deepEqual(await page.locator('.figures-group th').allTextContents(),
-        ['Income statement', 'Statement of financial position', 'Statement of cash flows', 'Profitability', 'Liquidity', 'Coverage']);
-      assert.deepEqual(await rowsText(0), [
-        'Revenue | 37,353', 'Operating profit | 1,709', 'Finance costs | (343)',
-        'Non-current assets | 31,193', 'Inventories | 3,074', 'Current assets | 9,138', 'Total assets | 40,331',
-        'Current liabilities | (14,715)', 'Non-current liabilities | (14,022)', 'Total liabilities | (28,737)', 'Net assets (total equity) | 11,594', 'Equity attributable to owners of the parent | 11,599',
-        'Purchase of property, plant and equipment | ≈ (664)',
-      ], 'IFRS order, brackets for costs and liabilities, missing totals worked out');
-      assert.equal(await page.getAttribute('.figures-calc', 'title'), 'Calculated from the totals above');
-      assert.equal(await page.getAttribute('.stmt-approx', 'title'), 'Approximate: Tagged as x:Capex, which the filing links as wider.');
-      assert.equal(await page.getAttribute('.stmt-tagged', 'title'), 'From the XBRL tag ifrs-full:ProfitLossFromOperatingActivities');
-      // A half-year with no earlier periods saved: its own margins and balances, nothing that needs a full year.
-      assert.deepEqual(await rowsText(1), [
-        'Operating margin | 4.6%', 'Current ratio | 0.62×', 'Quick ratio | 0.41×', 'Operating profit / finance costs | 4.98×',
-      ]);
-      assert.equal(await page.isVisible('[data-basis]'), false, 'no other views');
-      // Valuation: a Now column at today's price, then each period (this one has no price).
-      assert.deepEqual(await page.locator('.figures-table').nth(2).locator('thead th').allTextContents(), ['Line', 'Now2026-12-18', 'Aug 2026Half-year · GBP']);
-      assert.deepEqual(await rowsText(2), ['Share price | 300.0p | –', 'Market cap | 18,900 | –', 'Price / book value | 1.63× | –']);
-      assert.equal(await page.getAttribute('.figures-table >> nth=2 >> td >> nth=1 >> span', 'title'), 'No share price for this date.');
+      await page.waitForSelector('#history-figures:not([hidden]) .stmt-table');
+      assert.deepEqual(await page.locator('.stmt-title').allTextContents(), ['Group income statement', 'Group balance sheet', 'Group cash flow statement']);
+      assert.deepEqual(await page.locator('.stmt-table >> nth=0 >> thead th').allTextContents(), ['Line', '26 weeks to 2026-08-29', '26 weeks to 2025-08-30']);
+      assert.deepEqual(await rowsText(0), ['Continuing operations', 'Revenue | 37,353 | 35,000', 'Cost of sales | (34,000) | (32,000.5)', 'Gross profit | 3,353 | 2,999.5']);
+      assert.equal(await page.getAttribute('.stmt-table >> nth=0 >> tbody tr >> nth=3', 'class'), 'stmt-subtotal');
+      assert.deepEqual(await rowsText(1), ['Net assets | 11,594 | '], 'blank where nothing is printed');
+      assert.match(await page.textContent('#history-figures .hint'), /As printed, in £ millions/);
+      assert.equal(await page.getAttribute('.stmt-bar a', 'href'), half.filing_url);
+
+      await page.selectOption('#statement-filing', annual.filing_url);
+      await page.waitForSelector('.stmt-warnings');
+      assert.deepEqual(await rowsText(0), ['Revenue | 70,000 | 69,000']);
+      assert.equal(await page.textContent('.stmt-warnings'), 'Balance sheet: something to check.');
+      assert.match(await page.textContent('#statement-filing option:checked'), /^Annual to .* · ESEF$/);
     } finally {
       await page.unroute('**/api/statements?*');
     }

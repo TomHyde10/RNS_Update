@@ -63,13 +63,13 @@ describe('slimItem and pruneOld (ADR-006)', () => {
     assert.deepEqual(Object.keys(slim).sort(), ['disclosure_id', 'headline', 'lei', 'submitted_date', 'type']);
   });
 
-  it('drops filings older than five years and a month, keeps the rest', () => {
+  it('drops filings older than eight years, keeps the rest (ADR-024)', () => {
     const day = 24 * 60 * 60 * 1000;
     const at = (daysAgo) => new Date(Date.now() - daysAgo * day).toISOString();
     const kept = pruneOld([
       { disclosure_id: 'new', submitted_date: at(10) },
-      { disclosure_id: 'edge', submitted_date: at(5 * 365 + 20) },
-      { disclosure_id: 'old', submitted_date: at(5 * 365 + 60) },
+      { disclosure_id: 'edge', submitted_date: at(8 * 365 - 5) },
+      { disclosure_id: 'old', submitted_date: at(8 * 365 + 5) },
       { disclosure_id: 'undated' },
     ]);
     assert.deepEqual(kept.map((i) => i.disclosure_id), ['new', 'edge', 'undated']);

@@ -33,7 +33,7 @@ Static HTML/CSS/JS frontend served by a small persistent Node server
 - [API integration notes: the NSM search](#api-integration-notes-the-nsm-search)
 - [Connecting Claude (MCP)](#connecting-claude-mcp)
   - [Key figures](#key-figures)
-  - [Normalised statements](#normalised-statements)
+  - [Statements as written](#statements-as-written)
 - [Deploying](#deploying)
   - [Northflank](#deploying-northflank)
 - [Testing](#testing)
@@ -584,12 +584,19 @@ watchlist and report data directly. Tools:
   `search_reports`. Only `https://data.fca.org.uk/artefacts/...` links are
   fetched (no redirects followed; 5 MB for HTML, 40 MB for PDF; cached 10
   minutes). PDFs are read too, and long documents come 200,000 characters at
-  a time via `offset` or `find` (see [Normalised statements](#normalised-statements)).
-  An ESEF `.zip` returns its tagged statement lines instead.
+  a time via `offset` or `find` (see [Statements as written](#statements-as-written)).
+  An ESEF `.zip` returns its three statements rebuilt as printed.
 - `get_figures` - key figures saved with `save_figures`, newest period first,
   by `leis`, `tickers` or `kind`.
 - `save_figures` - only offered when `MCP_ALLOW_WRITES=1`. Stores the key
   figures Claude extracted from one filing (see [Key figures](#key-figures)).
+- `get_extraction_plan` - an operating company's annual and half-year
+  reports since April 2020 and which still need statements (see
+  [Statements as written](#statements-as-written)).
+- `get_statements` - saved statements, by `leis`, `tickers` or `kind`.
+- `build_statements`, `save_statements` - only offered when
+  `MCP_ALLOW_WRITES=1`: the server builds an ESEF filing's statements, or
+  stores the ones Claude read.
 
 MCP calls only go back to the NSM API for a company whose cached results
 are more than an hour old; otherwise they're answered from the cache. (The
@@ -633,136 +640,42 @@ figures". Stored in Postgres (`filing_figures`), so `DATABASE_URL` is needed.
   → **Download key figures (CSV)** exports the current Trusts or Companies
   list. Figures are read-only on the page (`GET /api/figures?leis=`).
 
-### Normalised statements
+### Statements as written
 
-For operating companies, Claude can save a full period of financial
-statements plus the one-off items the company excludes from its adjusted
-profit, and the app bridges reported figures to the company's adjusted
-figures and then to your own (ADR-018, ADR-021). For example: "save Tesco's last annual report and interim results
-as statements". Stored in Postgres (`filing_statements`), so `DATABASE_URL`
-is needed; saving needs `MCP_ALLOW_WRITES=1` like key figures.
+For operating companies, Claude builds a library of each company's income
+statement, balance sheet and cash flow statement exactly as printed, for every
+annual and half-year report on the NSM (from April 2020) (ADR-024). For
+example: "extract statements for TSCO". Stored in Postgres
+(`reported_statements`, one row per filing), so `DATABASE_URL` is needed;
+saving needs `MCP_ALLOW_WRITES=1` like key figures.
 
-- **Annual**: UK-listed companies file their annual report on the NSM as an
-  ESEF zip (search_reports lists it under Annual Financial Report, as a
-  `.zip` link). `save_statements` with that link makes the server read the
-  statement lines from the report's XBRL tags itself (`lib/esef.js`): only
-  facts without dimensions (the consolidated totals) for the reporting
-  period. Lines Claude sends are used only where no tag was found; where
-  Claude's value differs from the tag, the tag wins and a warning is
-  returned. `get_document` on a `.zip` link returns those tagged lines.
-- **Filling gaps in the tags** (ADR-020): a line can be the sum of IFRS
-  concepts (goodwill + other intangibles, when a company tags them apart). A
-  broader concept can fill a line but is flagged: PP&E including right-of-use
-  assets, or a company-specific tag the filing's definition linkbase anchors
-  as *wider* than the line's IFRS concept (ESEF's wider-narrower arcs; Tesco's
-  "purchase of PP&E and investment property"). Flagged values show as "≈" on
-  the page with the reason on hover, come with a warning, and give way to a
-  figure Claude reads. Tags anchored as *narrower* (part of a line) are not
-  used. On Tesco, Shell and Unilever this filled 5 of 26 gaps; the rest are
-  lines the companies don't tag at all (Shell shows no operating profit,
-  Unilever's borrowings are only in the notes), which Claude fills.
-- **Half-year**: there's no ESEF for half-years, so Claude reads the results
-  and sends the lines itself. Some companies (Tesco, for one) put the full
-  half-year statements only in the PDF filed alongside the announcement;
-  `get_document` reads that too (below).
-- **PDFs** (ADR-019): `get_document` turns a PDF filing into text with
-  `pdfjs-dist` (`lib/pdfText.js`): one line per printed line, table columns
-  separated by tabs, `[page N]` markers. Long documents come 200,000
-  characters at a time (`offset` / `next_offset`), and `find` jumps to the
-  first match, e.g. "Group income statement". Up to 40 MB; scanned PDFs with
-  no text layer are refused. A full annual report (BP's, 26 MB) takes about
-  5 seconds and briefly needs about 350 MB of memory. Needs Node 22.13 or
-  newer.
-- **Template**: 37 fixed lines across income statement, balance sheet and
-  cash flow (`LINES` in `lib/statements.js`, each with the IFRS concepts tried
-  for it). Amounts in millions of the reporting currency (GBP, USD or EUR),
-  EPS in pence or cents, weighted shares in millions. Costs, tax, capex and
-  dividends paid are positive.
-- **One-offs**: each company adjustment is `{ name, amount, tax_effect,
-  below_operating_profit, in_depreciation }`, taken from the company's own
-  adjusted-profit reconciliation. `amount` is added back to reported profit
-  (a charge is positive, a gain negative); `tax_effect` is taken off after
-  tax; `in_depreciation` marks items inside depreciation and amortisation
-  (amortisation of acquired intangibles) so EBITDA doesn't count them twice.
-- **The bridge** (ADR-021), worked out by `bridge()` in `lib/statements.js`
-  on every read and never stored, for EBITDA (operating profit + D&A),
-  operating profit, profit before tax, profit after tax, profit to owners and
-  basic EPS: **reported → + company adjustments → company adjusted → + your
-  adjustments → your adjusted**. Claude also saves the company's own stated
-  adjusted figures (`stated_*` lines); `get_statements` checks them against
-  reported + the company's adjustments and returns the difference (`check`);
-  non-zero points at a missing or mis-signed item. EPS is profit to owners
-  ÷ weighted shares, or basic EPS scaled by the change in profit to owners
-  when no share count is saved. All adjustments are treated as the owners'.
-- **Your adjustments** are standing rules per company (table
-  `adjustment_rules`), applied to every period: *reverse* a company
-  adjustment by name (treat it as ordinary; its tax comes off too, or amount
-  × your tax rate when the company gave its tax as one separate item), or
-  *add* a statement line each period (share-based payments, impairment, or
-  D&A; add back or deduct, at your tax rate). Set them through
-  Claude (`save_adjustment_rules`, needs `MCP_ALLOW_WRITES=1`). A rule that
-  finds nothing in a period is listed as not applied there. Reverse rules
-  match by name, so Claude is told to name items the same way every period.
-  Adding back a line the company already adjusts for (impairment, often)
-  counts it twice; the tool warns about it.
-- On the site: a company's history page gets a **Statements** tab, one column
-  per saved filing, showing reported figures only: income statement,
-  statement of financial position and cash flows in IFRS order, costs and
-  liabilities in brackets, missing totals worked out from their parts. Hover
-  a value to see whether it came from an XBRL tag (and which) or was read by
-  Claude (dotted underline). The bridge and your rules stay in the data and
-  in `get_statements`, but the page no longer shows them (ADR-022).
-- **Ratios** (ADR-022) under the statements, worked out by the app from the
-  saved lines, so Claude never calculates them: margins, returns, turnover,
-  liquidity, leverage (debt includes leases) and coverage. Margins and
-  interest cover use each period's own figures. Ratios that set flows
-  against balances, and dividend ratios, need a year: for a half-year that
-  is the last 12 months (previous annual + this half − the same half a year
-  earlier), left out unless both periods are saved. `get_statements` returns
-  them too, rounded to 4 places. `GET /api/statements?leis=`.
-- **Valuation** (ADR-023): share prices from Yahoo Finance's chart endpoint
-  (`<TICKER>.L`, so the company needs its LSE ticker set). It's unofficial:
-  no key and no published terms, so it may change or block the server; the
-  valuation rows are then blank with the reason on hover. Daily closes are
-  kept in Postgres (`share_prices`, `price_symbols`), so Yahoo is asked at
-  most once per ticker per trading day (after 17:00 UTC): five years the
-  first time, then only the days since the last stored close (with a week of
-  overlap for corrections). A failed fetch falls back to stored closes and
-  isn't retried for an hour. Only end-of-day prices are used: a **Now**
-  column values the latest period at the latest close, and each period is
-  valued at its period-end close. Market
-  cap uses `shares_outstanding` (saved by Claude from the share capital note,
-  or an XBRL tag), else weighted average shares, else profit to owners ÷
-  basic EPS (both marked approximate). EV = market cap + net debt including
-  leases + non-controlling interests. P/E, P/S, P/CF, P/FCF, yield and the EV
-  multiples need a year of flows (last 12 months for a half-year); P/B and
-  P/TBV need only the balance sheet. Statements in another currency than the
-  share price (Shell reports in USD) get no valuation: there's no FX.
+- **The plan**: `get_extraction_plan` lists the company's annual and
+  half-year reports since April 2020 (one per period: the ESEF zip for an
+  annual report where there is one, the HTML announcement for a half-year)
+  and marks each `done`, `server_can_build` or `claude_must_read`.
+- **ESEF annual reports** (`.zip`, from about 2022): `build_statements` makes
+  the server rebuild the three statements from the filing itself
+  (`lib/esef.js`): the presentation linkbase says which concepts belong to
+  each statement, the report's own tables give the printed rows, labels,
+  columns (including "before / after adjusting items" columns) and signs, and
+  the calculation linkbase marks totals and what they add up. Reports that are
+  converted PDFs (positioned text instead of tables, e.g. Tesco 2022 and 2023)
+  are read by grouping text on each page by its printed line.
+- **Everything else** (PDF annual reports before ESEF, half-years): Claude
+  reads the document with `get_document` and sends the statements with
+  `save_statements`: title, columns, and lines in printed order, each a
+  heading, line, subtotal or total, with values as printed (brackets
+  negative). Subtotals and totals say which lines they add up (`sum_of`, and
+  `minus` for lines printed without brackets but taken away); the server
+  refuses a statement that doesn't add up.
+- **Saving again** replaces that filing's statements.
+- **On the page**: a company's Key figures tab shows the saved statements,
+  one filing at a time (picker), as printed, with any build warnings.
 
-Setup:
-
-1. Set `MCP_TOKEN` to a long random value (`openssl rand -hex 32`). Add it on
-   Northflank under the service's Environment (or as a secret file). The endpoint is off while it's unset.
-2. The connector URL is `https://<your-host>/mcp`, and the token goes in a
-   request header, never the URL: `Authorization: Bearer <MCP_TOKEN>` (or
-   `X-Api-Key: <MCP_TOKEN>`).
-3. **claude.ai / Claude desktop**: add a custom connector with that URL and
-   add the header in its settings; leave OAuth empty.
-   **Claude Code**: `claude mcp add --transport http rns-update https://<your-host>/mcp --header "Authorization: Bearer <MCP_TOKEN>"`
-
-`/mcp` is exempt from `APP_PASSWORD` because MCP clients can't send Basic
-Auth. Instead (ADR-007):
-
-- Callers must come from `MCP_ALLOWED_IPS`, by default Anthropic's published
-  outbound ranges (`160.79.104.0/21`, `153.61.208.0/20`, from
-  https://platform.claude.com/docs/en/api/ip-addresses). Anyone else gets 403
-  and a `MCP request refused:` log line showing the address seen. Every
-  Anthropic customer shares those ranges, so the token is still what keeps
-  others out. If Anthropic adds ranges, set `MCP_ALLOWED_IPS` to the new list.
-- The caller's address is the rightmost `X-Forwarded-For` entry, added by
-  Northflank's proxy. If the hosting ever changes and every call gets 403,
-  set `MCP_ALLOWED_IPS=any` to switch the check off.
-- Rotating `MCP_TOKEN` revokes access; update the connector's header after.
+`get_document` on an ESEF `.zip` returns the rebuilt statements. Long PDFs
+come 200,000 characters at a time: use `offset`, or `find` to jump to the
+first match (e.g. "Group income statement"). Up to 40 MB; scanned PDFs with
+no text layer can't be read.
 
 ## Deploying
 
@@ -912,7 +825,8 @@ server.js                       Plain persistent Node server: static files + eve
 config/tickers.js               Default LSE ticker per LEI (ADR-009)
 config/watchlist.js             Default company list - seeds a fresh browser/shared watchlist, and the fallback for /api/reports called with no leis param
 lib/mcpServer.js                Read-only MCP endpoint for Claude (see "Connecting Claude (MCP)")
-lib/statements.js, lib/esef.js  Statements: template, validation, adjusted-profit bridge and your rules; ESEF zip/iXBRL reader (ADR-018, ADR-021)
+lib/esef.js                     ESEF zip/iXBRL reader: rebuilds the three statements as printed (ADR-024)
+lib/reportedStatements.js       Checks statements Claude sends (shape, dates, that totals add up)
 lib/pdfText.js                  PDF filing -> text for get_document (ADR-019)
 lib/statementsStore.js          Postgres storage for saved statements (shares figuresStore's pool)
 Dockerfile, .dockerignore       Fallback build path for Northflank (or anywhere else that wants a container)

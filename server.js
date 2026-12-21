@@ -47,8 +47,6 @@ const digestScheduler = require('./lib/digestScheduler');
 const watchlistStore = require('./lib/watchlistStore');
 const figuresStore = require('./lib/figuresStore');
 const statementsStore = require('./lib/statementsStore');
-const { bridge, RATIO_TEMPLATE, VALUATION_TEMPLATE } = require('./lib/statements');
-const { attachValuation } = require('./lib/prices');
 const seenStore = require('./lib/seenStore');
 const pushStore = require('./lib/pushStore');
 const webPush = require('./lib/webPush');
@@ -324,7 +322,7 @@ async function handleRequest(req, res) {
     return;
   }
 
-  // Statements saved through MCP (ADR-018), each with its ratios (ADR-022).
+  // Statements as written, saved through MCP (ADR-024).
   if (parsed.pathname === '/api/statements' && req.method === 'GET') {
     if (!statementsStore.enabled) {
       sendJson(req, res, 200, { enabled: false, statements: [] });
@@ -332,9 +330,7 @@ async function handleRequest(req, res) {
     }
     const leis = [...new Set((parsed.searchParams.get('leis') || '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => LEI_RE.test(s)))].slice(0, 200);
     try {
-      const { statements } = await statementsStore.listWithBridge(leis, bridge);
-      const current = await attachValuation(statements, await mcpServer.listCompanies());
-      sendJson(req, res, 200, { enabled: true, ratio_template: RATIO_TEMPLATE, valuation_template: VALUATION_TEMPLATE, statements, current });
+      sendJson(req, res, 200, { enabled: true, statements: await statementsStore.listStatements(leis) });
     } catch (err) {
       console.error('Loading statements failed:', err.message || err);
       sendJson(req, res, 500, { error: "Couldn't load statements." });

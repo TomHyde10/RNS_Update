@@ -1123,7 +1123,8 @@ function ratio(a, b) {
   return { value: Math.round((a.value / b.value) * 100) / 100, unit: 'x', calc: true };
 }
 let figuresEnabled = false;
-const historyFigures = { lei: null, rows: [], statements: [], ratioTemplate: [], valuationTemplate: [], current: null };
+// statements: saved filings, newest first; pick: the filing_url shown on the Statements tab.
+const historyFigures = { lei: null, rows: [], statements: [], pick: null };
 // Which history tab is showing; back to Filings whenever another trust is opened.
 const historyTab = { lei: null, tab: 'filings' };
 
@@ -1136,7 +1137,7 @@ async function fetchFigures(leis) {
   return data.figures || [];
 }
 
-// Normalised statements (ADR-018), companies only.
+// Statements as written (ADR-024), companies only.
 async function fetchStatements(lei) {
   const res = await fetch(`/api/statements?leis=${encodeURIComponent(lei)}`);
   const { ok, data } = await parseJsonResponse(res);
@@ -1145,7 +1146,7 @@ async function fetchStatements(lei) {
 }
 
 async function loadHistoryFigures(lei) {
-  Object.assign(historyFigures, { lei, rows: [], statements: [], ratioTemplate: [], valuationTemplate: [], current: null });
+  Object.assign(historyFigures, { lei, rows: [], statements: [], pick: null });
   const company = loadWatchlist().find((c) => c.lei === lei);
   const [figures, statements] = await Promise.allSettled([
     fetchFigures([lei]),
@@ -1154,10 +1155,7 @@ async function loadHistoryFigures(lei) {
   if (historyFigures.lei === lei) {
     if (figures.status === 'fulfilled') historyFigures.rows = figures.value;
     else console.warn(figures.reason.message || figures.reason);
-    if (statements.status === 'fulfilled') {
-      const d = statements.value;
-      Object.assign(historyFigures, { statements: d.statements || [], ratioTemplate: d.ratio_template || [], valuationTemplate: d.valuation_template || [], current: (d.current || {})[lei] || null });
-    }
+    if (statements.status === 'fulfilled') historyFigures.statements = statements.value.statements || [];
     else console.warn(statements.reason.message || statements.reason);
   }
   if (state.trust === lei) renderHistoryFigures();
@@ -1233,104 +1231,47 @@ function renderHistoryFigures() {
     + (stmts.length ? tab('statements', `Statements <span class="tab-count">· ${stmts.length}</span>`) : '');
   tabsEl.hidden = false;
   el.setAttribute('aria-labelledby', `history-tab-${historyTab.tab === 'statements' ? 'statements' : 'figures'}`);
-  el.innerHTML = historyTab.tab === 'statements' ? statementsTable(stmts, historyFigures) : `<h3 id="history-figures-heading" class="visually-hidden">Key figures</h3>
+  el.innerHTML = historyTab.tab === 'statements' ? statementsTable(stmts, historyFigures.pick) : `<h3 id="history-figures-heading" class="visually-hidden">Key figures</h3>
     <table class="figures-table"><thead><tr><th scope="col"><span class="visually-hidden">Figure</span></th><th scope="col"><span class="visually-hidden">Trend</span></th>${head}</tr></thead>${body}</table>`;
   const showFigures = historyTab.tab !== 'filings';
   el.hidden = !showFigures;
   pane.classList.toggle('show-figures', showFigures);
 }
 
-// The primary statements in IFRS order (IAS 1, IAS 7): [line id, label, sign, subtotal, fallback].
-// sign -1 shows a stored positive cost, outflow or liability in brackets; fallback works out a missing total.
-const sumOf = (...ids) => (r) => (ids.every((id) => r.lines[id]) ? ids.reduce((t, id) => t + r.lines[id].value, 0) : null);
-const IFRS_LAYOUT = [
-  ['Income statement', [
-    ['revenue', 'Revenue'], ['gross_profit', 'Gross profit', 1, true], ['operating_profit', 'Operating profit', 1, true],
-    ['finance_income', 'Finance income'], ['finance_costs', 'Finance costs', -1],
-    ['associates', 'Share of results of associates and joint ventures'], ['pre_tax_profit', 'Profit before tax', 1, true],
-    ['tax', 'Income tax expense', -1], ['profit', 'Profit for the period', 1, true],
-    ['profit_to_owners', 'Attributable to owners of the parent'],
-    ['eps_basic', 'Basic earnings per share'], ['eps_diluted', 'Diluted earnings per share']]],
-  ['Statement of financial position', [
-    ['goodwill', 'Goodwill'], ['intangibles', 'Goodwill and intangible assets'], ['ppe', 'Property, plant and equipment'],
-    ['right_of_use', 'Right-of-use assets'], ['non_current_assets', 'Non-current assets', 1, true],
-    ['inventories', 'Inventories'], ['cash', 'Cash and cash equivalents'], ['current_assets', 'Current assets', 1, true],
-    ['total_assets', 'Total assets', 1, true, sumOf('non_current_assets', 'current_assets')],
-    ['borrowings_current', 'Borrowings due within one year', -1], ['leases_current', 'Lease liabilities due within one year', -1],
-    ['current_liabilities', 'Current liabilities', -1, true],
-    ['borrowings_non_current', 'Borrowings due after one year', -1], ['leases_non_current', 'Lease liabilities due after one year', -1],
-    ['non_current_liabilities', 'Non-current liabilities', -1, true],
-    ['total_liabilities', 'Total liabilities', -1, true, sumOf('current_liabilities', 'non_current_liabilities')],
-    ['equity', 'Net assets (total equity)', 1, true], ['equity_to_owners', 'Equity attributable to owners of the parent']]],
-  ['Statement of cash flows', [
-    ['operating_cash_flow', 'Net cash from operating activities', 1, true],
-    ['capex_ppe', 'Purchase of property, plant and equipment', -1], ['capex_intangibles', 'Purchase of intangible assets', -1],
-    ['investing_cash_flow', 'Net cash from investing activities', 1, true],
-    ['dividends_paid', 'Dividends paid', -1], ['financing_cash_flow', 'Net cash from financing activities', 1, true],
-    ['net_cash_flow', 'Net change in cash and cash equivalents', 1, true, sumOf('operating_cash_flow', 'investing_cash_flow', 'financing_cash_flow')]]],
-];
-// The reported statements in IFRS layout, then ratios the server worked out from them (ADR-022). One column per period.
-function statementsTable(stmts, { ratioTemplate, valuationTemplate, current }) {
-  const sym = (r) => ({ GBP: '£', USD: '$', EUR: '€' }[r.currency] || '');
-  const latest = (i) => (i === 0 ? ' class="figures-latest"' : '');
-  const empty = (i) => `<td${latest(i)}><span class="figures-empty" aria-label="No value">–</span></td>`;
-  const headCells = stmts.map((r, i) => {
-    const d = new Date(`${r.period_end}T00:00:00Z`);
-    const when = Number.isNaN(d.getTime()) ? r.period_end : d.toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' });
-    const href = safeHref(r.filing_url);
-    const label = `${escapeHtml(when)}<span class="hint">${escapeHtml(PERIOD_LABELS[r.period_type] || r.period_type)} · ${escapeHtml(r.currency)}</span>`;
-    return `<th scope="col"${latest(i)}>${href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener" title="Source filing">${label}</a>` : label}</th>`;
-  });
-  const head = headCells.join('');
-  const row = (label, cell, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><th scope="row">${escapeHtml(label)}</th>${stmts.map((r, i) => cell(r, i)).join('')}</tr>`;
-  const section = (title, rowsHtml) => (rowsHtml ? `<tbody><tr class="figures-group"><th scope="colgroup" colspan="${stmts.length + 1}">${escapeHtml(title)}</th></tr>${rowsHtml}</tbody>` : '');
-  const table = (caption, body) => `<table class="figures-table"><caption class="visually-hidden">${caption}</caption><thead><tr><th scope="col"><span class="visually-hidden">Line</span></th>${head}</tr></thead>${body}</table>`;
-  // Plain numbers in millions, negatives in brackets, as printed in UK accounts.
-  const num = (v, places = 1, min = 0) => { const t = Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: min, maximumFractionDigits: places }); return v < 0 ? `(${t})` : t; };
-  const sourced = (l, i, text) => {
-    const how = l.source !== 'esef' ? 'Read from the filing by Claude' : l.approx ? `Approximate: ${l.note || l.concept}` : `From the XBRL tag ${l.concept || ''}`;
-    const cls = l.source !== 'esef' ? 'read' : l.approx ? 'approx' : 'tagged';
-    return `<td${latest(i)}><span class="stmt-${cls}" title="${escapeHtml(how)}">${l.approx ? '≈ ' : ''}${escapeHtml(text)}</span></td>`;
+const SCALE_WORDS = { 1: '', 1000: 'thousands', 1000000: 'millions', 1000000000: 'billions' };
+const CURRENCY_SIGNS = { GBP: '£', USD: '$', EUR: '€' };
+
+// One filing's three statements exactly as printed (ADR-024), with a picker for the filing.
+function statementsTable(stmts, pick) {
+  const row = stmts.find((r) => r.filing_url === pick) || stmts[0];
+  const when = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const options = stmts.map((r) => `<option value="${escapeHtml(r.filing_url)}"${r === row ? ' selected' : ''}>${escapeHtml(`${r.period_type === 'annual' ? 'Annual' : 'Half-year'} to ${when(r.period_end)} · ${r.source === 'esef' ? 'ESEF' : 'read by Claude'}`)}</option>`).join('');
+  const printed = (v) => {
+    if (v === null || v === undefined) return '';
+    const text = Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: 2 });
+    return v < 0 ? `(${text})` : text;
   };
-  const calcCell = (i, text, title) => `<td${latest(i)}><span class="figures-calc" title="${escapeHtml(title)}">${escapeHtml(text)}</span></td>`;
-  const ifrsRow = ([id, label, sign = 1, total, fallback]) => {
-    if (!stmts.some((r) => r.lines[id] || (fallback && fallback(r) !== null))) return '';
-    const places = id.startsWith('eps') ? 2 : 1;
-    return row(label, (r, i) => {
-      const l = r.lines[id];
-      if (l) return sourced(l, i, num(sign * l.value, places));
-      const v = fallback ? fallback(r) : null;
-      return v === null ? empty(i) : calcCell(i, num(sign * v, places), 'Calculated from the totals above');
-    }, total ? 'stmt-total' : '');
+  const href = safeHref(row.filing_url);
+  const units = `${CURRENCY_SIGNS[row.currency] || row.currency} ${SCALE_WORDS[row.scale] || `× ${row.scale}`}`.trim();
+  const statement = (st) => {
+    const head = st.columns.map((c) => `<th scope="col">${escapeHtml(c.label)}</th>`).join('');
+    const body = st.lines.map((l) => {
+      if (l.kind === 'heading') return `<tr class="stmt-heading"><th scope="colgroup" colspan="${st.columns.length + 1}">${escapeHtml(l.label)}</th></tr>`;
+      const cls = l.kind === 'line' ? '' : ` class="stmt-${l.kind}"`;
+      return `<tr${cls}><th scope="row">${escapeHtml(l.label)}</th>${l.values.map((v) => `<td>${escapeHtml(printed(v))}</td>`).join('')}</tr>`;
+    }).join('');
+    return `<h4 class="stmt-title">${escapeHtml(st.title || '')}</h4>
+      <table class="figures-table stmt-table"><caption class="visually-hidden">${escapeHtml(st.title || '')}</caption><thead><tr><th scope="col"><span class="visually-hidden">Line</span></th>${head}</tr></thead><tbody>${body}</tbody></table>`;
   };
-  const ratioText = (unit, v) => (unit === 'pct' ? `${num(v * 100, 1, 1)}%` : unit === 'x' ? `${num(v, 2, 2)}×` : num(v));
-  const ratioRows = (group) => ratioTemplate.filter(([id, , g]) => g === group && stmts.some((r) => r.ratios && id in r.ratios.values))
-    .map(([id, label, , unit]) => row(label, (r, i) => (r.ratios && id in r.ratios.values ? calcCell(i, ratioText(unit, r.ratios.values[id]), 'Calculated by the app from the statements') : empty(i)))).join('');
-  // Valuation (ADR-023): the latest close against the latest figures, then each period at its period-end close.
-  const vcols = [{ v: current, label: 'Now', hint: current && current.price_date ? current.price_date : 'today' }, ...stmts.map((r) => ({ v: r.valuation, r }))];
-  const vhead = `<th scope="col">Now<span class="hint">${escapeHtml(vcols[0].hint)}</span></th>${headCells.join('')}`;
-  const vcell = (text, title) => `<td><span class="figures-calc" title="${escapeHtml(title)}">${escapeHtml(text)}</span></td>`;
-  const vempty = (c) => `<td><span class="figures-empty" aria-label="No value" title="${escapeHtml((c.v && c.v.error) || '')}">–</span></td>`;
-  const vrow = (label, get, fmtV) => (vcols.some((c) => c.v && get(c.v) != null)
-    ? `<tr><th scope="row">${escapeHtml(label)}</th>${vcols.map((c) => (c.v && get(c.v) != null ? vcell(fmtV(get(c.v)), c.v.shares_from ? `Shares: ${c.v.shares_from}` : 'Calculated') : vempty(c))).join('')}</tr>` : '');
-  const perShare = stmts.every((r) => r.currency === 'GBP') ? (v) => `${num(v * 100, 1, 1)}p` : (v) => num(v, 2, 2);
-  const valuationRows = vrow('Share price', (v) => v.price, perShare) + vrow('Market cap', (v) => v.market_cap, (v) => num(v, 0))
-    + vrow('Enterprise value', (v) => v.enterprise_value, (v) => num(v, 0))
-    + valuationTemplate.map(([id, label, unit]) => vrow(label, (v) => v.values && v.values[id], (v) => ratioText(unit, v))).join('');
-  const vErrors = [...new Set(vcols.map((c) => c.v && c.v.error).filter(Boolean))];
-  const valuationHtml = `<h3 class="stmt-ratios-heading">Valuation</h3>
-    <p class="hint">End-of-day closing prices from Yahoo Finance, stored here and refreshed at most once a day (unofficial, so may be missing). Now is the latest close. Market cap uses shares in issue at the period end, or an estimate (hover a value). Enterprise value adds net debt including leases and non-controlling interests. Multiples on earnings, sales and cash flow need a full year, as above.${vErrors.length ? ` ${escapeHtml(vErrors.join(' '))}` : ''}</p>
-    ${valuationRows ? `<table class="figures-table"><caption class="visually-hidden">Valuation</caption><thead><tr><th scope="col"><span class="visually-hidden">Line</span></th>${vhead}</tr></thead><tbody>${valuationRows}</tbody></table>` : ''}`;
-  const groups = [...new Set(ratioTemplate.map(([, , g]) => g))];
-  const units = [...new Set(stmts.map((r) => `${sym(r) || r.currency}m`))].join(', ');
-  const ratiosHtml = groups.map((g) => section(g, ratioRows(g))).join('');
+  const warnings = (row.warnings || []).length ? `<ul class="stmt-warnings">${row.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>` : '';
   return `<h3 class="visually-hidden">Financial statements</h3>
-    <p class="hint">${escapeHtml(units)}; earnings per share in ${stmts.every((r) => r.currency === 'GBP') ? 'pence' : 'pence or cents'}. Costs, outflows and liabilities in brackets; blank where the filing gave no figure.</p>
-    ${table('Financial statements', IFRS_LAYOUT.map(([title, lines]) => section(title, lines.map(ifrsRow).join(''))).join(''))}
-    ${ratiosHtml ? `<h3 class="stmt-ratios-heading">Ratios</h3>
-    <p class="hint">Calculated from the statements above, on closing balances. Margins and interest cover use each period's own figures. Returns, turnover, debt multiples and dividend ratios need a full year: for a half-year, the last 12 months, shown only when the previous annual and the same half a year earlier are saved. Debt includes leases.</p>
-    ${table('Ratios', ratiosHtml)}` : ''}
-    ${valuationTemplate.length ? valuationHtml : ''}`;
+    <div class="stmt-bar">
+      <label>Filing <select id="statement-filing">${options}</select></label>
+      ${href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener">Source filing</a>` : ''}
+    </div>
+    <p class="hint">As printed, in ${escapeHtml(units)} (per-share lines in their printed units). Brackets are negative.</p>
+    ${warnings}
+    ${['income', 'balance', 'cashflow'].filter((k) => row.statements[k]).map((k) => statement(row.statements[k])).join('')}`;
 }
 
 function selectHistoryTab(tab) {
@@ -1999,6 +1940,12 @@ function initFeedControls() {
     if (heading) heading.parentElement.scrollIntoView({ block: 'start', behavior: 'smooth' });
   });
   const historyTabs = document.getElementById('history-tabs');
+  document.getElementById('history-figures').addEventListener('change', (e) => {
+    if (e.target.id !== 'statement-filing') return;
+    historyFigures.pick = e.target.value;
+    renderHistoryFigures();
+    document.getElementById('statement-filing').focus();
+  });
   historyTabs.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-tab]');
     if (btn) selectHistoryTab(btn.dataset.tab);

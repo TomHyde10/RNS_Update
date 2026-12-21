@@ -894,11 +894,15 @@ a.filing-title:visited { color: var(--fg); }
 .figures-empty { color: var(--muted); }
 .figures-calc { color: var(--muted); font-style: italic; }
 /* Statements (ADR-018): values Claude read rather than took from an XBRL tag */
-.stmt-read { text-decoration: underline dotted var(--muted); }
-.stmt-approx { color: var(--muted); }
+.stmt-bar { display: flex; align-items: center; gap: 1rem; margin: 0.25rem 0 0.5rem; }
+.stmt-bar select { font: inherit; margin-left: 0.4rem; }
+.stmt-title { font-size: 0.95rem; margin: 1.25rem 0 0.35rem; }
+.stmt-table th[scope="col"] { white-space: normal; max-width: 9rem; }
+.figures-table tr.stmt-heading th { text-align: left; padding-top: 0.75rem; font-weight: 600; }
+.figures-table tr.stmt-subtotal th, .figures-table tr.stmt-subtotal td { font-weight: 600; }
+.figures-table tr.stmt-total th, .figures-table tr.stmt-total td { font-weight: 700; border-top: 1px solid var(--fg); }
+.stmt-warnings { color: var(--muted); font-size: 0.82rem; margin: 0.25rem 0 0.5rem; padding-left: 1.2rem; }
 /* Subtotals and ratios on the Statements tab (ADR-022) */
-.figures-table tr.stmt-total th, .figures-table tr.stmt-total td { font-weight: 600; }
-.stmt-ratios-heading { font-size: 1rem; margin: 1.5rem 0 0.25rem; }
 .figures-table a { color: var(--fg); text-decoration: none; }
 .figures-table a:hover { color: var(--accent); text-decoration: underline; }
 .figure-trend-cell { padding: 0 0.4rem; }

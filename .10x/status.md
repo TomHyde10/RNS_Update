@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Planning complete — as-written-statements (ADR-024)
+**Phase:** Verification complete — as-written-statements (ADR-024); awaiting deploy
 **Last updated:** 2026-12-21
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -131,4 +131,6 @@ Bug: filings list had zero height on history pages with a long key-figures table
 ## As-written statements (2026-12-21, ADR-024)
 - [x] Extraction tables wiped by the user (filing_statements, filing_figures, adjustment_rules = 0)
 - [x] Spec + ADR-024 + plan
-- [ ] Build (7 tasks in decisions/engineering-manager/as-written-statements.md)
+- [x] Build (7 tasks in decisions/engineering-manager/as-written-statements.md)
+- [x] QA + security (reviews/2026-12-21-as-written-statements-qa-security.md)
+- [ ] Deploy on Northflank, refresh MCP connector, test via Claude
