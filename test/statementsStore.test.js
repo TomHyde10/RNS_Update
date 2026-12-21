@@ -53,6 +53,9 @@ if (!TEST_DATABASE_URL) {
       assert.equal(saved.find((r) => r.filing_url === URL1).builder_version, null, 'read by Claude: no builder');
       const old = (await store.outdated(2)).filter((r) => r.lei === LEI).map((r) => r.filing_url);
       assert.deepEqual(old, ['https://data.fca.org.uk/artefacts/v1.zip']);
+      // The plan's "done": every saved link, a filing saved twice listed once.
+      const urls = await store.savedUrls(LEI);
+      assert.deepEqual([...urls].sort(), [URL1, 'https://data.fca.org.uk/artefacts/v1.zip', 'https://data.fca.org.uk/artefacts/v2.zip'].sort());
     });
 
     it('returns nothing for no LEIs', async () => {

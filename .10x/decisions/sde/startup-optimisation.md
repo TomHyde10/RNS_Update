@@ -21,3 +21,9 @@ mode on the committed code too (passes alone; fails some full runs): not from th
 
 ## Follow-up (2026-12-21)
 - A statement whose rebuild fails keeps its old row, so it stayed "outdated" and was rebuilt at every startup and 02:30. `rebuildTargets` (lib/backgroundJobs.js) now leaves out filings that already failed with the current builder (`failedUrls(version)`; `listLog` hides them because a row exists). Retry failed and Rebuild with vN still force them.
+- Repeat-work pass: (1) a code the last price run found isn't on EODHD (PAC) no longer forces the symbol-list call
+  every run (rechecked after a restart or when a gap needs the list anyway); (2) the extraction plan reads only saved
+  filing links (`savedUrls`), not every statement's JSON, for each company each night; (3) a factor refresh asked for
+  mid-calculation runs once after it instead of being dropped (no automated test for 3).
+- Checked and fine: each built filing is saved before the next; the plan skips saved links and failures with the
+  current builder; plans read the filing cache, not the NSM; one ESEF, price and refresh run at a time.

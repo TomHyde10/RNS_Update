@@ -112,6 +112,17 @@ describe('update', () => {
     assert.equal(again.calls, 0);
   });
 
+  it("doesn't fetch the symbol list every run for a code the last run found isn't on EODHD", async () => {
+    const store = fakeStore([{ code: 'MRCH', date: '2026-12-21', close: 683 }], weekdays(from, '2026-12-20'));
+    const api = fakeApi({ MRCH: { '2026-12-21': 683 } });
+    const first = await update({ codes: ['MRCH', 'PAC'], now, get: api.get, store });
+    assert.equal(first.calls, 1); // symbol list: PAC isn't there
+    assert.deepEqual(first.notListed, ['PAC']);
+    const again = await update({ codes: ['MRCH', 'PAC'], now, get: api.get, store });
+    assert.equal(again.calls, 0);
+    assert.deepEqual(again.notListed, ['PAC']);
+  });
+
   it('stops at the per-run call limit and carries on next run', async () => {
     const store = fakeStore();
     const api = fakeApi({ MRCH: { '2026-12-21': 683 }, CPG: { '2026-12-21': 36 } });
