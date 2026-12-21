@@ -18,6 +18,7 @@ Static HTML/CSS/JS frontend served by a small persistent Node server
   - [The watchlist](#the-watchlist)
   - [The feed](#the-feed)
   - [A trust's history](#a-trusts-history)
+  - [Sectors and the Screen](#sectors-and-the-screen)
   - [The address bar](#the-address-bar)
   - [The menu](#the-menu)
 - [Notifications](#notifications)
@@ -171,6 +172,41 @@ summary at the top. If Claude has saved [key figures](#key-figures), a
 Chips and search still apply. "← All trusts", or the browser's Back button,
 returns to the feed.
 
+### Sectors and the Screen
+
+Every company has a **GICS sector** (ADR-037). Defaults are drafted by hand
+in `config/sectors.js`; trusts fall in Financials. Change one in Edit
+companies (the sector dropdown; "Default: X" follows the file). The
+selector under the watchlist can show one sector, or **Group by sector**,
+which lists the watchlist under sector headings.
+
+The **Screen** button opens a sortable table of factor figures, calculated by
+the app from what it already stores (no extra data plan):
+
+| Factor | Figures |
+|---|---|
+| Value | earnings yield and P/E (basic EPS / price), book yield (equity per share / price) |
+| Growth | EPS growth, revenue growth, 3-year EPS growth a year |
+| Momentum | 12-1 month and 6-month price return, split-adjusted |
+| Earnings momentum | EPS acceleration (this year's growth less last year's), results reaction (two-day move after the latest results, less the watchlist's median move) |
+
+- Earnings come from annual ESEF statements built by builder v3 or later,
+  which keeps each per-share amount with its currency. EPS is basic EPS
+  from continuing operations where the report tags it, else total basic
+  EPS, and a year is compared with the year before on the same basis.
+  Shares are implied as profit attributable / total basic EPS.
+- Prices are converted to the reporting currency (GBX / 100, then GBP/USD or
+  GBP/EUR from EODHD). No rate, no value figures.
+- Each figure is ranked as a percentile **within the sector** (100 = most of
+  the factor; for value, cheapest). A factor's rank is the mean of its
+  figures' ranks. Where fewer than 5 companies in a sector have a figure,
+  it is ranked across the watchlist, marked `*`.
+- Trusts have no ESEF statements, so they show momentum only.
+- A blank (—) means a figure is missing: no ESEF annual, no price, or no rate.
+- The table is recalculated after each price update and each statement build
+  run (`GET /api/factors`); the company page shows the same figures in a
+  **Factors** box.
+
 ### The address bar
 
 The URL keeps the current view in readable params: `kind` (`company`, or
@@ -209,7 +245,7 @@ encrypted `v` token still open: their companies are added to your watchlist
   by a restart is finished by the next startup or nightly run.
   A pause is saved in Postgres and still holds after a restart (the startup
   run waits for Resume). Updates every 3 seconds while open.
-- **Edit companies** (name, ticker, group, on/off, remove, export/import) and **Diagnostics** (the last request's metadata, for
+- **Edit companies** (name, ticker, group, sector, on/off, remove, export/import) and **Diagnostics** (the last request's metadata, for
   troubleshooting the NSM integration).
 
 ## Notifications
@@ -494,7 +530,7 @@ section for full setup steps. Any of these can also be provided as a
 | `MCP_TOKEN` | [Connecting Claude (MCP)](#connecting-claude-mcp) | Long random value, sent by Claude in a header. |
 | `MCP_ALLOW_WRITES` | [Key figures](#key-figures) | `1` (or `true`) lets Claude save key figures through MCP. Off by default. Needs `DATABASE_URL`. Env var or secret file; the startup log says "MCP figure saving: on". |
 | `MCP_ALLOWED_IPS` | [Connecting Claude (MCP)](#connecting-claude-mcp) | IPs/CIDRs allowed to call `/mcp`. Default: Anthropic's outbound ranges. `any` turns the check off. |
-| `EODHD_API_KEY` | Closing prices (ADR-034) | EODHD key with bulk downloads (not on the free plan). Env var or secret file. Prices are filled behind the splash screen at each filing refresh: every empty weekday of the last 5 years (about 100 calls a weekday), 2 calls per new company for 5 years of history and splits, and a split check on any 20% move; moves are split-adjusted; each company's history is fetched once (logged in `price_codes`), and a run stops at 2,000 calls (ADR-035) and shown in the sidebar, company page, feed and MCP `get_prices`. Coverage shows in Background jobs. |
+| `EODHD_API_KEY` | Closing prices (ADR-034) | EODHD key with bulk downloads (not on the free plan). Env var or secret file. Prices are filled behind the splash screen at each filing refresh: every empty weekday of the last 5 years (about 100 calls a weekday), 2 calls per new company for 5 years of history and splits, and a split check on any 20% move; moves are split-adjusted; each company's history is fetched once (logged in `price_codes`), and a run stops at 2,000 calls (ADR-035) and shown in the sidebar, company page, feed and MCP `get_prices`. Each run also fetches GBP/USD and GBP/EUR (2 calls) for the Screen (ADR-037). Coverage shows in Background jobs. |
 | `SECRET_FILE_DIR` | — | Default `/etc/secrets`; see [secret files](#secret-files-instead-of-secret-variables). |
 
 ## API integration notes: the NSM search
@@ -638,6 +674,11 @@ watchlist and report data directly. Tools:
   minutes). PDFs are read too, and long documents come 200,000 characters at
   a time via `offset` or `find` (see [Statements as written](#statements-as-written)).
   An ESEF `.zip` returns its three statements rebuilt as printed.
+- `get_factors` - the Screen's figures and sector ranks (see
+  [Sectors and the Screen](#sectors-and-the-screen)), by `leis`, `tickers`,
+  `kind` or `sector`; with `factor` (value, growth, momentum,
+  earnings_momentum) sorted by that rank, and `top` to keep the first N.
+  `list_companies` returns each sector; `add_company` takes an optional one.
 - `get_prices` - London closing prices stored from EODHD (ADR-034): latest
   close and day move per company, or with `from`/`to` every daily close in
   the range (up to 5,000). GBX is pence; USD and EUR are whole units. Reads
@@ -891,8 +932,10 @@ lib/ticker.js                   Ticker validation shared by the API
 sw.js                            Service worker behind Web Push - handles 'push'/'notificationclick', nothing else
 server.js                       Plain persistent Node server: static files + every /api/* route + the digest/push scheduler + /mcp
 config/tickers.js               Default LSE ticker per LEI (ADR-009)
+config/sectors.js               GICS sector list and default sector per LEI (ADR-037)
 config/watchlist.js             Default company list - seeds a fresh browser/shared watchlist, and the fallback for /api/reports called with no leis param
 lib/mcpServer.js                Read-only MCP endpoint for Claude (see "Connecting Claude (MCP)")
+lib/factors.js                  Value, growth and momentum figures and sector ranks (ADR-037)
 lib/esef.js                     ESEF zip/iXBRL reader: rebuilds the three statements as printed (ADR-024)
 lib/reportedStatements.js       Checks statements Claude sends (shape, dates, that totals add up)
 lib/pdfText.js                  PDF filing -> text for get_document (ADR-019)
@@ -918,6 +961,16 @@ Dockerfile, .dockerignore       Fallback build path for Northflank (or anywhere 
   `isin` field instead of `lei`) is silently dropped on load rather than
   migrated, since there's no way to derive an LEI from an old ISIN entry
   automatically.
+- **Factor earnings are statutory.** ESEF tags statutory basic EPS, not a
+  company's "adjusted" EPS, so one-offs still move P/E and growth: BAT's
+  2025 EPS growth reads +157% (351.0p against 136.7p, a 2024 hit by
+  one-offs). Continuing-operations EPS is used where tagged, which removes
+  disposals (Unilever's 2025 ice-cream demerger) but not impairments or
+  other exceptional items. No forecasts, dividend yield or half-year EPS.
+- **Value and growth need builder v3 statements.** After the deploy they stay
+  blank until the nightly run rebuilds the older statements.
+- **Default sectors are a hand-drafted guess** (`config/sectors.js`); check
+  them in Edit companies.
 - Nothing goes back more than 5 years (`MAX_WINDOW_DAYS` in
   `lib/fetchReports.js`), and the cache drops filings older than that.
 - See also [the NSM section](#api-integration-notes-the-nsm-search)'s own

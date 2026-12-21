@@ -1,7 +1,7 @@
 # Sectors and factors (value, growth, momentum) — design
 
 **Date:** 2026-12-21
-**Status:** Approved in conversation; spec awaiting user review
+**Status:** Approved by the user 2026-12-21; built (see `decisions/sde/sectors-factors.md`)
 **Feature slug:** `sectors-factors`
 
 ## Goal

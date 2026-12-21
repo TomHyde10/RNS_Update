@@ -40,3 +40,4 @@
 - [esef-page-layouts](esef-page-layouts.md) — builder v2: new page layouts, glyphs, document-order fallback; 99% of failures and of unseen filings read; scoring script
 - [price-feed](price-feed.md) — EODHD closing prices: store, update run, sidebar/company/feed/MCP (ADR-034)
 - [startup-optimisation](startup-optimisation.md) — audit fixes: shared pool, lighter startup, version-aware failures, routine filter server-side (ADR-036)
+- [sectors-factors](sectors-factors.md) — GICS sectors, builder v3 per-share amounts, FX, factor ranks, Screen, get_factors; continuing EPS (ADR-037)

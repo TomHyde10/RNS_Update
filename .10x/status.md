@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Sectors and factors: spec written (2026-12-21), awaiting review. Startup optimisation (ADR-036) committed, not pushed.
+**Phase:** Sectors and factors (ADR-037) built and tested, not pushed. Startup optimisation (ADR-036) committed, not pushed.
 **Last updated:** 2026-12-21
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -19,6 +19,13 @@ Remove the tag once the user confirms or corrects each one.
 | `ticker-sidebar` | Ticker-only sidebar, feed fills width (supersedes ADR-016 cap) | Built + verified; on main, awaiting deploy |
 | `mcp-endpoint` | Read-only MCP server for Claude at `/mcp/<token>` | Live, 2026-12-19 |
 | `gilt-ladder` | Gilt ladder planner | Removed 2026-12-19 (ADR-005); `gilt_plans` table left in Postgres |
+
+## Sectors and factors (2026-12-21, ADR-037)
+- [x] Spec approved; ADR-037; sectors, builder v3 per-share amounts, FX, factors, Screen, Factors box, MCP `get_factors`
+- [x] Continuing-operations EPS (Unilever/Tesco disposals distorted total EPS); statutory EPS limit noted in README
+- [x] Tests: 245 pass with the database — `decisions/sde/sectors-factors.md`
+- [ ] Push and deploy; nightly run rebuilds statements with v3 (value/growth blank until then)
+- [ ] User checks default sectors in Edit companies (uncertain: FVA, FOUR, ATG, COA, CAPD, MTLN, RM, SWC, MKS, GRG)
 
 ## Startup optimisation (2026-12-21, ADR-036)
 - [x] Request timeout and 5-minute limit on the price run (55020cb)
