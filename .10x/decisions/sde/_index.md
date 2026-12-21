@@ -37,4 +37,4 @@
 - [scheduled-refresh](scheduled-refresh.md) — one scheduled FCA refresh, splash screen (ADR-031)
 - [optimisation-review](optimisation-review.md) — audit fixes 1-9: filing-row cache, alerts after refresh, retry 403/429 only (ADR-032)
 - [ui-review-fixes](ui-review-fixes.md) — UI review findings 1-16: labels, skip link, tap targets, dates, error copy
-- [esef-page-layouts](esef-page-layouts.md) — builder v2: DataTracks pages, spreads, suffixed pdf2htmlEX; 46 of 59 sampled failures now read
+- [esef-page-layouts](esef-page-layouts.md) — builder v2: new page layouts, glyphs, document-order fallback; 99% of failures and of unseen filings read; scoring script

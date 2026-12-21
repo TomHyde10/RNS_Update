@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** ESEF builder v2 (page layouts) built and tested locally; not pushed
+**Phase:** ESEF builder v2 built, scored on 459 real filings, tested locally; not pushed
 **Last updated:** 2026-12-21
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -21,9 +21,10 @@ Remove the tag once the user confirms or corrects each one.
 | `gilt-ladder` | Gilt ladder planner | Removed 2026-12-19 (ADR-005); `gilt_plans` table left in Postgres |
 
 ## ESEF builder v2 (2026-12-21)
-- [x] Reader handles DataTracks pages, two-page spreads, suffixed pdf2htmlEX — `decisions/sde/esef-page-layouts.md`
+- [x] Reader handles DataTracks pages, spreads, suffixed pdf2htmlEX, glyphs; document-order fallback — `decisions/sde/esef-page-layouts.md`
+- [x] `scripts/esef-eval.js` scores the reader on real filings (failures 0% -> 99%; unseen companies 88% -> 99%; no regressions)
 - [ ] Push, deploy, then Retry failed and Rebuild with v2 in Background jobs
-- [ ] Still failing: 13 of 59 sampled formats; 22 too-large filings
+- [ ] Still failing: 2 filings with no presentation role; 22 too-large filings
 
 ## Recent work (2026-12-19, outside the 10x flow; retro ADRs 001–003)
 - [x] MCP endpoint (`lib/mcpServer.js`) — ADR-001
