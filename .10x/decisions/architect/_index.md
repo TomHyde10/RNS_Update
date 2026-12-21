@@ -21,3 +21,4 @@
 - `ticker-sidebar` — ticker-only sidebar, feed fills width (ADR-017), 2026-12-20
 - `as-written-statements.md` — statements as written, step 1 (ADR-024), 2026-12-21
 - [price-feed](price-feed.md) — EODHD closing prices in Postgres (ADR-034), 2026-12-21
+- [sectors-factors](sectors-factors.md) — GICS sectors, value/growth/momentum computed in-app (ADR-037), 2026-12-21
