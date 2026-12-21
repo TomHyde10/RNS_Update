@@ -1,7 +1,7 @@
 # Project status
 
-**Phase:** ticker-sidebar (ADR-017): on main, awaiting deploy
-**Last updated:** 2026-12-20
+**Phase:** Planning complete — as-written-statements (ADR-024)
+**Last updated:** 2026-12-21
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
 from the code, README and git history, not actively decided by this team.
@@ -127,3 +127,8 @@ Bug: filings list had zero height on history pages with a long key-figures table
 
 ## Figures overwrite (2026-12-20, ADR-015)
 - [x] Re-save overwrites; old history rows deleted at startup; `include_history` removed. Tests pass (incl. DB suites).
+
+## As-written statements (2026-12-21, ADR-024)
+- [x] Extraction tables wiped by the user (filing_statements, filing_figures, adjustment_rules = 0)
+- [x] Spec + ADR-024 + plan
+- [ ] Build (7 tasks in decisions/engineering-manager/as-written-statements.md)
