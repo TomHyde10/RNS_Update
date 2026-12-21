@@ -2093,7 +2093,7 @@ function refreshParts(warm, priceJob) {
   if (r) {
     parts.push(`<p><strong>Now:</strong> Running · started ${escapeHtml(jobTime(r.started))}</p>
       <progress class="jobs-progress" max="${r.companies}" value="${r.done}" aria-label="Companies refreshed">${r.companies ? Math.round((r.done / r.companies) * 100) : 0}%</progress>
-      <p>${r.done} of ${r.companies} companies refreshed · ${r.failed} failed</p>`);
+      <p>${r.step === 'prices' ? `Updating prices: ${r.done} of ${r.companies} requests` : `${r.done} of ${r.companies} companies refreshed`} · ${r.failed} failed</p>`);
   } else {
     parts.push('<p><strong>Now:</strong> Idle</p>');
   }
@@ -2116,7 +2116,8 @@ function priceParts(job) {
   if (job.running) parts.push(`<p><strong>Now:</strong> Updating · started ${escapeHtml(jobTime(job.running.started))}</p>`);
   const last = job.last;
   if (!last) return [...parts, job.running ? '' : '<p>No update yet: runs after the next filing refresh.</p>'];
-  const did = last.upToDate ? 'already up to date' : `${last.saved.toLocaleString()} closes saved${last.days.length ? ` · days ${last.days.map(shortDate).join(', ')}` : ''}${last.backfilled ? ` · ${last.backfilled} backfilled` : ''}`;
+  const days = last.days.length > 3 ? `${last.days.length} days filled` : last.days.length ? `days ${last.days.map(shortDate).join(', ')}` : '';
+  const did = last.upToDate ? 'already up to date' : [`${last.saved.toLocaleString()} closes saved`, days, last.backfilled && `${last.backfilled} backfilled`, last.splits && `${last.splits} splits`].filter(Boolean).join(' · ');
   parts.push(`<p><strong>Last update:</strong> ${escapeHtml(jobTime(last.started))} (${escapeHtml(last.trigger)}) · ${did} · ${last.calls} API call${last.calls === 1 ? '' : 's'}</p>`);
   if (last.notListed.length) parts.push(`<p>Not on EODHD's London list: ${escapeHtml(last.notListed.join(', '))}</p>`);
   if (last.unusual.length) parts.push(`<p>Matched a non-share listing (check the ticker): ${escapeHtml(last.unusual.join(', '))}</p>`);
@@ -2864,8 +2865,9 @@ async function waitForRefresh() {
     const bar = document.getElementById('refresh-splash-bar');
     bar.max = Math.max(1, r.companies);
     bar.value = r.done;
-    document.getElementById('refresh-splash-text').textContent =
-      `${r.done} of ${r.companies} companies refreshed${r.failed ? ` (${r.failed} failed)` : ''}`;
+    document.getElementById('refresh-splash-text').textContent = r.step === 'prices'
+      ? `Updating prices: ${r.done} of ${r.companies} requests${r.failed ? ` (${r.failed} failed)` : ''}`
+      : `${r.done} of ${r.companies} companies refreshed${r.failed ? ` (${r.failed} failed)` : ''}`;
     splash.hidden = false;
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }

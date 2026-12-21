@@ -16,5 +16,14 @@
 Tests: `test/prices.test.js` (ticker mapping, trading day, missing weekdays, update with a fake EODHD). Store SQL
 checked against a local Postgres 16; UI checked in Chromium at 1280 and 390 px.
 
-Known limits: raw closes, so a split day shows a wrong move; gaps longer than 5 weekdays stay empty; a ticker matching
+Known limits: a ticker matching
 the wrong listing (one ETF match) still shows that listing's price, flagged in the panel.
+
+## Amended 2026-12-21 (ADR-035)
+- `price_splits` and `price_days` tables; `missingDays`, `bigMoves`, `markDays`; every move split-adjusted in SQL.
+- `update()` fills every empty weekday of 5 years (bulk per day or per code, whichever is cheaper), backfills new
+  codes' splits, checks splits on 20% moves; counts requests for the splash.
+- `server.js`: the price step is awaited inside `refreshFilings`, codes read before the refresh so the splash never
+  lifts between the two; `/api/refresh` reports the price step as `step: 'prices'`.
+- Tests: fake store and EODHD covering first run, short gap (bulk), unpublished newest day, long gap (per code),
+  split check. SQL re-checked on Postgres 16 (split day 680p -> 345p on 2-for-1 shows +1.47%).

@@ -23,7 +23,8 @@ Remove the tag once the user confirms or corrects each one.
 ## Price feed (2026-12-21, ADR-034)
 - [x] Coverage tested on Northflank: 365 of 367 watchlist tickers on EODHD; PAC missing; 4 listings in USD/EUR
 - [x] Store, update run, `/api/prices`, prices on reports, sidebar, company page, feed, MCP `get_prices`, jobs panel
-- [ ] Push and deploy; first refresh backfills ~367 tickers (≈470 calls), then ~100 calls a weekday
+- [x] Gaps filled behind the splash, split-adjusted moves (ADR-035)
+- [ ] Push and deploy; first refresh backfills ~367 tickers with splits (≈740 calls), then ~100 calls a weekday
 - [ ] Check PAC's listing; check the one ticker EODHD matched to an ETF (shown in Background jobs)
 
 ## ESEF builder v2 (2026-12-21)

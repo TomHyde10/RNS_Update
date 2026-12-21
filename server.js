@@ -918,22 +918,26 @@ let refreshSchedule = null;
 const allCompanies = async () => (watchlistStore.enabled ? watchlistStore.listCompanies() : watchlist);
 async function refreshFilings(trigger) {
   const leis = (await allCompanies()).map((c) => c.lei);
+  // Read before the refresh so the price step starts the moment it ends: no gap for the splash to lift in.
+  const codes = prices.enabled() ? await codesByLei().catch(() => new Map()) : new Map();
   const t = Date.now();
   const r = await backgroundJobs.refreshAll({ leis, refreshCompany, trigger });
   if (!r) return;
   console.log(`FCA refresh (${trigger}): ${r.companies} companies, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
-  updatePrices(trigger); // not awaited: prices never hold up alerts or the ESEF builds
+  await updatePrices(trigger, codes); // behind the splash, like the filings (ADR-034)
   await runDueDigests({ immediate: true });
   await runDuePush();
 }
 
-// ADR-034: brings stored closing prices up to date; costs nothing when they already are.
-function updatePrices(trigger) {
-  if (!prices.enabled()) return;
-  codesByLei()
-    .then((codes) => prices.update({ codes: [...codes.values()], trigger }))
-    .then((run) => { if (run && run.calls) console.log(`Prices (${trigger}): ${run.calls} API calls, ${run.saved} closes saved, ${run.backfilled} backfilled, ${run.errors.length} errors`); })
-    .catch((err) => console.error('Price update failed:', err.message || err));
+// ADR-034: fills every empty price date; costs nothing when they're all filled. Never throws.
+async function updatePrices(trigger, codes) {
+  if (!prices.enabled() || !codes.size) return;
+  try {
+    const run = await prices.update({ codes: [...codes.values()], trigger });
+    if (run && run.calls) console.log(`Prices (${trigger}): ${run.calls} API calls, ${run.saved} closes saved, ${run.backfilled} backfilled, ${run.splits} splits, ${run.errors.length} errors`);
+  } catch (err) {
+    console.error('Price update failed:', err.message || err);
+  }
 }
 
 // Watched companies' EODHD codes: Map(lei -> code), companies without a ticker left out.
@@ -954,7 +958,13 @@ async function attachPrices(reports) {
     console.error('Attaching prices failed:', err.message || err);
   }
 }
-const refreshState = () => ({ ...backgroundJobs.refreshStatus, next: refreshSchedule ? refreshSchedule.next : null });
+// The splash covers the price step too: while it runs, `running` is its progress, labelled.
+function refreshState() {
+  const p = prices.status.running;
+  const running = backgroundJobs.refreshStatus.running
+    || (p && { step: 'prices', started: p.started, companies: p.total, done: p.done, failed: p.errors.length });
+  return { ...backgroundJobs.refreshStatus, running, next: refreshSchedule ? refreshSchedule.next : null };
+}
 let buildNight = null; // set by startBackgroundJobs when builds are on
 let runEsef = null;
 async function enabledCompanies() {
