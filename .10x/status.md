@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** ESEF builder v2 built, scored on 459 real filings, tested locally; not pushed
+**Phase:** Price feed (EODHD, ADR-034) built and tested locally; not pushed. ESEF builder v2 on main.
 **Last updated:** 2026-12-21
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -20,10 +20,17 @@ Remove the tag once the user confirms or corrects each one.
 | `mcp-endpoint` | Read-only MCP server for Claude at `/mcp/<token>` | Live, 2026-12-19 |
 | `gilt-ladder` | Gilt ladder planner | Removed 2026-12-19 (ADR-005); `gilt_plans` table left in Postgres |
 
+## Price feed (2026-12-21, ADR-034)
+- [x] Coverage tested on Northflank: 365 of 367 watchlist tickers on EODHD; PAC missing; 4 listings in USD/EUR
+- [x] Store, update run, `/api/prices`, prices on reports, sidebar, company page, feed, MCP `get_prices`, jobs panel
+- [ ] Push and deploy; first refresh backfills ~367 tickers (≈470 calls), then ~100 calls a weekday
+- [ ] Check PAC's listing; check the one ticker EODHD matched to an ETF (shown in Background jobs)
+
 ## ESEF builder v2 (2026-12-21)
 - [x] Reader handles DataTracks pages, spreads, suffixed pdf2htmlEX, glyphs; document-order fallback — `decisions/sde/esef-page-layouts.md`
 - [x] `scripts/esef-eval.js` scores the reader on real filings (failures 0% -> 99%; unseen companies 88% -> 99%; no regressions)
-- [ ] Push, deploy, then Retry failed and Rebuild with v2 in Background jobs
+- [x] Pushed (f405920)
+- [ ] After deploy: Retry failed and Rebuild with v2 in Background jobs
 - [ ] Still failing: 2 filings with no presentation role; 22 too-large filings
 
 ## Recent work (2026-12-19, outside the 10x flow; retro ADRs 001–003)

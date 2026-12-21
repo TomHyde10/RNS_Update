@@ -38,3 +38,4 @@
 - [optimisation-review](optimisation-review.md) — audit fixes 1-9: filing-row cache, alerts after refresh, retry 403/429 only (ADR-032)
 - [ui-review-fixes](ui-review-fixes.md) — UI review findings 1-16: labels, skip link, tap targets, dates, error copy
 - [esef-page-layouts](esef-page-layouts.md) — builder v2: new page layouts, glyphs, document-order fallback; 99% of failures and of unseen filings read; scoring script
+- [price-feed](price-feed.md) — EODHD closing prices: store, update run, sidebar/company/feed/MCP (ADR-034)

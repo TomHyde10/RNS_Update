@@ -36,6 +36,8 @@ const { sendPushForSubscription } = require('./lib/sendPush');
 const mcpServer = require('./lib/mcpServer');
 const backgroundJobs = require('./lib/backgroundJobs');
 const buildLogStore = require('./lib/buildLogStore');
+const priceStore = require('./lib/priceStore');
+const prices = require('./lib/prices');
 const { BUILDER_VERSION } = require('./lib/esef');
 
 const PORT = process.env.PORT || 3000;
@@ -264,6 +266,7 @@ async function handleRequest(req, res) {
       // window, ~93% of the payload) is only needed by Diagnostics and the
       // per-company history, which ask for it.
       if (get('scanned') === '0') delete body.scannedItems;
+      if (status === 200) await attachPrices(body.reports);
       sendJson(req, res, status, body);
     };
     // POST takes the same fields as a JSON body, so a big watchlist's LEIs don't make the URL too long.
@@ -336,6 +339,22 @@ async function handleRequest(req, res) {
     return;
   }
 
+  // Latest close and day move per watched company (ADR-034), from Postgres only.
+  if (parsed.pathname === '/api/prices' && req.method === 'GET') {
+    if (!priceStore.enabled) { sendJson(req, res, 200, { enabled: false, prices: {} }); return; }
+    try {
+      const codes = await codesByLei();
+      const latest = await priceStore.latest([...new Set(codes.values())]);
+      const out = {};
+      for (const [lei, code] of codes) if (latest.has(code)) out[lei] = latest.get(code);
+      sendJson(req, res, 200, { enabled: true, prices: out });
+    } catch (err) {
+      console.error('Loading prices failed:', err.message || err);
+      sendJson(req, res, 500, { error: "Couldn't load prices." });
+    }
+    return;
+  }
+
   // The FCA filing refresh (ADR-031): the page shows its splash screen while `running` is set.
   if (parsed.pathname === '/api/refresh' && req.method === 'GET') {
     sendJson(req, res, 200, refreshState());
@@ -360,6 +379,7 @@ async function handleRequest(req, res) {
     }
     sendJson(req, res, 200, {
       refresh: refreshState(),
+      prices: { enabled: prices.enabled(), running: prices.status.running, last: prices.status.last },
       enabled: Boolean(statementsStore.enabled && esefSchedule),
       esef: {
         running, last, failed, paused, next: esefSchedule && esefSchedule.next,
@@ -902,8 +922,37 @@ async function refreshFilings(trigger) {
   const r = await backgroundJobs.refreshAll({ leis, refreshCompany, trigger });
   if (!r) return;
   console.log(`FCA refresh (${trigger}): ${r.companies} companies, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
+  updatePrices(trigger); // not awaited: prices never hold up alerts or the ESEF builds
   await runDueDigests({ immediate: true });
   await runDuePush();
+}
+
+// ADR-034: brings stored closing prices up to date; costs nothing when they already are.
+function updatePrices(trigger) {
+  if (!prices.enabled()) return;
+  codesByLei()
+    .then((codes) => prices.update({ codes: [...codes.values()], trigger }))
+    .then((run) => { if (run && run.calls) console.log(`Prices (${trigger}): ${run.calls} API calls, ${run.saved} closes saved, ${run.backfilled} backfilled, ${run.errors.length} errors`); })
+    .catch((err) => console.error('Price update failed:', err.message || err));
+}
+
+// Watched companies' EODHD codes: Map(lei -> code), companies without a ticker left out.
+async function codesByLei() {
+  return new Map((await mcpServer.listCompanies()).filter((c) => c.ticker).map((c) => [c.lei, prices.eodhdCode(c.ticker)]));
+}
+
+// Each report gets `price`: the close and move on its trading day (ADR-034), when stored.
+async function attachPrices(reports) {
+  if (!priceStore.enabled || !reports || !reports.length) return;
+  try {
+    const codes = await codesByLei();
+    const keyOf = (r) => { const code = codes.get(r.lei); const day = code && prices.tradingDay(r.publishedAt); return day ? `${code}|${day}` : null; };
+    const pairs = reports.map(keyOf).filter(Boolean).map((k) => { const [code, day] = k.split('|'); return { code, day }; });
+    const found = await priceStore.reactions(pairs);
+    for (const r of reports) { const k = keyOf(r); if (k && found.has(k)) r.price = found.get(k); }
+  } catch (err) {
+    console.error('Attaching prices failed:', err.message || err);
+  }
 }
 const refreshState = () => ({ ...backgroundJobs.refreshStatus, next: refreshSchedule ? refreshSchedule.next : null });
 let buildNight = null; // set by startBackgroundJobs when builds are on

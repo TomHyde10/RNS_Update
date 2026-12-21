@@ -698,7 +698,8 @@ a, a:visited { color: var(--accent); }
   .watchlist-item.has-ticker .watchlist-name {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
   }
-  .watchlist-item.has-ticker .ticker { flex: 1 1 auto; font-size: 0.8rem; color: var(--fg); }
+  .watchlist-item.has-ticker .ticker-stack { flex: 1 1 auto; }
+  .watchlist-item.has-ticker .ticker { font-size: 0.8rem; color: var(--fg); }
   .watchlist-remove { display: none; }
 }
 .watchlist-header { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; }
@@ -794,7 +795,7 @@ a, a:visited { color: var(--accent); }
 .filing-list { list-style: none; margin: 0; padding: 0; }
 .filing {
   display: grid;
-  grid-template-columns: 0.6rem minmax(9rem, clamp(14rem, 22vw, 22rem)) minmax(0, 1fr) auto 4.2rem;
+  grid-template-columns: 0.6rem minmax(9rem, clamp(14rem, 22vw, 22rem)) minmax(0, 1fr) auto 3.6rem 4.2rem;
   align-items: baseline;
   gap: 0.75rem;
   padding: 0.5rem 0.25rem;
@@ -802,7 +803,7 @@ a, a:visited { color: var(--accent); }
 }
 .filing:hover { background: var(--hover-bg); }
 .history-header:not([hidden]) ~ .feed .filing,
-.history-header:not([hidden]) ~ .new-section .filing { grid-template-columns: 0.6rem minmax(0, 1fr) auto 4.2rem; }
+.history-header:not([hidden]) ~ .new-section .filing { grid-template-columns: 0.6rem minmax(0, 1fr) auto 3.6rem 4.2rem; }
 .filing-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; align-self: center; }
 .filing.is-unseen .filing-dot { background: var(--unseen); }
 .filing-trust {
@@ -865,7 +866,8 @@ a.filing-title:visited { color: var(--fg); }
   .watchlist-list { max-height: 50vh; }
   .feed-pane { padding-left: 0; }
   .feed, .new-section { overflow: visible; max-height: none; }
-  .filing { grid-template-columns: 0.6rem minmax(0, 1fr) auto; grid-template-areas: 'dot trust time' 'dot title title' 'dot tag tag'; row-gap: 0.2rem; }
+  .filing { grid-template-columns: 0.6rem minmax(0, 1fr) auto; grid-template-areas: 'dot trust time' 'dot title title' 'dot tag price'; row-gap: 0.2rem; }
+  .filing-price { grid-area: price; }
   .filing-dot { grid-area: dot; align-self: start; margin-top: 0.4rem; }
   .filing-trust { grid-area: trust; }
   .filing-title { grid-area: title; }
@@ -873,7 +875,7 @@ a.filing-title:visited { color: var(--fg); }
   .tag-none { display: none; }
   .filing-time { grid-area: time; }
   .history-header:not([hidden]) ~ .feed .filing,
-  .history-header:not([hidden]) ~ .new-section .filing { grid-template-columns: 0.6rem minmax(0, 1fr) auto; grid-template-areas: 'dot title time' 'dot tag tag'; }
+  .history-header:not([hidden]) ~ .new-section .filing { grid-template-columns: 0.6rem minmax(0, 1fr) auto; grid-template-areas: 'dot title time' 'dot tag price'; }
 }
 
 /* Ticker label in the watchlist and on feed rows (ADR-009). */
@@ -966,3 +968,15 @@ a.filing-title:visited { color: var(--fg); }
   .filing { padding-top: 0; padding-bottom: 0.25rem; row-gap: 0; }
   .watchlist-item { min-height: 44px; }
 }
+
+/* Closing prices (ADR-034): close and day move; colour backs up the sign, never replaces it. */
+.ticker-stack { display: flex; flex-direction: column; min-width: 0; flex: 0 0 auto; }
+.watchlist-price { font-size: 0.7rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 400; }
+.history-price { font-size: 0.85rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.filing-price { font-size: 0.8rem; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+.move { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.move-up { color: var(--price-up); }
+.move-down { color: var(--price-down); }
+:root { --price-up: #157f3b; --price-down: #b42318; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --price-up: #4ade80; --price-down: #f87171; } }
+:root[data-theme="dark"] { --price-up: #4ade80; --price-down: #f87171; }

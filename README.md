@@ -492,6 +492,7 @@ section for full setup steps. Any of these can also be provided as a
 | `MCP_TOKEN` | [Connecting Claude (MCP)](#connecting-claude-mcp) | Long random value, sent by Claude in a header. |
 | `MCP_ALLOW_WRITES` | [Key figures](#key-figures) | `1` (or `true`) lets Claude save key figures through MCP. Off by default. Needs `DATABASE_URL`. Env var or secret file; the startup log says "MCP figure saving: on". |
 | `MCP_ALLOWED_IPS` | [Connecting Claude (MCP)](#connecting-claude-mcp) | IPs/CIDRs allowed to call `/mcp`. Default: Anthropic's outbound ranges. `any` turns the check off. |
+| `EODHD_API_KEY` | Closing prices (ADR-034) | EODHD key with bulk downloads (not on the free plan). Env var or secret file. Prices are fetched after each filing refresh (about 100 calls a weekday, plus 1 per new company for 5 years of history) and shown in the sidebar, company page, feed and MCP `get_prices`. Check coverage with `node scripts/eodhd-check.js`. |
 | `SECRET_FILE_DIR` | — | Default `/etc/secrets`; see [secret files](#secret-files-instead-of-secret-variables). |
 
 ## API integration notes: the NSM search
@@ -635,6 +636,10 @@ watchlist and report data directly. Tools:
   minutes). PDFs are read too, and long documents come 200,000 characters at
   a time via `offset` or `find` (see [Statements as written](#statements-as-written)).
   An ESEF `.zip` returns its three statements rebuilt as printed.
+- `get_prices` - London closing prices stored from EODHD (ADR-034): latest
+  close and day move per company, or with `from`/`to` every daily close in
+  the range (up to 5,000). GBX is pence; USD and EUR are whole units. Reads
+  the database only; never calls EODHD.
 - `find_company` - search the NSM register by company name or LEI: up to 8
   filers with LEI, registered name and whether they file as a listed share
   issuer.

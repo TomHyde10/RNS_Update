@@ -1513,6 +1513,35 @@ function isUnseen(filing) {
 }
 
 // Filings come from the server's cache, which only its scheduled refresh updates (ADR-031).
+// ---- Closing prices (ADR-034) --------------------------------------------------
+
+let priceByLei = new Map();
+async function loadPrices() {
+  try {
+    const { ok, data } = await parseJsonResponse(await fetch('/api/prices'));
+    if (ok && data.enabled) priceByLei = new Map(Object.entries(data.prices || {}));
+  } catch {
+    // Prices are extra: the page works without them.
+  }
+}
+
+// GBX is pence; other currencies are whole units (EODHD's labels, ADR-034).
+function formatClose(p) {
+  const n = (digits) => p.close.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: 2 });
+  if (p.currency === 'GBX') return `${n(0)}p`;
+  if (p.currency === 'USD') return `$${n(2)}`;
+  if (p.currency === 'EUR') return `€${n(2)}`;
+  return `${n(0)} ${p.currency || ''}`.trim();
+}
+function moveText(changeP) {
+  return changeP == null ? '' : `${changeP > 0 ? '+' : changeP < 0 ? '−' : ''}${Math.abs(changeP).toFixed(1)}%`;
+}
+function moveHtml(changeP) {
+  if (changeP == null) return '';
+  return `<span class="move move-${changeP > 0 ? 'up' : changeP < 0 ? 'down' : 'flat'}">${moveText(changeP)}</span>`;
+}
+const priceTitle = (p) => `Close ${shortDate(p.date)}: ${formatClose(p)}${p.change_p == null ? '' : ` (${moveText(p.change_p)} on the day)`}`;
+
 async function loadFeed() {
   const leis = activeLeis();
   const kind = state.kind;
@@ -1525,7 +1554,9 @@ async function loadFeed() {
     return;
   }
   try {
+    const pricesLoaded = loadPrices();
     const { filings, meta } = await fetchFilings(leis, state.days);
+    await pricesLoaded;
     if (kind !== state.kind) return; // switched kind meanwhile; that load wins
     rememberFcaNames(filings);
     await refreshSeen();
@@ -1646,16 +1677,16 @@ function renderWatchlist() {
   const companies = ofKind
     .filter(isCompanyEnabled)
     .filter((c) => groupMatches(c.lei, groupByLei, groupFilter))
-    .map((c) => ({ lei: c.lei, name: displayName(c.lei, c.name), ticker: tickerFor(c.lei) }))
+    .map((c) => ({ lei: c.lei, name: displayName(c.lei, c.name), ticker: tickerFor(c.lei), price: priceByLei.get(c.lei) }))
     // The default sidebar shows tickers only (ADR-017), so sort by what's shown; no ticker → name.
     .sort((a, b) => (a.ticker || a.name).localeCompare(b.ticker || b.name));
   const counts = unseenCountsByLei();
   const total = companies.reduce((sum, c) => sum + (counts.get(c.lei) || 0), 0);
   const paused = ofKind.filter((c) => !isCompanyEnabled(c)).length;
 
-  const item = (lei, name, count, extraClass = '', ticker = '') => `
+  const item = (lei, name, count, extraClass = '', ticker = '', price = null) => `
     <li class="watchlist-row"><button type="button" class="watchlist-item${extraClass}${ticker ? ' has-ticker' : ''}${state.trust === lei ? ' is-selected' : ''}" data-lei="${escapeHtml(lei || '')}" title="${escapeHtml(lei ? name : currentKind().all)}"${state.trust === lei ? ' aria-current="true"' : ''}>
-      <span class="watchlist-name">${lei ? (name === ticker ? '' : escapeHtml(name)) : `All<span class="wide-only"> ${escapeHtml(currentKind().many)}</span>`}</span>${ticker ? `<span class="ticker">${escapeHtml(ticker)}</span>` : ''}${count ? `<span class="watchlist-count" title="${count} unseen">${count}</span>` : ''}
+      <span class="watchlist-name">${lei ? (name === ticker ? '' : escapeHtml(name)) : `All<span class="wide-only"> ${escapeHtml(currentKind().many)}</span>`}</span>${ticker || price ? `<span class="ticker-stack">${ticker ? `<span class="ticker">${escapeHtml(ticker)}</span>` : ''}${price ? `<span class="watchlist-price" title="${escapeHtml(priceTitle(price))}">${escapeHtml(formatClose(price))} ${moveHtml(price.change_p)}</span>` : ''}</span>` : ''}${count ? `<span class="watchlist-count" title="${count} unseen">${count}</span>` : ''}
     </button>${lei ? `<button type="button" class="watchlist-remove" data-lei="${escapeHtml(lei)}" data-name="${escapeHtml(name)}" title="Remove ${escapeHtml(name)}" aria-label="Remove ${escapeHtml(name)}">&times;</button>` : ''}</li>`;
 
   if (ofKind.length === 0) {
@@ -1663,7 +1694,7 @@ function renderWatchlist() {
     return;
   }
   listEl.innerHTML = item(null, currentKind().all, total, ' watchlist-all')
-    + companies.map((c) => item(c.lei, c.name, counts.get(c.lei) || 0, '', c.ticker)).join('')
+    + companies.map((c) => item(c.lei, c.name, counts.get(c.lei) || 0, '', c.ticker, c.price)).join('')
     + (paused ? `<li class="hint watchlist-paused">${paused} paused (Menu → Edit companies)</li>` : '');
   listEl.querySelectorAll('.watchlist-item').forEach((btn) => {
     btn.addEventListener('click', () => selectTrust(btn.dataset.lei || null));
@@ -1705,6 +1736,7 @@ function filingRow(f, { showTrust, byMonth }) {
       ${showTrust ? `<button type="button" class="filing-trust" data-lei="${escapeHtml(f.lei || '')}" title="Show this ${currentKind().one}'s history">${tickerFor(f.lei) ? `<span class="ticker">${escapeHtml(tickerFor(f.lei))}</span> ` : ''}${escapeHtml(displayName(f.lei, f.company))}</button>` : ''}
       ${href ? `<a class="filing-title" href="${escapeHtml(href)}" target="_blank" rel="noopener" data-key="${escapeHtml(f.key)}">${title}</a>` : `<span class="filing-title">${title}</span>`}
       ${chip === 'other' ? '<span class="tag-none"></span>' : `<span class="tag tag-${chip}">${escapeHtml(shortTypeLabel(f.category))}</span>`}
+      <span class="filing-price"${f.price ? ` title="${escapeHtml(priceTitle(f.price))}"` : ''}>${f.price ? moveHtml(f.price.change_p) || escapeHtml(formatClose(f.price)) : ''}</span>
       <time class="filing-time"${valid ? ` datetime="${escapeHtml(date.toISOString())}" title="${escapeHtml(date.toLocaleString())}"` : ''}>${escapeHtml(when)}</time>
       ${unseen ? '<span class="visually-hidden">(new)</span>' : ''}
     </li>`;
@@ -1735,7 +1767,8 @@ function renderHistoryHeader() {
   const sample = historyData.filings[0];
   const titleEl = document.getElementById('history-title');
   const ticker = tickerFor(state.trust);
-  titleEl.innerHTML = `${escapeHtml(displayName(state.trust, (company && company.name) || (sample && sample.company)))}${ticker ? ` <span class="ticker">${escapeHtml(ticker)}</span>` : ''}${company ? '' : ' <span class="hint">not in your watchlist</span>'}`;
+  const price = priceByLei.get(state.trust);
+  titleEl.innerHTML = `${escapeHtml(displayName(state.trust, (company && company.name) || (sample && sample.company)))}${ticker ? ` <span class="ticker">${escapeHtml(ticker)}</span>` : ''}${price ? ` <span class="history-price">${escapeHtml(formatClose(price))} ${moveHtml(price.change_p)} <span class="hint">close ${escapeHtml(shortDate(price.date))}</span></span>` : ''}${company ? '' : ' <span class="hint">not in your watchlist</span>'}`;
   titleEl.title = `LEI ${state.trust}`;
   renderHistoryActivity(historyData.loaded ? historyData.filings : []);
   renderHistoryFigures();
@@ -2053,7 +2086,7 @@ const minutes = (a, b) => {
 const companiesCount = (n) => `${n} ${n === 1 ? 'company' : 'companies'}`;
 
 // The FCA filing refresh (ADR-031): progress of a run, then the last and next.
-function refreshParts(warm) {
+function refreshParts(warm, priceJob) {
   if (!warm) return [];
   const parts = ['<h3>FCA filing refresh</h3>'];
   const r = warm.running;
@@ -2071,13 +2104,29 @@ function refreshParts(warm) {
   if (reasons.length) {
     parts.push(`<ul class="jobs-failed">${reasons.map(([reason, n]) => `<li>${companiesCount(n)}<span class="jobs-error">${escapeHtml(reason)}</span></li>`).join('')}</ul>`);
   }
-  parts.push('<h3>Statement builds</h3>');
+  parts.push(...priceParts(priceJob), '<h3>Statement builds</h3>');
+  return parts;
+}
+
+// Closing prices from EODHD (ADR-034): brought up to date after each filing refresh.
+function priceParts(job) {
+  if (!job) return [];
+  const parts = ['<h3>Closing prices</h3>'];
+  if (!job.enabled) return [...parts, '<p>Off: needs EODHD_API_KEY and the database.</p>'];
+  if (job.running) parts.push(`<p><strong>Now:</strong> Updating · started ${escapeHtml(jobTime(job.running.started))}</p>`);
+  const last = job.last;
+  if (!last) return [...parts, job.running ? '' : '<p>No update yet: runs after the next filing refresh.</p>'];
+  const did = last.upToDate ? 'already up to date' : `${last.saved.toLocaleString()} closes saved${last.days.length ? ` · days ${last.days.map(shortDate).join(', ')}` : ''}${last.backfilled ? ` · ${last.backfilled} backfilled` : ''}`;
+  parts.push(`<p><strong>Last update:</strong> ${escapeHtml(jobTime(last.started))} (${escapeHtml(last.trigger)}) · ${did} · ${last.calls} API call${last.calls === 1 ? '' : 's'}</p>`);
+  if (last.notListed.length) parts.push(`<p>Not on EODHD's London list: ${escapeHtml(last.notListed.join(', '))}</p>`);
+  if (last.unusual.length) parts.push(`<p>Matched a non-share listing (check the ticker): ${escapeHtml(last.unusual.join(', '))}</p>`);
+  if (last.errors.length) parts.push(`<ul class="jobs-failed">${last.errors.map((e) => `<li><span class="jobs-error">${escapeHtml(e)}</span></li>`).join('')}</ul>`);
   return parts;
 }
 
 function renderJobs(data) {
   const el = document.getElementById('jobs');
-  const parts = refreshParts(data.refresh);
+  const parts = refreshParts(data.refresh, data.prices);
   if (!data.enabled) { el.innerHTML = `${parts.join('')}<p>Statement builds need the database (DATABASE_URL).</p>`; return; }
   const { running, last, next, failed, paused, builder } = data.esef;
   const now = paused ? (running && running.busy ? 'Pausing after this filing…' : 'Paused') : running ? 'Running' : 'Idle';

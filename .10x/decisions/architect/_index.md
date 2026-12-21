@@ -20,3 +20,4 @@
 - `history-layout` — history page layout refinement (ADR-016), 2026-12-20
 - `ticker-sidebar` — ticker-only sidebar, feed fills width (ADR-017), 2026-12-20
 - `as-written-statements.md` — statements as written, step 1 (ADR-024), 2026-12-21
+- [price-feed](price-feed.md) — EODHD closing prices in Postgres (ADR-034), 2026-12-21
