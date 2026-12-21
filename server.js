@@ -1012,16 +1012,21 @@ function startBackgroundJobs() {
       ...opts,
     }).then((r) => {
       if (r) console.log(`ESEF build (${trigger}): ${r.companies} companies, ${r.built} filings built, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
+      return r;
     });
   };
   // ADR-036: 02:30 plans every company (new filings); startup builds only what's known to need it: statements and
-  // failures from an older builder. A Rebuild cut short (a restart loses the run and any pause) finishes here too.
+  // failures from an older builder, unless the last full plan is over a day old (a missed 02:30). A Rebuild cut
+  // short (a restart loses the run and any pause) finishes here too.
   buildNight = async (trigger = 'nightly') => {
     const companies = (await enabledCompanies()).filter((c) => c.kind === 'company');
     const names = Object.fromEntries(companies.map((c) => [c.lei, c.name || c.lei]));
-    const startup = trigger === 'startup';
-    if (!startup) await runEsef(trigger, { leis: companies.map((c) => c.lei), names });
-    const older = startup
+    const plannedAt = await buildLogStore.getPlannedAt().catch(() => null);
+    const targeted = trigger === 'startup' && plannedAt !== null && Date.now() - plannedAt < 24 * 60 * 60 * 1000;
+    if (!targeted && await runEsef(trigger, { leis: companies.map((c) => c.lei), names })) {
+      await buildLogStore.setPlannedAt().catch((err) => console.error("Couldn't record the build plan time:", err.message || err));
+    }
+    const older = targeted
       ? (await buildLogStore.listLog({ status: 'failed' })).filter((r) => names[r.lei] && (r.builder_version || 0) < BUILDER_VERSION)
       : [];
     const outdated = await statementsStore.outdated(BUILDER_VERSION);

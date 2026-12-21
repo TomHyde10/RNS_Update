@@ -17,7 +17,9 @@ held its own Postgres pool (up to 70 connections).
 - The price update starts when the filing refresh ends but isn't awaited. The splash still covers it
   (`refreshState` reports the price step); digests, push and the startup build go ahead.
 - Startup build targets only statements from an older builder (`statementsStore.outdated`) and logged failures from
-  an older builder; it plans no company. The 02:30 run plans every company, as before.
+  an older builder; it plans no company. The 02:30 run plans every company, as before. A run that planned every
+  company records `build_state.planned_at`; if that is missing or over a day old (a missed 02:30, the first deploy),
+  startup plans every company instead.
 - `buildLogStore.failedUrls(version)` skips only failures by the current builder or later, so a new builder version
   retries older failures automatically (nightly via the plan, startup via the targets). Retry failed and Rebuild
   stay as they were.
@@ -34,7 +36,7 @@ held its own Postgres pool (up to 70 connections).
 ### Positive
 - Builds and alerts start minutes sooner; a quick redeploy costs few NSM calls; one Postgres pool.
 ### Negative
-- A filing new since 02:30 waits until the next 02:30 to be built.
+- A filing new since 02:30 waits until the next 02:30 to be built (or the next startup after a missed one).
 - After a builder version bump, the next runs retry every older failure (268 today) once.
 ### Risks
 - The price step and the ESEF build now run together; both are light (EODHD HTTP; one build at a time).

@@ -1936,6 +1936,13 @@ function initFeedControls() {
     renderAll();
     reloadCurrent();
   });
+  // Another tab changed it: follow, so this tab's in-flight load (now stale) is replaced rather than left loading.
+  window.addEventListener('storage', (e) => {
+    if (e.key !== ROUTINE_KEY) return;
+    routine.checked = showRoutine();
+    renderAll();
+    reloadCurrent();
+  });
 
   const chipsEl = document.getElementById('type-chips');
   chipsEl.addEventListener('click', (e) => {

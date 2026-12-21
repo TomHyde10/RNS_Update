@@ -392,7 +392,8 @@ Postgres (ADR-032). Without a database, memory is the only copy and holds everyt
   `get_build_log`): a filing that fails isn't retried by this job until the
   builder version goes up (or ask Claude to retry it), and filings only Claude
   can read are listed there too. Startup builds only statements and failures
-  from an older builder version, without planning every company (ADR-036).
+  from an older builder version, without planning every company, unless no
+  full run has finished in the last day (ADR-036).
   Each run logs a one-line summary.
 - `BACKGROUND_JOBS=0` turns both off.
 

@@ -71,4 +71,12 @@ describe('lib/buildLogStore.js', { skip: !TEST_DATABASE_URL }, () => {
     await log.setPaused(false);
     assert.equal(await log.getPaused(), false);
   });
+
+  it('records when every company was last planned, keeping the pause', async () => {
+    await log.setPaused(true);
+    await log.setPlannedAt();
+    assert.ok(Date.now() - (await log.getPlannedAt()) < 60 * 1000);
+    assert.equal(await log.getPaused(), true);
+    await log.setPaused(false);
+  });
 });
