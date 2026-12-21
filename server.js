@@ -54,6 +54,7 @@ const { sendPushForSubscription } = require('./lib/sendPush');
 const mcpServer = require('./lib/mcpServer');
 const backgroundJobs = require('./lib/backgroundJobs');
 const buildLogStore = require('./lib/buildLogStore');
+const { BUILDER_VERSION } = require('./lib/esef');
 
 const PORT = process.env.PORT || 3000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -370,9 +371,16 @@ async function handleRequest(req, res) {
         console.error('Loading the build log failed:', err.message || err);
       }
     }
+    let outdated = [];
+    if (statementsStore.enabled) {
+      try { outdated = await statementsStore.outdated(BUILDER_VERSION); } catch (err) { console.error('Loading outdated statements failed:', err.message || err); }
+    }
     sendJson(req, res, 200, {
       enabled: Boolean(statementsStore.enabled && esefSchedule),
-      esef: { running, last, failed, paused, next: esefSchedule && esefSchedule.next },
+      esef: {
+        running, last, failed, paused, next: esefSchedule && esefSchedule.next,
+        builder: { version: BUILDER_VERSION, outdated: outdated.length, oldest: outdated.length ? Math.min(...outdated.map((r) => r.builder_version)) : null },
+      },
     });
     return;
   }
@@ -380,10 +388,24 @@ async function handleRequest(req, res) {
   // Pause or resume the ESEF builds (ADR-028): { action: 'pause' | 'resume' }.
   if (parsed.pathname === '/api/jobs/esef' && req.method === 'POST') {
     readJsonBody(req, res, async (body) => {
-      if (!statementsStore.enabled || !esefSchedule) { sendJson(req, res, 503, { error: 'Statement builds need the database (DATABASE_URL).' }); return; }
+      if (!statementsStore.enabled || !esefSchedule || !buildNight) { sendJson(req, res, 503, { error: 'Statement builds need the database (DATABASE_URL).' }); return; }
       if (body.action === 'pause') backgroundJobs.pauseEsef();
       else if (body.action === 'resume') backgroundJobs.resumeEsef();
-      else { sendJson(req, res, 400, { error: 'action must be pause or resume.' }); return; }
+      else if (body.action === 'retry-failed' || body.action === 'rebuild-outdated') {
+        // ADR-030: start a run now for just the companies concerned; refused while a run is going.
+        if (backgroundJobs.esefStatus.running) { sendJson(req, res, 409, { error: 'A build is running; try again when it has finished.' }); return; }
+        const retry = body.action === 'retry-failed';
+        const cleared = await buildLogStore.clearFailed(retry ? {} : { olderThan: BUILDER_VERSION });
+        const outdated = retry ? [] : await statementsStore.outdated(BUILDER_VERSION);
+        for (const r of cleared) backgroundJobs.failedFilings.delete(r.filing_url);
+        const only = new Set([...cleared, ...outdated].map((r) => r.lei));
+        if (only.size) {
+          buildNight(retry ? 'retry' : 'rebuild', { only, rebuild: new Set(outdated.map((r) => r.filing_url)) })
+            .catch((err) => console.error('ESEF build failed:', err.message || err));
+        }
+        sendJson(req, res, 202, { started: only.size > 0, companies: only.size, filings: cleared.length + outdated.length });
+        return;
+      } else { sendJson(req, res, 400, { error: 'action must be pause, resume, retry-failed or rebuild-outdated.' }); return; }
       sendJson(req, res, 200, { paused: backgroundJobs.esefStatus.paused });
     });
     return;
@@ -918,6 +940,7 @@ async function scheduleNextDigestCheck() {
 // ADR-026: cache warm-up at 07:15 and 13:15 UK on weekdays; ESEF statements built at startup and 02:30 UK.
 // BACKGROUND_JOBS=0 turns both off; they never run under node --test (NODE_TEST_CONTEXT).
 let esefSchedule = null;
+let buildNight = null; // set by startBackgroundJobs when builds are on
 async function enabledCompanies() {
   return watchlistStore.enabled ? (await watchlistStore.listCompanies()).filter((c) => c.enabled) : watchlist;
 }
@@ -930,8 +953,8 @@ function startBackgroundJobs() {
     console.log(`Cache warm-up: ${r.companies} companies, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
   });
   if (!statementsStore.enabled) return;
-  const buildNight = async (trigger = 'nightly') => {
-    const companies = (await enabledCompanies()).filter((c) => c.kind === 'company');
+  buildNight = async (trigger = 'nightly', { only = null, rebuild = new Set() } = {}) => {
+    const companies = (await enabledCompanies()).filter((c) => c.kind === 'company' && (!only || only.has(c.lei)));
     const t = Date.now();
     const r = await backgroundJobs.buildAllEsef({
       leis: companies.map((c) => c.lei),
@@ -940,6 +963,8 @@ function startBackgroundJobs() {
       build: mcpServer.buildEsef,
       log: buildLogStore,
       trigger,
+      rebuild,
+      version: BUILDER_VERSION,
     });
     if (!r) return; // already running
     console.log(`ESEF build: ${r.companies} companies, ${r.built} filings built, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);

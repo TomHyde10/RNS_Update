@@ -202,6 +202,10 @@ encrypted `v` token still open: their companies are added to your watchlist
   (from the build log, so they survive restarts).
   **Pause** lets the filing being built finish, then holds the run (and any
   run due meanwhile) until **Resume** (ADR-028).
+  **Retry failed** runs the failed filings again. The builder has a version
+  (`BUILDER_VERSION` in `lib/esef.js`, recorded with each ESEF statement and
+  shown in the statement picker); after it goes up, the panel offers
+  **Rebuild with vN** for statements built by an older version (ADR-030).
   Updates every 3 seconds while open; resets when the server restarts,
   including a pause.
 - **Edit companies** (name, ticker, group, on/off, remove, export/import) and **Diagnostics** (the last request's metadata, for

@@ -147,3 +147,31 @@ describe('build log (ADR-029)', () => {
     assert.deepEqual(calls, [['plan', 'A', 3], ['plan', 'B', 3], ['failed', 'B', 'B.zip', 'unreadable'], ['plan_failed', 'C', 'NSM 503']]);
   });
 });
+
+describe('rebuilds with a newer builder (ADR-030)', () => {
+  it('rebuilds named saved filings, even ones that failed before, and records the version on failure', async () => {
+    failedFilings.clear();
+    const log = {
+      failedUrls: async () => new Set(['old.zip']),
+      recordPlan: async () => {},
+      recordPlanFailure: async () => {},
+      recordFailure: async (lei, f, error, version) => failures.push([f.url, version]),
+    };
+    const failures = [];
+    const plan = async () => ({ filings: [
+      { url: 'old.zip', status: 'done' }, { url: 'current.zip', status: 'done' }, { url: 'new.zip', status: 'server_can_build' },
+    ] });
+    const built = [];
+    const build = async (lei, url) => { if (url === 'new.zip') throw new Error('bad'); built.push(url); };
+    const realError = console.error;
+    console.error = () => {};
+    try {
+      const r = await buildAllEsef({ leis: ['A'], plan, build, log, rebuild: new Set(['old.zip']), version: 2, trigger: 'rebuild' });
+      assert.deepEqual(r, { companies: 1, built: 1, failed: 1 });
+    } finally {
+      console.error = realError;
+    }
+    assert.deepEqual(built, ['old.zip'], 'current.zip is up to date and left alone');
+    assert.deepEqual(failures, [['new.zip', 2]]);
+  });
+});

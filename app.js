@@ -1245,7 +1245,7 @@ const CURRENCY_SIGNS = { GBP: '£', USD: '$', EUR: '€' };
 function statementsTable(stmts, pick) {
   const row = stmts.find((r) => r.filing_url === pick) || stmts[0];
   const when = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-  const options = stmts.map((r) => `<option value="${escapeHtml(r.filing_url)}"${r === row ? ' selected' : ''}>${escapeHtml(`${r.period_type === 'annual' ? 'Annual' : 'Half-year'} to ${when(r.period_end)} · ${r.source === 'esef' ? 'ESEF' : 'read by Claude'}`)}</option>`).join('');
+  const options = stmts.map((r) => `<option value="${escapeHtml(r.filing_url)}"${r === row ? ' selected' : ''}>${escapeHtml(`${r.period_type === 'annual' ? 'Annual' : 'Half-year'} to ${when(r.period_end)} · ${r.source === 'esef' ? `ESEF${r.builder_version ? ` v${r.builder_version}` : ''}` : 'read by Claude'}`)}</option>`).join('');
   const printed = (v) => {
     if (v === null || v === undefined) return '';
     const text = Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: 2 });
@@ -2063,10 +2063,18 @@ const minutes = (a, b) => `${Math.max(1, Math.round((new Date(b) - new Date(a)) 
 function renderJobs(data) {
   const el = document.getElementById('jobs');
   if (!data.enabled) { el.innerHTML = '<p>Statement builds need the database (DATABASE_URL).</p>'; return; }
-  const { running, last, next, failed, paused } = data.esef;
+  const { running, last, next, failed, paused, builder } = data.esef;
   const parts = [];
   const now = paused ? (running && running.busy ? 'Pausing after this filing…' : 'Paused') : running ? 'Running' : 'Idle';
-  parts.push(`<p class="jobs-controls"><button type="button" id="jobs-pause" data-action="${paused ? 'resume' : 'pause'}">${paused ? 'Resume' : 'Pause'}</button></p>`);
+  // Retry and rebuild start a run, so they wait while one is going (ADR-030).
+  const busy = running ? ' disabled title="A build is running"' : '';
+  parts.push(`<p class="jobs-controls"><button type="button" id="jobs-pause" data-action="${paused ? 'resume' : 'pause'}">${paused ? 'Resume' : 'Pause'}</button>${
+    failed.length ? ` <button type="button" id="jobs-retry" data-action="retry-failed"${busy}>Retry failed (${failed.length})</button>` : ''}</p>`);
+  if (builder) {
+    parts.push(`<p><strong>Builder:</strong> v${builder.version}${builder.outdated
+      ? ` · ${builder.outdated} statement${builder.outdated === 1 ? '' : 's'} built by an older version (from v${builder.oldest}) <button type="button" id="jobs-rebuild" data-action="rebuild-outdated"${busy}>Rebuild with v${builder.version}</button>`
+      : ' · all ESEF statements are up to date'}</p>`);
+  }
   if (running) {
     const pct = running.companies ? Math.round((running.done / running.companies) * 100) : 0;
     const cur = running.current;
@@ -2107,7 +2115,7 @@ document.getElementById('jobs-button').addEventListener('click', () => {
 });
 
 document.getElementById('jobs').addEventListener('click', async (e) => {
-  const button = e.target.closest('#jobs-pause');
+  const button = e.target.closest('#jobs-pause, #jobs-retry, #jobs-rebuild');
   if (!button) return;
   button.disabled = true;
   try {

@@ -428,6 +428,7 @@ describe('frontend (browser)', () => {
       calls++;
       route.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, esef: {
         paused,
+        builder: { version: 2, outdated: 37, oldest: 1 },
         running: { trigger: 'nightly', started: '2026-12-22T02:30:00Z', companies: 300, done: 112, built: 41, failed: 2, busy: true, current: { lei: 'X', name: 'TESCO PLC', period_end: '2024-02-24' } },
         last: { trigger: 'startup', started: '2026-12-21T09:14:00Z', finished: '2026-12-21T09:20:00Z', companies: 300, built: 57, failed: 1 },
         next: '2026-12-23T02:30:00Z',
@@ -445,6 +446,11 @@ describe('frontend (browser)', () => {
       assert.match(text, /41 filings built · 2 failed/);
       assert.match(text, /300 companies · 57 built · 1 failed · 6 min/);
       assert.match(text, /SHELL PLC · annual to 2025-12-31 — The ESEF package is too large to read\./);
+      // ADR-030: builder version line; retry and rebuild wait while a build runs.
+      assert.match(text, /Builder: v2 · 37 statements built by an older version \(from v1\)/);
+      assert.equal(await page.isDisabled('#jobs-rebuild'), true);
+      assert.equal(await page.textContent('#jobs-retry'), 'Retry failed (1)');
+      assert.equal(await page.isDisabled('#jobs-retry'), true);
       // Pause posts the action; the panel then shows the paused state from /api/jobs.
       assert.equal(await page.textContent('#jobs-pause'), 'Pause');
       let posted;

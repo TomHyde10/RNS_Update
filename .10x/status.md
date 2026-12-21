@@ -155,3 +155,4 @@ Bug: filings list had zero height on history pages with a long key-figures table
 ## Build log (2026-12-21, ADR-029)
 - [x] build_log table, MCP get_build_log, failures not retried
 - [ ] Deploy
+- [x] Builder version, Retry failed, Rebuild with newer builder (ADR-030)

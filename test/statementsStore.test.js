@@ -44,6 +44,17 @@ if (!TEST_DATABASE_URL) {
       assert.equal(rows[0].n, 0);
     });
 
+    it('records the builder version and lists ESEF rows built by an older one (ADR-030)', async () => {
+      const esef = (url, version) => ({ ...row(1), filing_url: url, source: 'esef', builder_version: version });
+      await store.saveStatements(LEI, esef('https://data.fca.org.uk/artefacts/v1.zip', 1));
+      await store.saveStatements(LEI, esef('https://data.fca.org.uk/artefacts/v2.zip', 2));
+      const saved = await store.listStatements([LEI]);
+      assert.equal(saved.find((r) => r.filing_url.endsWith('v2.zip')).builder_version, 2);
+      assert.equal(saved.find((r) => r.filing_url === URL1).builder_version, null, 'read by Claude: no builder');
+      const old = (await store.outdated(2)).filter((r) => r.lei === LEI).map((r) => r.filing_url);
+      assert.deepEqual(old, ['https://data.fca.org.uk/artefacts/v1.zip']);
+    });
+
     it('returns nothing for no LEIs', async () => {
       assert.deepEqual(await store.listStatements([]), []);
     });
