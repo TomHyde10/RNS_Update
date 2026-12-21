@@ -198,8 +198,8 @@ describe('frontend (browser)', () => {
     // Stand in for a 5-year answer; the real server path is covered in
     // test/fetchReports.test.js.
     let askedDays;
-    await page.route('**/api/reports?*', (route) => {
-      askedDays = new URL(route.request().url()).searchParams.get('days');
+    await page.route('**/api/reports', (route) => {
+      askedDays = route.request().postDataJSON().days;
       const reports = Array.from({ length: 700 }, (_, i) => ({
         lei: FE, company: 'MERCHANTS TRUST PLC(THE);', title: `Filing ${i}`, category: 'Transaction in Own Shares',
         url: `https://data.fca.org.uk/${i}`, publishedAt: new Date(Date.now() - (i + 1) * 3 * 86400000).toISOString(),
@@ -221,7 +221,7 @@ describe('frontend (browser)', () => {
       assert.equal(await count('#feed-more'), 0);
       await page.selectOption('#days-select', '30');
     } finally {
-      await page.unroute('**/api/reports?*');
+      await page.unroute('**/api/reports');
     }
   });
 

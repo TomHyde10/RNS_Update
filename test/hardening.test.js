@@ -145,6 +145,17 @@ describe('server hardening', () => {
     assert.equal(slim.count, full.count);
   });
 
+  it('POST /api/reports takes the query as JSON, so hundreds of LEIs fit', async () => {
+    const leis = [LEI, ...Array.from({ length: 399 }, (_, i) => `POST${String(i).padStart(16, '0')}`)];
+    const post = (body, headers = {}) => fetchReal(`${BASE}/api/reports`, { method: 'POST', headers: { authorization: AUTH, 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+    const res = await post({ leis, days: '7', all: '1', scanned: '0' });
+    assert.equal(res.status, 200);
+    const body = json(res);
+    assert.equal(body.leis.length, 400);
+    assert.equal(body.scannedItems, undefined);
+    assert.equal((await post({ leis }, { authorization: '' })).status, 401);
+  });
+
   it('ADR-012: /api/figures answers disabled without a database, behind the login', async () => {
     assert.deepEqual(json(await get(`/api/figures?leis=${LEI}`)), { enabled: false, figures: [] });
     assert.equal((await get(`/api/figures?leis=${LEI}`, { authorization: '' })).status, 401);

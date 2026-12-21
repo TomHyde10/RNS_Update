@@ -269,15 +269,27 @@ async function handleRequest(req, res) {
   const parsed = new URL(req.url, `http://${req.headers.host}`);
 
   if (parsed.pathname === '/api/reports') {
-    const resolved = resolveReportQuery((key) => parsed.searchParams.get(key));
-    const { status, body } = resolved.error
-      ? { status: resolved.status, body: { error: resolved.error } }
-      : await fetchReports(resolved.query);
-    // The main list passes scanned=0: scannedItems (every filing in the
-    // window, ~93% of the payload) is only needed by Diagnostics and the
-    // per-company history, which ask for it.
-    if (parsed.searchParams.get('scanned') === '0') delete body.scannedItems;
-    sendJson(req, res, status, body);
+    const answer = async (get) => {
+      const resolved = resolveReportQuery(get);
+      const { status, body } = resolved.error
+        ? { status: resolved.status, body: { error: resolved.error } }
+        : await fetchReports(resolved.query);
+      // The main list passes scanned=0: scannedItems (every filing in the
+      // window, ~93% of the payload) is only needed by Diagnostics and the
+      // per-company history, which ask for it.
+      if (get('scanned') === '0') delete body.scannedItems;
+      sendJson(req, res, status, body);
+    };
+    // POST takes the same fields as a JSON body, so a big watchlist's LEIs don't make the URL too long.
+    if (req.method === 'POST') {
+      readJsonBody(req, res, (body) => answer((key) => {
+        const v = body && body[key];
+        if (v == null) return null;
+        return Array.isArray(v) ? v.join(',') : String(v);
+      }));
+    } else {
+      await answer((key) => parsed.searchParams.get(key));
+    }
     return;
   }
 

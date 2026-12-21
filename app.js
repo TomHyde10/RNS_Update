@@ -1472,7 +1472,12 @@ function feedQuery({ leis, days, rss = false }) {
 }
 
 async function fetchFilings(leis, days) {
-  const res = await fetch(`/api/reports?${feedQuery({ leis, days })}`);
+  // POST: the LEIs go in the body, so the request stays small however long the watchlist.
+  const res = await fetch('/api/reports', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(Object.fromEntries(new URLSearchParams(feedQuery({ leis, days })))),
+  });
   const { ok, status, data } = await parseJsonResponse(res);
   if (!ok) throw new Error(data.error || `HTTP ${status}`);
   const { reports, ...meta } = data;

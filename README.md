@@ -563,6 +563,10 @@ Content-Type: application/json
   minutes per query. `/api/reports` and `/api/feed` also take `exclude`, a
   comma-separated list of types to leave out (used by the RSS link to match
   the hidden routine filings).
+- **`POST /api/reports`** takes the same fields as a JSON body (`leis` as an
+  array or comma-separated string). The page uses it so a large watchlist
+  doesn't make the URL too long; GET still works, and the RSS link stays a
+  GET URL because feed readers can only follow links.
 - **Report-type matching is exact and case-insensitive**, not a substring
   match.
 - CORS headers in the real captured request (`Origin`/`Referer`) are
