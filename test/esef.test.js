@@ -86,6 +86,54 @@ describe('lib/esef.js buildStatements (converted-PDF layout, Tesco FY2022/23)', 
   });
 });
 
+// ATG FY2026 (DataTracks for Toppan Merrill): converted-PDF pages with left/bottom in each div's style, a real table
+// elsewhere in the report, and two-page spreads with a statement continuing in the right half
+// (test/fixtures/atg-2026-esef-pages.json.gz).
+describe('lib/esef.js buildStatements (DataTracks pages and spreads, ATG FY2026)', () => {
+  const pages = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'fixtures', 'atg-2026-esef-pages.json.gz'))));
+  // Built in the first test, not here: a throw while a describe runs is reported but doesn't fail the run.
+  let b;
+  const find = (key, label) => b.statements[key].lines.find((l) => l.label === label);
+
+  it('reads all three statements with no warnings, though the report also has a real table', () => {
+    b = buildStatements(pages.report, pages);
+    assert.match(pages.report, /<table\b/);
+    assert.deepEqual(Object.keys(b.statements), ['income', 'balance', 'cashflow']);
+    assert.deepEqual(b.warnings, []);
+    assert.deepEqual(find('income', 'Revenue').values, [251.3, 190.2]);
+  });
+
+  it('reads the right half of a spread after the left, with its own labels', () => {
+    assert.deepEqual(find('cashflow', 'Proceeds from loans and borrowings').values, [0, 210]);
+    assert.deepEqual(find('cashflow', 'Net cash (used in)/from financing activities').values, [-61.5, 37.9]);
+    assert.deepEqual(find('balance', 'Share premium').values, [0, 335.2]);
+    assert.ok(b.statements.cashflow.lines.findIndex((l) => l.label === 'Net cash used in investing activities')
+      < b.statements.cashflow.lines.findIndex((l) => l.label === 'Repayment of loans and borrowings'));
+    assert.ok(!Object.values(b.statements).some((st) => st.lines.some((l) => l.kind !== 'heading' && !l.label)), 'every line has a label');
+  });
+});
+
+// Clarkson FY2021 (pdf2htmlEX with page-suffixed classes: pf1_12, t_12, x23_9): a whole row is often one div,
+// so a label and its first number share it (test/fixtures/clarkson-2021-esef-pages.json.gz).
+describe('lib/esef.js buildStatements (suffixed pdf2htmlEX, Clarkson FY2021)', () => {
+  const pages = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'fixtures', 'clarkson-2021-esef-pages.json.gz'))));
+  // Built in the first test, not here: a throw while a describe runs is reported but doesn't fail the run.
+  let b;
+  const find = (key, label) => b.statements[key].lines.find((l) => l.label === label);
+
+  it('reads all three statements with no warnings', () => {
+    b = buildStatements(pages.report, pages);
+    assert.deepEqual(Object.keys(b.statements), ['income', 'balance', 'cashflow']);
+    assert.deepEqual(b.warnings, []);
+  });
+
+  it('splits a label from the number printed in the same div, keeping its bracket', () => {
+    assert.deepEqual(find('income', 'Revenue').values, [443.3, 0, 443.3, 358.2, 0, 0, 358.2]);
+    assert.deepEqual(find('income', 'Cost of sales').values, [-16.5, 0, -16.5, -13.3, 0, 0, -13.3]);
+    assert.equal(find('income', 'Trading pro\ufb01t').kind, 'subtotal');
+  });
+});
+
 // A stored (uncompressed) zip, enough to test readZip.
 function zipOf(files, { deflate = false } = {}) {
   const locals = [];
