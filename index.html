@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <a href="#feed" class="skip-link">Skip to filings</a>
   <!-- ADR-031: covers the site while the server refreshes filings from the FCA. -->
   <div id="refresh-splash" class="refresh-splash" hidden>
     <div class="refresh-splash-box" role="status" aria-live="polite">
@@ -61,7 +62,7 @@
         <button type="button" id="add-company-open" class="add-button" title="Add trusts" aria-label="Add trusts">+ Add</button>
       </div>
       <label class="watchlist-group"><span class="wide-only">Group</span>
-        <select id="group-filter" title="Limit the watchlist and feed to a group - set per company in Edit companies">
+        <select id="group-filter" aria-label="Group" title="Limit the watchlist and feed to a group - set per company in Edit companies">
           <option value="all">All groups</option>
         </select>
       </label>
@@ -103,7 +104,7 @@
         <ul id="new-list" class="filing-list"></ul>
       </section>
 
-      <div id="feed" class="feed"></div>
+      <div id="feed" class="feed" tabindex="-1"></div>
       <section id="history-figures" class="history-figures" role="tabpanel" aria-labelledby="history-tab-figures" hidden></section>
     </main>
   </div>
@@ -137,24 +138,28 @@
         <button type="button" id="add-company-close" class="overlay-close" aria-label="Close">&times;</button>
       </div>
       <fieldset class="add-kind">
-        <legend class="visually-hidden">Add as</legend>
+        <legend>Add as</legend>
         <label><input type="radio" name="add-kind" value="trust" /> Trust</label>
         <label><input type="radio" name="add-kind" value="company" /> Company</label>
       </fieldset>
-      <label class="visually-hidden" for="lookup-input">Search by company name</label>
-      <input id="lookup-input" type="search" placeholder="Search by name, e.g. Tesco" autocomplete="off" maxlength="60" />
+      <label class="add-section" for="lookup-input">Search by name</label>
+      <input id="lookup-input" type="search" placeholder="e.g. Merchants Trust" autocomplete="off" maxlength="60" />
       <p id="lookup-status" class="hint" aria-live="polite" hidden></p>
       <ul id="lookup-results" class="lookup-results"></ul>
       <div class="overlay-divider"></div>
+      <h3 class="add-section">Or add by LEI</h3>
       <form id="add-company-form">
-        <input id="lei-input" type="text" placeholder="LEI e.g. 549300UC0QPP7Y0W8056" maxlength="20" autocomplete="off" required />
-        <input id="name-input" type="text" placeholder="Display name (optional)" autocomplete="off" />
+        <label class="add-field" for="lei-input">LEI</label>
+        <input id="lei-input" type="text" placeholder="e.g. 549300UC0QPP7Y0W8056" maxlength="20" autocomplete="off" required />
+        <label class="add-field" for="name-input">Display name (optional)</label>
+        <input id="name-input" type="text" autocomplete="off" />
         <button type="submit">Add</button>
       </form>
       <p id="lei-error" class="error" hidden></p>
 
       <div class="overlay-divider"></div>
-      <textarea id="bulk-add-input" rows="4" placeholder="e.g. a pasted list of LEIs, one per line or separated by commas/spaces"></textarea>
+      <label class="add-section" for="bulk-add-input">Or paste a list of LEIs</label>
+      <textarea id="bulk-add-input" rows="4" placeholder="One per line, or separated by commas or spaces"></textarea>
       <div class="settings-buttons">
         <button type="button" id="bulk-add-btn">Detect &amp; add</button>
       </div>
@@ -168,7 +173,7 @@
         <h2 id="edit-company-heading">Edit companies</h2>
         <button type="button" id="edit-company-close" class="overlay-close" aria-label="Close">&times;</button>
       </div>
-      <input type="text" id="edit-company-filter" placeholder="Filter by name, ticker or LEI…" autocomplete="off" />
+      <input type="text" id="edit-company-filter" aria-label="Filter companies" placeholder="Filter by name, ticker or LEI…" autocomplete="off" />
       <ul id="edit-company-list" class="edit-company-list"></ul>
       <div class="watchlist-io">
         <button type="button" id="watchlist-export">Export list</button>

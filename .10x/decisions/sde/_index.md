@@ -36,3 +36,4 @@
 - [refresh-memory](refresh-memory.md) — bounded NSM memory cache, refresh progress in panel, interrupted rebuilds finish
 - [scheduled-refresh](scheduled-refresh.md) — one scheduled FCA refresh, splash screen (ADR-031)
 - [optimisation-review](optimisation-review.md) — audit fixes 1-9: filing-row cache, alerts after refresh, retry 403/429 only (ADR-032)
+- [ui-review-fixes](ui-review-fixes.md) — UI review findings 1-16: labels, skip link, tap targets, dates, error copy

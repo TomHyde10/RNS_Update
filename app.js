@@ -544,7 +544,7 @@ function renderEditCompanyList() {
   const filterText = document.getElementById('edit-company-filter').value.trim().toLowerCase();
   const fullWatchlist = loadWatchlist().filter((c) => kindOf(c) === state.kind);
   const watchlist = filterText
-    ? fullWatchlist.filter((c) => (c.name || '').toLowerCase().includes(filterText) || c.lei.toLowerCase().includes(filterText)
+    ? fullWatchlist.filter((c) => displayName(c.lei, c.name).toLowerCase().includes(filterText) || c.lei.toLowerCase().includes(filterText)
       || tickerFor(c.lei).toLowerCase().includes(filterText))
     : fullWatchlist;
 
@@ -574,12 +574,12 @@ function renderEditCompanyList() {
     li.className = enabled ? 'edit-company-row' : 'edit-company-row is-disabled';
     li.innerHTML = `
       <input type="checkbox" class="edit-company-toggle" data-lei="${escapeHtml(company.lei)}" ${enabled ? 'checked' : ''} aria-label="Include in searches" title="Include in searches" />
-      <input type="text" class="edit-company-name" data-lei="${escapeHtml(company.lei)}" placeholder="${escapeHtml(company.lei)}" value="${escapeHtml(company.name || '')}" />
+      <input type="text" class="edit-company-name" data-lei="${escapeHtml(company.lei)}" placeholder="${escapeHtml(displayName(company.lei))}" value="${escapeHtml(company.name || '')}" aria-label="Name" title="Name - leave empty to use the FCA's" />
       <input type="text" class="edit-company-ticker" data-lei="${escapeHtml(company.lei)}" placeholder="${escapeHtml(defaultTickers[company.lei] || 'Ticker')}" aria-label="Ticker" title="LSE ticker - shown in the watchlist and matched by search" maxlength="12" value="${escapeHtml(normaliseTicker(company.ticker))}" />
       <input type="text" class="edit-company-group" data-lei="${escapeHtml(company.lei)}" list="${groupListId}" placeholder="Group…" title="Sector/portfolio group - used to filter the report list and build views" value="${escapeHtml(company.group || '')}" />
       <span class="lei">${escapeHtml(company.lei)}</span>
-      <button type="button" class="history-company" data-lei="${escapeHtml(company.lei)}" data-name="${escapeHtml(company.name || company.lei)}" aria-label="Filing history" title="Filing history">&#128337;</button>
-      <button type="button" class="remove-company" data-lei="${escapeHtml(company.lei)}" aria-label="Remove">&times;</button>
+      <button type="button" class="history-company" data-lei="${escapeHtml(company.lei)}" data-name="${escapeHtml(displayName(company.lei, company.name))}" aria-label="Filing history" title="Filing history">&#128337;</button>
+      <button type="button" class="remove-company" data-lei="${escapeHtml(company.lei)}" aria-label="Remove ${escapeHtml(displayName(company.lei, company.name))}" title="Remove">&times;</button>
     `;
     listEl.appendChild(li);
   }
@@ -1213,11 +1213,22 @@ function renderHistoryFigures() {
   tabsEl.hidden = false;
   el.setAttribute('aria-labelledby', `history-tab-${historyTab.tab === 'statements' ? 'statements' : 'figures'}`);
   el.innerHTML = historyTab.tab === 'statements' ? statementsTable(stmts, historyFigures.pick) : `<h3 id="history-figures-heading" class="visually-hidden">Key figures</h3>
-    <table class="figures-table"><thead><tr><th scope="col"><span class="visually-hidden">Figure</span></th><th scope="col"><span class="visually-hidden">Trend</span></th>${head}</tr></thead>${body}</table>`;
+    <div class="table-scroll"><table class="figures-table"><thead><tr><th scope="col"><span class="visually-hidden">Figure</span></th><th scope="col"><span class="visually-hidden">Trend</span></th>${head}</tr></thead>${body}</table></div>`;
   const showFigures = historyTab.tab !== 'filings';
   el.hidden = !showFigures;
   pane.classList.toggle('show-figures', showFigures);
 }
+
+// "2025-12-31" -> "31 Dec 2025", the app's date format.
+function shortDate(iso) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+// "12 months to 2025-12-31" -> "Year to 31 Dec 2025"; "At 2025-12-31" -> "At 31 Dec 2025".
+function columnLabel(label) {
+  return String(label || '').replace(/^12 months to /, 'Year to ').replace(/\d{4}-\d{2}-\d{2}/g, shortDate);
+}
+const decimalsOf = (v) => Math.min(2, (String(Math.abs(v)).split('.')[1] || '').length);
 
 const SCALE_WORDS = { 1: '', 1000: 'thousands', 1000000: 'millions', 1000000000: 'billions' };
 const CURRENCY_SIGNS = { GBP: '£', USD: '$', EUR: '€' };
@@ -1225,24 +1236,26 @@ const CURRENCY_SIGNS = { GBP: '£', USD: '$', EUR: '€' };
 // One filing's three statements exactly as printed (ADR-024), with a picker for the filing.
 function statementsTable(stmts, pick) {
   const row = stmts.find((r) => r.filing_url === pick) || stmts[0];
-  const when = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const when = shortDate;
   const options = stmts.map((r) => `<option value="${escapeHtml(r.filing_url)}"${r === row ? ' selected' : ''}>${escapeHtml(`${r.period_type === 'annual' ? 'Annual' : 'Half-year'} to ${when(r.period_end)} · ${r.source === 'esef' ? `ESEF${r.builder_version ? ` v${r.builder_version}` : ''}` : 'read by Claude'}`)}</option>`).join('');
-  const printed = (v) => {
+  const printed = (v, dp) => {
     if (v === null || v === undefined) return '';
-    const text = Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: 2 });
+    const text = Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: 2 });
     return v < 0 ? `(${text})` : text;
   };
   const href = safeHref(row.filing_url);
   const units = `${CURRENCY_SIGNS[row.currency] || row.currency} ${SCALE_WORDS[row.scale] || `× ${row.scale}`}`.trim();
   const statement = (st) => {
-    const head = st.columns.map((c) => `<th scope="col">${escapeHtml(c.label)}</th>`).join('');
+    const head = st.columns.map((c) => `<th scope="col">${escapeHtml(columnLabel(c.label))}</th>`).join('');
     const body = st.lines.map((l) => {
       if (l.kind === 'heading') return `<tr class="stmt-heading"><th scope="colgroup" colspan="${st.columns.length + 1}">${escapeHtml(l.label)}</th></tr>`;
       const cls = l.kind === 'line' ? '' : ` class="stmt-${l.kind}"`;
-      return `<tr${cls}><th scope="row">${escapeHtml(l.label)}</th>${l.values.map((v) => `<td>${escapeHtml(printed(v))}</td>`).join('')}</tr>`;
+      // Every value in a row to the same decimals, so 3.03 and 3 line up as 3.03 and 3.00.
+      const dp = Math.max(0, ...l.values.filter((v) => v !== null && v !== undefined).map(decimalsOf));
+      return `<tr${cls}><th scope="row">${escapeHtml(l.label)}</th>${l.values.map((v) => `<td>${escapeHtml(printed(v, dp))}</td>`).join('')}</tr>`;
     }).join('');
     return `<h4 class="stmt-title">${escapeHtml(st.title || '')}</h4>
-      <table class="figures-table stmt-table"><caption class="visually-hidden">${escapeHtml(st.title || '')}</caption><thead><tr><th scope="col"><span class="visually-hidden">Line</span></th>${head}</tr></thead><tbody>${body}</tbody></table>`;
+      <div class="table-scroll"><table class="figures-table stmt-table"><caption class="visually-hidden">${escapeHtml(st.title || '')}</caption><thead><tr><th scope="col"><span class="visually-hidden">Line</span></th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
   };
   const warnings = (row.warnings || []).length ? `<ul class="stmt-warnings">${row.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>` : '';
   return `<h3 class="visually-hidden">Financial statements</h3>
@@ -1333,11 +1346,10 @@ function renderHistoryActivity(items) {
     const x = i * (barWidth + gap) + barWidth / 2;
     return `<text x="${x}" y="${chartHeight + 12}" font-size="10" fill="var(--muted)" text-anchor="middle">${escapeHtml(m.label)}</text>`;
   }).join('');
-  const total = months.reduce((n, m) => n + m.count, 0);
 
   containerEl.innerHTML = `
-    <p class="hint history-activity-label">Last 12 months: ${total} filing${total === 1 ? '' : 's'}</p>
-    <svg viewBox="0 0 ${width} ${chartHeight + 16}" width="${width}" height="${chartHeight + 16}" role="img" aria-label="Filings per month over the last 12 months">${bars}${labels}</svg>
+    <p class="hint history-activity-label">Filings per month</p>
+    <svg viewBox="0 0 ${width} ${chartHeight + 16}" width="${width}" height="${chartHeight + 16}" role="img" aria-label="Filings per month: ${escapeHtml(months.map((m) => `${m.label} ${m.count}`).join(', '))}">${bars}${labels}</svg>
   `;
   containerEl.hidden = false;
 }
@@ -1389,11 +1401,11 @@ function rememberFcaNames(filings) {
   for (const f of filings) if (f.lei && f.company && !fcaNameByLei.has(f.lei)) fcaNameByLei.set(f.lei, f.company);
 }
 
-// The watchlist's own name wins; then the FCA's (tidied); then the LEI.
+// The watchlist's own name wins; then the FCA's (tidied); then the ticker; then the LEI.
 function displayName(lei, fallback) {
   const company = loadWatchlist().find((c) => c.lei === lei);
   const name = company && (company.name || '').trim();
-  return name || tidyFcaName(fcaNameByLei.get(lei) || fallback) || lei || '';
+  return name || tidyFcaName(fcaNameByLei.get(lei) || fallback) || tickerFor(lei) || lei || '';
 }
 
 function parseDays(value, fallback) {
@@ -1643,7 +1655,7 @@ function renderWatchlist() {
 
   const item = (lei, name, count, extraClass = '', ticker = '') => `
     <li class="watchlist-row"><button type="button" class="watchlist-item${extraClass}${ticker ? ' has-ticker' : ''}${state.trust === lei ? ' is-selected' : ''}" data-lei="${escapeHtml(lei || '')}" title="${escapeHtml(lei ? name : currentKind().all)}"${state.trust === lei ? ' aria-current="true"' : ''}>
-      <span class="watchlist-name">${lei ? escapeHtml(name) : `All<span class="wide-only"> ${escapeHtml(currentKind().many)}</span>`}</span>${ticker ? `<span class="ticker">${escapeHtml(ticker)}</span>` : ''}${count ? `<span class="watchlist-count" title="${count} unseen">${count}</span>` : ''}
+      <span class="watchlist-name">${lei ? (name === ticker ? '' : escapeHtml(name)) : `All<span class="wide-only"> ${escapeHtml(currentKind().many)}</span>`}</span>${ticker ? `<span class="ticker">${escapeHtml(ticker)}</span>` : ''}${count ? `<span class="watchlist-count" title="${count} unseen">${count}</span>` : ''}
     </button>${lei ? `<button type="button" class="watchlist-remove" data-lei="${escapeHtml(lei)}" data-name="${escapeHtml(name)}" title="Remove ${escapeHtml(name)}" aria-label="Remove ${escapeHtml(name)}">&times;</button>` : ''}</li>`;
 
   if (ofKind.length === 0) {
@@ -1744,6 +1756,14 @@ function renderStatus(visible, data) {
   el.textContent = parts.join(' · ');
 }
 
+// Network and FCA failures in plain words; anything else as the server said it.
+function friendlyError(message) {
+  const m = String(message || '');
+  if (/failed to fetch|networkerror|load failed/i.test(m)) return "Can't reach the server. Check your connection and try again.";
+  if (/NSM|FCA/.test(m)) return "The FCA's filing service isn't responding. Try again in a few minutes.";
+  return m.replace(/\.+$/, '.');
+}
+
 function renderFeed() {
   const data = state.trust ? historyData : feedData;
   const feedEl = document.getElementById('feed');
@@ -1764,7 +1784,7 @@ function renderFeed() {
 
   if (data.error) {
     newSection.hidden = true;
-    feedEl.innerHTML = `<div class="feed-message feed-error">Couldn't load filings: ${escapeHtml(data.error)}. <button type="button" id="feed-retry">Retry</button></div>`;
+    feedEl.innerHTML = `<div class="feed-message feed-error">Couldn't load filings. ${escapeHtml(friendlyError(data.error))} <button type="button" id="feed-retry">Retry</button></div>`;
     document.getElementById('feed-retry').addEventListener('click', () => reloadCurrent());
     return;
   }
@@ -2026,7 +2046,11 @@ document.getElementById('debug-close').addEventListener('click', () => {
 
 let jobsTimer = null;
 const jobTime = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
-const minutes = (a, b) => `${Math.max(1, Math.round((new Date(b) - new Date(a)) / 60000))} min`;
+const minutes = (a, b) => {
+  const s = Math.max(0, Math.round((new Date(b) - new Date(a)) / 1000));
+  return s < 60 ? `${s} s` : `${Math.round(s / 60)} min`;
+};
+const companiesCount = (n) => `${n} ${n === 1 ? 'company' : 'companies'}`;
 
 // The FCA filing refresh (ADR-031): progress of a run, then the last and next.
 function refreshParts(warm) {
@@ -2041,11 +2065,11 @@ function refreshParts(warm) {
     parts.push('<p><strong>Now:</strong> Idle</p>');
   }
   if (warm.next) parts.push(`<p><strong>Next run:</strong> ${escapeHtml(jobTime(warm.next))}</p>`);
-  if (warm.last) parts.push(`<p><strong>Last run:</strong> ${escapeHtml(jobTime(warm.last.started))} · ${warm.last.companies} companies · ${warm.last.failed} failed · ${minutes(warm.last.started, warm.last.finished)}</p>`);
+  if (warm.last) parts.push(`<p><strong>Last run:</strong> ${escapeHtml(jobTime(warm.last.started))} · ${companiesCount(warm.last.companies)} · ${warm.last.failed} failed · ${minutes(warm.last.started, warm.last.finished)}</p>`);
   // Why companies failed, most common reason first.
   const reasons = Object.entries((warm.last && warm.last.errors) || {}).sort((a, b) => b[1] - a[1]);
   if (reasons.length) {
-    parts.push(`<ul class="jobs-failed">${reasons.map(([reason, n]) => `<li>${n} ${n === 1 ? 'company' : 'companies'}<span class="jobs-error">${escapeHtml(reason)}</span></li>`).join('')}</ul>`);
+    parts.push(`<ul class="jobs-failed">${reasons.map(([reason, n]) => `<li>${companiesCount(n)}<span class="jobs-error">${escapeHtml(reason)}</span></li>`).join('')}</ul>`);
   }
   parts.push('<h3>Statement builds</h3>');
   return parts;
@@ -2064,23 +2088,23 @@ function renderJobs(data) {
   if (builder) {
     parts.push(`<p><strong>Builder:</strong> v${builder.version}${builder.outdated
       ? ` · ${builder.outdated} statement${builder.outdated === 1 ? '' : 's'} built by an older version (from v${builder.oldest}) <button type="button" id="jobs-rebuild" data-action="rebuild-outdated"${busy}>Rebuild with v${builder.version}</button>`
-      : ' · all ESEF statements are up to date'}</p>`);
+      : failed.length ? ` · up to date apart from ${failed.length} failed (below)` : ' · all ESEF statements are up to date'}</p>`);
   }
   if (running) {
     const pct = running.companies ? Math.round((running.done / running.companies) * 100) : 0;
     const cur = running.current;
     parts.push(`<p><strong>Now:</strong> ${now} · ${escapeHtml(running.trigger)} · started ${escapeHtml(jobTime(running.started))}</p>
       <progress class="jobs-progress" max="${running.companies}" value="${running.done}" aria-label="Companies done">${pct}%</progress>
-      <p>${running.done} of ${running.companies} companies${cur ? ` · building ${escapeHtml(cur.name)}${cur.period_end ? ` (annual to ${escapeHtml(cur.period_end)})` : ''}` : ''}</p>
+      <p>${running.done} of ${running.companies} companies${cur ? ` · building ${escapeHtml(cur.name)}${cur.period_end ? ` (annual to ${escapeHtml(shortDate(cur.period_end))})` : ''}` : ''}</p>
       <p>${running.built} filings built · ${running.failed} failed</p>`);
   } else {
     parts.push(`<p><strong>Now:</strong> ${now}${paused ? ' · the next run waits until you resume' : ''}</p>`);
   }
   if (next) parts.push(`<p><strong>Next run:</strong> ${escapeHtml(jobTime(next))}</p>`);
-  if (last) parts.push(`<p><strong>Last run:</strong> ${escapeHtml(jobTime(last.started))} (${escapeHtml(last.trigger)}) · ${last.companies} companies · ${last.built} built · ${last.failed} failed · ${minutes(last.started, last.finished)}</p>`);
+  if (last) parts.push(`<p><strong>Last run:</strong> ${escapeHtml(jobTime(last.started))} (${escapeHtml(last.trigger)}) · ${companiesCount(last.companies)} · ${last.built} built · ${last.failed} failed · ${minutes(last.started, last.finished)}</p>`);
   if (failed.length) {
-    parts.push(`<h3 class="jobs-failed-heading">Failed (not retried; Claude can retry with build_statements)</h3><ul class="jobs-failed">${failed.map((f) =>
-      `<li>${escapeHtml(f.name)}${f.period_end ? ` · annual to ${escapeHtml(f.period_end)}` : ''}${safeHref(f.url) ? ` · <a href="${escapeHtml(safeHref(f.url))}" target="_blank" rel="noopener">filing</a>` : ''}<span class="jobs-error">${escapeHtml(f.error)}</span></li>`).join('')}</ul>`);
+    parts.push(`<h3 class="jobs-failed-heading">Failed</h3><ul class="jobs-failed">${failed.map((f) =>
+      `<li>${escapeHtml(f.name)}${f.period_end ? ` · annual to ${escapeHtml(shortDate(f.period_end))}` : ''}${safeHref(f.url) ? ` · <a href="${escapeHtml(safeHref(f.url))}" target="_blank" rel="noopener">filing</a>` : ''}<span class="jobs-error">${escapeHtml(f.error)}</span></li>`).join('')}</ul>`);
   }
   el.innerHTML = parts.join('');
 }
@@ -2135,11 +2159,17 @@ document.getElementById('add-company-open').addEventListener('click', () => {
   document.getElementById('bulk-add-input').value = '';
   document.querySelector(`input[name="add-kind"][value="${state.kind}"]`).checked = true;
   document.getElementById('lookup-input').value = '';
+  updateLookupPlaceholder();
   document.getElementById('lookup-results').innerHTML = '';
   document.getElementById('lookup-status').hidden = true;
   document.getElementById('add-company-overlay').hidden = false;
   document.getElementById('lookup-input').focus();
 });
+
+function updateLookupPlaceholder() {
+  document.getElementById('lookup-input').placeholder = addKind() === 'company' ? 'e.g. Tesco' : 'e.g. Merchants Trust';
+}
+document.querySelector('.add-kind').addEventListener('change', updateLookupPlaceholder);
 
 // Name search against the FCA register via /api/lookup (ADR-011).
 let lookupTimer = null;
@@ -2181,7 +2211,7 @@ document.getElementById('lookup-input').addEventListener('input', (e) => {
       if (seq !== lookupSeq) return;
       resultsEl.innerHTML = '';
       statusEl.hidden = false;
-      statusEl.textContent = err.message || String(err);
+      statusEl.textContent = friendlyError(err.message || String(err));
     }
   }, 300);
 });

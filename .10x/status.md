@@ -159,5 +159,10 @@ Bug: filings list had zero height on history pages with a long key-figures table
 
 ## Optimisation review fixes (2026-12-21, ADR-032)
 - [x] All nine audit findings fixed (see `decisions/sde/optimisation-review.md`); tests and a live local run pass
-- [ ] Held locally with 8567146 and 402ab4b: not pushed until the user says
+- [ ] Held locally with 8567146, 402ab4b and the review-fix commits: not pushed until the user says
 - [ ] After deploy: user drops the old `nsm_cache` table once the feed looks right
+
+## UI review fixes (2026-12-21)
+- [x] Findings 1-16 fixed and checked rendered (see `decisions/sde/ui-review-fixes.md`); 189 tests pass
+- [ ] Held locally: not pushed until the user says
+- [ ] Not picked: 17-21

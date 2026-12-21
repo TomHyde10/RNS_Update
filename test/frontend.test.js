@@ -176,8 +176,8 @@ describe('frontend (browser)', () => {
     assert.match(page.url(), new RegExp(`trust=${FE}`));
     assert.equal(await page.textContent('#history-title'), 'Merchants Trust PLC MRCH');
     assert.equal(await page.getAttribute('#history-title', 'title'), `LEI ${FE}`);
-    assert.equal(await page.textContent('.history-activity-label'), 'Last 12 months: 4 filings');
-    assert.equal(await page.isHidden('#history-exit'), true, 'desktop leaves history via the sidebar');
+    assert.equal(await page.textContent('.history-activity-label'), 'Filings per month');
+    assert.equal(await page.isVisible('#history-exit'), true, 'desktop shows the way back too');
     assert.equal(await page.isVisible('.feed-controls #status'), true, 'count sits on the filter row');
     assert.equal(await page.isHidden('#days-select'), true);
 
@@ -403,8 +403,8 @@ describe('frontend (browser)', () => {
       await page.click('#history-tab-statements');
       await page.waitForSelector('#history-figures:not([hidden]) .stmt-table');
       assert.deepEqual(await page.locator('.stmt-title').allTextContents(), ['Group income statement', 'Group balance sheet', 'Group cash flow statement']);
-      assert.deepEqual(await page.locator('.stmt-table >> nth=0 >> thead th').allTextContents(), ['Line', '26 weeks to 2026-08-29', '26 weeks to 2025-08-30']);
-      assert.deepEqual(await rowsText(0), ['Continuing operations', 'Revenue | 37,353 | 35,000', 'Cost of sales | (34,000) | (32,000.5)', 'Gross profit | 3,353 | 2,999.5']);
+      assert.deepEqual(await page.locator('.stmt-table >> nth=0 >> thead th').allTextContents(), ['Line', '26 weeks to Aug 29, 2026', '26 weeks to Aug 30, 2025']);
+      assert.deepEqual(await rowsText(0), ['Continuing operations', 'Revenue | 37,353 | 35,000', 'Cost of sales | (34,000.0) | (32,000.5)', 'Gross profit | 3,353.0 | 2,999.5']);
       assert.equal(await page.getAttribute('.stmt-table >> nth=0 >> tbody tr >> nth=3', 'class'), 'stmt-subtotal');
       assert.deepEqual(await rowsText(1), ['Net assets | 11,594 | '], 'blank where nothing is printed');
       assert.match(await page.textContent('#history-figures .hint'), /As printed, in £ millions/);
@@ -441,12 +441,12 @@ describe('frontend (browser)', () => {
       await page.waitForSelector('#jobs progress');
       assert.equal(await page.getAttribute('#jobs progress', 'value'), '112');
       const text = await page.textContent('#jobs');
-      assert.match(text, /112 of 300 companies · building TESCO PLC \(annual to 2024-02-24\)/);
+      assert.match(text, /112 of 300 companies · building TESCO PLC \(annual to Feb 24, 2024\)/);
       assert.match(text, /41 filings built · 2 failed/);
       assert.match(text, /90 companiesNSM search API returned 403/);
       assert.match(text, /3 companiesNSM search API returned 404/);
       assert.match(text, /300 companies · 57 built · 1 failed · 6 min/);
-      assert.match(text, /SHELL PLC · annual to 2025-12-31 · filingThe ESEF package is too large to read\./);
+      assert.match(text, /SHELL PLC · annual to Dec 31, 2025 · filingThe ESEF package is too large to read\./);
       assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("jobs")).overflowY), "auto", "the panel body scrolls inside its card");
       // ADR-030: builder version line; retry and rebuild wait while a build runs.
       assert.match(text, /Builder: v2 · 37 statements built by an older version \(from v1\)/);
