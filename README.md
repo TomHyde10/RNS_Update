@@ -196,6 +196,10 @@ encrypted `v` token still open: their companies are added to your watchlist
   enabled, it carries one opaque token instead of readable LEIs.
 - **Download CSV**: the filings currently shown (trust, ticker, title, type,
   date, link).
+- **Statement builds**: progress of the server's ESEF statement builds
+  (ADR-026/027): the run in progress (companies done, the one being built,
+  filings built and failed), the next and last runs, and filings that failed.
+  Updates every 3 seconds while open; resets when the server restarts.
 - **Edit companies** (name, ticker, group, on/off, remove, export/import) and **Diagnostics** (the last request's metadata, for
   troubleshooting the NSM integration).
 

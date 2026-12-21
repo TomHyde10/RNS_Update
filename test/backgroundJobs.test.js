@@ -1,7 +1,7 @@
 // Background jobs (ADR-026): UK-time scheduling, warm-up batching, nightly ESEF build.
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { nextUkTime, warmCache, buildAllEsef, failedFilings } = require('../lib/backgroundJobs');
+const { nextUkTime, warmCache, buildAllEsef, failedFilings, esefStatus } = require('../lib/backgroundJobs');
 
 describe('nextUkTime', () => {
   it('reads times as UK wall clock in winter (GMT) and summer (BST)', () => {
@@ -54,8 +54,33 @@ describe('buildAllEsef', () => {
       assert.deepEqual(await buildAllEsef({ leis: ['L'], plan, build }), { companies: 1, built: 1, failed: 1 });
       assert.deepEqual(built, ['a.zip']);
       assert.deepEqual(await buildAllEsef({ leis: ['L'], plan, build }), { companies: 1, built: 1, failed: 0 });
+      assert.equal(esefStatus.failed.length, 1);
+      assert.equal(esefStatus.failed[0].error, 'unreadable');
+      assert.equal(esefStatus.last.built, 1);
+      assert.equal(esefStatus.running, null);
     } finally {
       console.error = realError;
     }
+  });
+});
+
+describe('esefStatus', () => {
+  it('shows the run in progress, and refuses a second run meanwhile', async () => {
+    failedFilings.clear();
+    esefStatus.failed.length = 0;
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const plan = async () => ({ filings: [{ url: 'x.zip', status: 'server_can_build', period_end: '2025-02-22' }] });
+    const build = () => gate;
+    const first = buildAllEsef({ leis: ['A', 'B'], names: { A: 'Alpha plc' }, plan, build, trigger: 'startup' });
+    await new Promise((r) => setImmediate(r));
+    assert.equal(esefStatus.running.trigger, 'startup');
+    assert.equal(esefStatus.running.done, 0);
+    assert.deepEqual(esefStatus.running.current, { lei: 'A', name: 'Alpha plc', period_end: '2025-02-22' });
+    assert.equal(await buildAllEsef({ leis: ['A'], plan, build }), null);
+    release();
+    assert.deepEqual(await first, { companies: 2, built: 2, failed: 0 });
+    assert.equal(esefStatus.running, null);
+    assert.equal(esefStatus.last.trigger, 'startup');
   });
 });

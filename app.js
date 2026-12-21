@@ -2054,6 +2054,61 @@ document.getElementById('debug-close').addEventListener('click', () => {
 });
 
 
+// ---- Statement builds (ADR-027) -----------------------------------------------
+
+let jobsTimer = null;
+const jobTime = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+const minutes = (a, b) => `${Math.max(1, Math.round((new Date(b) - new Date(a)) / 60000))} min`;
+
+function renderJobs(data) {
+  const el = document.getElementById('jobs');
+  if (!data.enabled) { el.innerHTML = '<p>Statement builds need the database (DATABASE_URL).</p>'; return; }
+  const { running, last, next, failed } = data.esef;
+  const parts = [];
+  if (running) {
+    const pct = running.companies ? Math.round((running.done / running.companies) * 100) : 0;
+    const cur = running.current;
+    parts.push(`<p><strong>Now:</strong> Running · ${escapeHtml(running.trigger)} · started ${escapeHtml(jobTime(running.started))}</p>
+      <progress class="jobs-progress" max="${running.companies}" value="${running.done}" aria-label="Companies done">${pct}%</progress>
+      <p>${running.done} of ${running.companies} companies${cur ? ` · building ${escapeHtml(cur.name)}${cur.period_end ? ` (annual to ${escapeHtml(cur.period_end)})` : ''}` : ''}</p>
+      <p>${running.built} filings built · ${running.failed} failed</p>`);
+  } else {
+    parts.push('<p><strong>Now:</strong> Idle</p>');
+  }
+  if (next) parts.push(`<p><strong>Next run:</strong> ${escapeHtml(jobTime(next))}</p>`);
+  if (last) parts.push(`<p><strong>Last run:</strong> ${escapeHtml(jobTime(last.started))} (${escapeHtml(last.trigger)}) · ${last.companies} companies · ${last.built} built · ${last.failed} failed · ${minutes(last.started, last.finished)}</p>`);
+  if (failed.length) {
+    parts.push(`<h3 class="jobs-failed-heading">Failed (skipped until the next restart)</h3><ul class="jobs-failed">${failed.map((f) =>
+      `<li>${escapeHtml(f.name)}${f.period_end ? ` · annual to ${escapeHtml(f.period_end)}` : ''} — ${escapeHtml(f.error)} <a href="${escapeHtml(f.url)}" target="_blank" rel="noopener">filing</a></li>`).join('')}</ul>`);
+  }
+  el.innerHTML = parts.join('');
+}
+
+async function loadJobs() {
+  // Escape or a backdrop click hides the panel without the close button: stop polling then too.
+  if (document.getElementById('jobs-overlay').hidden) { clearInterval(jobsTimer); return; }
+  try {
+    const res = await fetch('/api/jobs');
+    const { ok, data } = await parseJsonResponse(res);
+    if (!ok) throw new Error(data.error || 'Couldn\'t load build progress.');
+    renderJobs(data);
+  } catch (err) {
+    document.getElementById('jobs').innerHTML = `<p class="error">${escapeHtml(err.message || String(err))}</p>`;
+  }
+}
+
+document.getElementById('jobs-button').addEventListener('click', () => {
+  document.getElementById('jobs-overlay').hidden = false;
+  loadJobs();
+  clearInterval(jobsTimer);
+  jobsTimer = setInterval(loadJobs, 3000); // only while the panel is open
+});
+
+document.getElementById('jobs-close').addEventListener('click', () => {
+  document.getElementById('jobs-overlay').hidden = true;
+  clearInterval(jobsTimer);
+});
+
 function addKind() {
   const checked = document.querySelector('input[name="add-kind"]:checked');
   return checked && checked.value === 'company' ? 'company' : 'trust';

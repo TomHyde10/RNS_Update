@@ -46,6 +46,7 @@
           <button type="button" id="export-figures" class="menu-item" hidden>Download key figures (CSV)</button>
           <div class="menu-separator" role="separator"></div>
           <button type="button" id="edit-company-open" class="menu-item" data-closes-menu>Edit companies…</button>
+          <button type="button" id="jobs-button" class="menu-item" data-closes-menu>Statement builds…</button>
           <button type="button" id="debug-button" class="menu-item" data-closes-menu>Diagnostics…</button>
         </div>
       </div>
@@ -115,6 +116,17 @@
       </div>
       <p class="hint">All items returned in this period (matched or not) — for diagnosing a missing report.</p>
       <pre id="debug"></pre>
+    </div>
+  </div>
+
+  <div id="jobs-overlay" class="overlay" hidden>
+    <div class="overlay-card overlay-card-wide" role="dialog" aria-modal="true" aria-labelledby="jobs-title">
+      <div class="overlay-header">
+        <h2 id="jobs-title">Statement builds</h2>
+        <button type="button" id="jobs-close" class="overlay-close" aria-label="Close">&times;</button>
+      </div>
+      <p class="hint">ESEF annual reports, built by the server at startup and 02:30 UK each night.</p>
+      <div id="jobs" aria-live="polite"></div>
     </div>
   </div>
 

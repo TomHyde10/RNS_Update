@@ -421,6 +421,39 @@ describe('frontend (browser)', () => {
     }
   });
 
+  it('shows ESEF build progress from the menu, and stops polling once closed (ADR-027)', async () => {
+    let calls = 0;
+    await page.route('**/api/jobs', (route) => {
+      calls++;
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, esef: {
+        running: { trigger: 'nightly', started: '2026-12-22T02:30:00Z', companies: 300, done: 112, built: 41, failed: 2, current: { lei: 'X', name: 'TESCO PLC', period_end: '2024-02-24' } },
+        last: { trigger: 'startup', started: '2026-12-21T09:14:00Z', finished: '2026-12-21T09:20:00Z', companies: 300, built: 57, failed: 1 },
+        next: '2026-12-23T02:30:00Z',
+        failed: [{ lei: 'Y', name: 'SHELL PLC', url: 'https://data.fca.org.uk/artefacts/x.zip', period_end: '2025-12-31', error: 'The ESEF package is too large to read.' }],
+      } }) });
+    });
+    try {
+      await page.goto(`${BASE}/`);
+      await page.click('#menu-button');
+      await page.click('#jobs-button');
+      await page.waitForSelector('#jobs progress');
+      assert.equal(await page.getAttribute('#jobs progress', 'value'), '112');
+      const text = await page.textContent('#jobs');
+      assert.match(text, /112 of 300 companies · building TESCO PLC \(annual to 2024-02-24\)/);
+      assert.match(text, /41 filings built · 2 failed/);
+      assert.match(text, /300 companies · 57 built · 1 failed · 6 min/);
+      assert.match(text, /SHELL PLC · annual to 2025-12-31 — The ESEF package is too large to read\./);
+      await page.keyboard.press('Escape');
+      assert.equal(await page.isHidden('#jobs-overlay'), true);
+      await page.waitForTimeout(3500);
+      const after = calls;
+      await page.waitForTimeout(3500);
+      assert.equal(calls, after, 'no polling once hidden');
+    } finally {
+      await page.unroute('**/api/jobs');
+    }
+  });
+
   it('removes a trust from the side panel, and it stays removed after a reload', async () => {
     // The remove button only shows once the sidebar is dragged wide enough for names (ADR-017).
     await page.evaluate(() => localStorage.setItem('rns-sidebar-width-v2', '280'));

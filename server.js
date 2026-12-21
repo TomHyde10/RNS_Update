@@ -357,6 +357,16 @@ async function handleRequest(req, res) {
     return;
   }
 
+  // Progress of the ESEF statement builds (ADR-027), for the menu's "Statement builds" panel.
+  if (parsed.pathname === '/api/jobs' && req.method === 'GET') {
+    const { running, last, failed } = backgroundJobs.esefStatus;
+    sendJson(req, res, 200, {
+      enabled: Boolean(statementsStore.enabled && esefSchedule),
+      esef: { running, last, failed, next: esefSchedule && esefSchedule.next },
+    });
+    return;
+  }
+
   if (parsed.pathname === '/api/lookup' && req.method === 'GET') {
     const q = (parsed.searchParams.get('q') || '').trim();
     if (q.length < 3 || q.length > 60) {
@@ -885,6 +895,7 @@ async function scheduleNextDigestCheck() {
 
 // ADR-026: cache warm-up at 07:15 and 13:15 UK on weekdays; ESEF statements built at startup and 02:30 UK.
 // BACKGROUND_JOBS=0 turns both off; they never run under node --test (NODE_TEST_CONTEXT).
+let esefSchedule = null;
 async function enabledCompanies() {
   return watchlistStore.enabled ? (await watchlistStore.listCompanies()).filter((c) => c.enabled) : watchlist;
 }
@@ -897,14 +908,21 @@ function startBackgroundJobs() {
     console.log(`Cache warm-up: ${r.companies} companies, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
   });
   if (!statementsStore.enabled) return;
-  const buildNight = async () => {
-    const leis = (await enabledCompanies()).filter((c) => c.kind === 'company').map((c) => c.lei);
+  const buildNight = async (trigger = 'nightly') => {
+    const companies = (await enabledCompanies()).filter((c) => c.kind === 'company');
     const t = Date.now();
-    const r = await backgroundJobs.buildAllEsef({ leis, plan: mcpServer.extractionPlan, build: mcpServer.buildEsef });
+    const r = await backgroundJobs.buildAllEsef({
+      leis: companies.map((c) => c.lei),
+      names: Object.fromEntries(companies.map((c) => [c.lei, c.name || c.lei])),
+      plan: mcpServer.extractionPlan,
+      build: mcpServer.buildEsef,
+      trigger,
+    });
+    if (!r) return; // already running
     console.log(`ESEF build: ${r.companies} companies, ${r.built} filings built, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
   };
-  buildNight().catch((err) => console.error('ESEF build failed:', err.message || err));
-  backgroundJobs.scheduleAt(['02:30'], {}, buildNight);
+  buildNight('startup').catch((err) => console.error('ESEF build failed:', err.message || err));
+  esefSchedule = backgroundJobs.scheduleAt(['02:30'], {}, () => buildNight('nightly'));
 }
 
 server.listen(PORT, () => {

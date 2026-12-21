@@ -146,3 +146,7 @@ Bug: filings list had zero height on history pages with a long key-figures table
 ## Background jobs (2026-12-21, ADR-026)
 - [x] Warm-up 07:15/13:15 UK weekdays; ESEF build at startup + 02:30 UK; feed served from cache
 - [ ] Deploy; check logs for 'Cache warm-up:' and 'ESEF build:' lines
+
+## Statement build progress (2026-12-21, ADR-027)
+- [x] Menu → Statement builds panel, /api/jobs
+- [ ] Deploy
