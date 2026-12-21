@@ -211,8 +211,8 @@ encrypted `v` token still open: their companies are added to your watchlist
   rebuilt by their own filing link. One ESEF build runs at a time: Claude's
   `build_statements` waits for the filing being built. A rebuild cut short
   by a restart is finished by the next startup or nightly run.
-  Updates every 3 seconds while open; resets when the server restarts,
-  including a pause.
+  A pause is saved in Postgres and still holds after a restart (the startup
+  run waits for Resume). Updates every 3 seconds while open.
 - **Edit companies** (name, ticker, group, on/off, remove, export/import) and **Diagnostics** (the last request's metadata, for
   troubleshooting the NSM integration).
 

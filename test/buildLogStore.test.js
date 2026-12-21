@@ -62,4 +62,10 @@ describe('lib/buildLogStore.js', { skip: !TEST_DATABASE_URL }, () => {
     assert.ok(all.some((r) => r.filing_url === 'v2.zip'));
     assert.deepEqual(await log.listLog({ leis: [LEI], status: 'failed' }), []);
   });
+  it('keeps the pause across restarts', async () => {
+    await log.setPaused(true);
+    assert.equal(await log.getPaused(), true);
+    await log.setPaused(false);
+    assert.equal(await log.getPaused(), false);
+  });
 });

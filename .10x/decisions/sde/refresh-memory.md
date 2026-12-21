@@ -12,4 +12,5 @@ User report: the FCA refresh uses too much memory and its progress can't be seen
 - **Resume.** Pause/Resume works for a rebuild locally (Playwright: rebuild, pause, resume, finished). The
   likely cause on Northflank is a restart (e.g. memory) mid-rebuild, which loses the run and the pause. The
   startup and nightly runs now finish outdated statements after their plan run, so a cut-short rebuild completes.
-  Not done: keeping the pause across restarts.
+  Follow-up (user confirmed the pause vanished on a restart): the pause is saved in `build_state` (Postgres) and
+  restored before the startup run.

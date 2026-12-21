@@ -391,8 +391,9 @@ async function handleRequest(req, res) {
   if (parsed.pathname === '/api/jobs/esef' && req.method === 'POST') {
     readJsonBody(req, res, async (body) => {
       if (!statementsStore.enabled || !esefSchedule || !buildNight) { sendJson(req, res, 503, { error: 'Statement builds need the database (DATABASE_URL).' }); return; }
-      if (body.action === 'pause') backgroundJobs.pauseEsef();
-      else if (body.action === 'resume') backgroundJobs.resumeEsef();
+      // Saved, so a restart keeps the pause (the startup run reads it back before it starts).
+      if (body.action === 'pause') { backgroundJobs.pauseEsef(); await buildLogStore.setPaused(true); }
+      else if (body.action === 'resume') { backgroundJobs.resumeEsef(); await buildLogStore.setPaused(false); }
       else if (body.action === 'retry-failed' || body.action === 'rebuild-outdated') {
         // ADR-030: build exactly the filings concerned now, straight from the log and the saved rows (not via each
         // company's plan, which may no longer pick them). Refused while a run is going.
@@ -998,7 +999,10 @@ function startBackgroundJobs() {
       await runEsef(`${trigger} rebuild`, { names, targets: outdated.map((r) => ({ lei: r.lei, url: r.filing_url, kind: 'annual', period_end: r.period_end, filed: null })) });
     }
   };
-  buildNight('startup').catch((err) => console.error('ESEF build failed:', err.message || err));
+  buildLogStore.getPaused()
+    .then((paused) => { if (paused) backgroundJobs.pauseEsef(); }, (err) => console.error("Couldn't read the build pause:", err.message || err))
+    .then(() => buildNight('startup'))
+    .catch((err) => console.error('ESEF build failed:', err.message || err));
   esefSchedule = backgroundJobs.scheduleAt(['02:30'], {}, () => buildNight('nightly'));
 }
 
