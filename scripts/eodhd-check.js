@@ -1,9 +1,11 @@
 // One-off check that EODHD covers the watchlist before we build on it.
-// Usage: EODHD_API_KEY=... node scripts/eodhd-check.js [--sample N] [--bulk]
+// Usage: node scripts/eodhd-check.js [--sample N] [--bulk]
+// The key comes from EODHD_API_KEY or the secret file /etc/secrets/EODHD_API_KEY.
 // Reads the watchlist from Postgres when DATABASE_URL is set, else the
 // default tickers in config/tickers.js. Uses 1 + N API calls (default N=3);
 // --bulk also tries the whole-exchange last-day call, which costs ~100 calls
 // and may not be on the free plan.
+require('../lib/secretFiles'); // before watchlistStore, which reads DATABASE_URL at load
 const defaultTickers = require('../config/tickers');
 const watchlistStore = require('../lib/watchlistStore');
 
