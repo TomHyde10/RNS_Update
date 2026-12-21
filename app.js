@@ -2067,11 +2067,29 @@ let jobsTimer = null;
 const jobTime = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 const minutes = (a, b) => `${Math.max(1, Math.round((new Date(b) - new Date(a)) / 60000))} min`;
 
+// The FCA filing refresh (warm-up, ADR-026): progress of a run, then the last and next.
+function warmParts(warm) {
+  if (!warm) return [];
+  const parts = ['<h3>FCA filing refresh</h3>'];
+  const r = warm.running;
+  if (r) {
+    parts.push(`<p><strong>Now:</strong> Running · started ${escapeHtml(jobTime(r.started))}</p>
+      <progress class="jobs-progress" max="${r.companies}" value="${r.done}" aria-label="Companies refreshed">${r.companies ? Math.round((r.done / r.companies) * 100) : 0}%</progress>
+      <p>${r.done} of ${r.companies} companies refreshed · ${r.failed} failed</p>`);
+  } else {
+    parts.push('<p><strong>Now:</strong> Idle</p>');
+  }
+  if (warm.next) parts.push(`<p><strong>Next run:</strong> ${escapeHtml(jobTime(warm.next))}</p>`);
+  if (warm.last) parts.push(`<p><strong>Last run:</strong> ${escapeHtml(jobTime(warm.last.started))} · ${warm.last.companies} companies · ${warm.last.failed} failed · ${minutes(warm.last.started, warm.last.finished)}</p>`);
+  parts.push('<h3>Statement builds</h3>');
+  return parts;
+}
+
 function renderJobs(data) {
   const el = document.getElementById('jobs');
-  if (!data.enabled) { el.innerHTML = '<p>Statement builds need the database (DATABASE_URL).</p>'; return; }
+  const parts = warmParts(data.warm);
+  if (!data.enabled) { el.innerHTML = `${parts.join('')}<p>Statement builds need the database (DATABASE_URL).</p>`; return; }
   const { running, last, next, failed, paused, builder } = data.esef;
-  const parts = [];
   const now = paused ? (running && running.busy ? 'Pausing after this filing…' : 'Paused') : running ? 'Running' : 'Idle';
   // Retry and rebuild start a run, so they wait while one is going (ADR-030).
   const busy = running ? ' disabled title="A build is running"' : '';

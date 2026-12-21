@@ -196,8 +196,9 @@ encrypted `v` token still open: their companies are added to your watchlist
   enabled, it carries one opaque token instead of readable LEIs.
 - **Download CSV**: the filings currently shown (trust, ticker, title, type,
   date, link).
-- **Statement builds**: progress of the server's ESEF statement builds
-  (ADR-026/027): the run in progress (companies done, the one being built,
+- **Background jobs**: the FCA filing refresh (cache warm-up: companies
+  refreshed of the total, failures, next and last runs), then the server's
+  ESEF statement builds (ADR-026/027): the run in progress (companies done, the one being built,
   filings built and failed), the next and last runs, and filings that failed
   (from the build log, so they survive restarts).
   **Pause** lets the filing being built finish, then holds the run (and any
@@ -208,7 +209,8 @@ encrypted `v` token still open: their companies are added to your watchlist
   shown in the statement picker); after it goes up, the panel offers
   **Rebuild with vN** for statements built by an older version (ADR-030),
   rebuilt by their own filing link. One ESEF build runs at a time: Claude's
-  `build_statements` waits for the filing being built.
+  `build_statements` waits for the filing being built. A rebuild cut short
+  by a restart is finished by the next startup or nightly run.
   Updates every 3 seconds while open; resets when the server restarts,
   including a pause.
 - **Edit companies** (name, ticker, group, on/off, remove, export/import) and **Diagnostics** (the last request's metadata, for
@@ -370,6 +372,11 @@ served from the cache however old it is, and only companies never cached
 it once its cache is older than `NSM_CACHE_TTL_MINUTES`, and the Refresh
 button (↻) refreshes everything on screen. Fresh filings otherwise arrive by
 the background warm-up.
+
+**Memory**: with `DATABASE_URL`, memory holds only the most recently used
+companies' filings (up to 20,000, about 25 MB); the rest are read back from
+Postgres when asked for. Without a database, memory is the only copy and
+holds everything.
 
 **Background jobs** (`lib/backgroundJobs.js`, UK time):
 - **Cache warm-up**, 07:15 and 13:15 on weekdays: every enabled company,

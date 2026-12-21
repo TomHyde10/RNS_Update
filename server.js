@@ -375,7 +375,9 @@ async function handleRequest(req, res) {
     if (statementsStore.enabled) {
       try { outdated = await statementsStore.outdated(BUILDER_VERSION); } catch (err) { console.error('Loading outdated statements failed:', err.message || err); }
     }
+    const { running: warmRunning, last: warmLast } = backgroundJobs.warmStatus;
     sendJson(req, res, 200, {
+      warm: warmSchedule ? { running: warmRunning, last: warmLast, next: warmSchedule.next } : null,
       enabled: Boolean(statementsStore.enabled && esefSchedule),
       esef: {
         running, last, failed, paused, next: esefSchedule && esefSchedule.next,
@@ -957,6 +959,7 @@ async function scheduleNextDigestCheck() {
 // ADR-026: cache warm-up at 07:15 and 13:15 UK on weekdays; ESEF statements built at startup and 02:30 UK.
 // BACKGROUND_JOBS=0 turns both off; they never run under node --test (NODE_TEST_CONTEXT).
 let esefSchedule = null;
+let warmSchedule = null;
 let buildNight = null; // set by startBackgroundJobs when builds are on
 let runEsef = null;
 async function enabledCompanies() {
@@ -964,7 +967,7 @@ async function enabledCompanies() {
 }
 function startBackgroundJobs() {
   if (process.env.BACKGROUND_JOBS === '0' || process.env.NODE_TEST_CONTEXT) return;
-  backgroundJobs.scheduleAt(['07:15', '13:15'], { weekdaysOnly: true }, async () => {
+  warmSchedule = backgroundJobs.scheduleAt(['07:15', '13:15'], { weekdaysOnly: true }, async () => {
     const leis = (await enabledCompanies()).map((c) => c.lei);
     const t = Date.now();
     const r = await backgroundJobs.warmCache({ leis, fetchReports });
@@ -987,7 +990,13 @@ function startBackgroundJobs() {
   };
   buildNight = async (trigger = 'nightly') => {
     const companies = (await enabledCompanies()).filter((c) => c.kind === 'company');
-    return runEsef(trigger, { leis: companies.map((c) => c.lei), names: Object.fromEntries(companies.map((c) => [c.lei, c.name || c.lei])) });
+    const names = Object.fromEntries(companies.map((c) => [c.lei, c.name || c.lei]));
+    await runEsef(trigger, { leis: companies.map((c) => c.lei), names });
+    // A Rebuild cut short (a restart loses the run and any pause) carries on here, so it always finishes.
+    const outdated = await statementsStore.outdated(BUILDER_VERSION);
+    if (outdated.length) {
+      await runEsef(`${trigger} rebuild`, { names, targets: outdated.map((r) => ({ lei: r.lei, url: r.filing_url, kind: 'annual', period_end: r.period_end, filed: null })) });
+    }
   };
   buildNight('startup').catch((err) => console.error('ESEF build failed:', err.message || err));
   esefSchedule = backgroundJobs.scheduleAt(['02:30'], {}, () => buildNight('nightly'));

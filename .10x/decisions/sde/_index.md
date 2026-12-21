@@ -33,3 +33,4 @@
 - `build-log.md` — persistent build log + MCP get_build_log (ADR-029), 2026-12-21
 - [review-fixes-builds](review-fixes-builds.md) — six review fixes: build lock, targets, watchlist removed-only saves
 - [esef-memory](esef-memory.md) — stream-inflate ESEF reports; build peak 340 -> 168 MB; queue covers get_document
+- [refresh-memory](refresh-memory.md) — bounded NSM memory cache, refresh progress in panel, interrupted rebuilds finish

@@ -1,7 +1,7 @@
 // Background jobs (ADR-026): UK-time scheduling, warm-up batching, nightly ESEF build.
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { nextUkTime, warmCache, buildAllEsef, failedFilings, esefStatus, pauseEsef, resumeEsef } = require('../lib/backgroundJobs');
+const { nextUkTime, warmCache, warmStatus, buildAllEsef, failedFilings, esefStatus, pauseEsef, resumeEsef } = require('../lib/backgroundJobs');
 
 describe('nextUkTime', () => {
   it('reads times as UK wall clock in winter (GMT) and summer (BST)', () => {
@@ -25,9 +25,11 @@ describe('warmCache', () => {
     const asked = [];
     let active = 0;
     let peak = 0;
+    const progress = [];
     const fetchReports = async ({ leis }) => {
       peak = Math.max(peak, ++active);
       asked.push(leis);
+      progress.push(warmStatus.running.done);
       await new Promise((r) => setTimeout(r, 1));
       active--;
       return leis.includes('E') ? { status: 200, body: { failedLeis: [{ lei: 'E' }] } } : { status: 200, body: {} };
@@ -36,6 +38,10 @@ describe('warmCache', () => {
     assert.deepEqual(asked, [['A', 'B'], ['C', 'D'], ['E']]);
     assert.equal(peak, 1);
     assert.deepEqual(r, { companies: 5, failed: 1 });
+    // The panel's progress: companies done before each request, then the finished run.
+    assert.deepEqual(progress, [0, 2, 4]);
+    assert.equal(warmStatus.running, null);
+    assert.equal(warmStatus.last.done, 5);
   });
 });
 
