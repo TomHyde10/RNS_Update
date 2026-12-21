@@ -134,3 +134,7 @@ Bug: filings list had zero height on history pages with a long key-figures table
 - [x] Build (7 tasks in decisions/engineering-manager/as-written-statements.md)
 - [x] QA + security (reviews/2026-12-21-as-written-statements-qa-security.md)
 - [ ] Deploy on Northflank, refresh MCP connector, test via Claude
+
+## MCP add company (2026-12-21, ADR-025)
+- [x] find_company / add_company, tests, README
+- [ ] Deploy, refresh MCP connector

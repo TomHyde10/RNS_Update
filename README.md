@@ -586,6 +586,13 @@ watchlist and report data directly. Tools:
   minutes). PDFs are read too, and long documents come 200,000 characters at
   a time via `offset` or `find` (see [Statements as written](#statements-as-written)).
   An ESEF `.zip` returns its three statements rebuilt as printed.
+- `find_company` - search the NSM register by company name or LEI: up to 8
+  filers with LEI, registered name and whether they file as a listed share
+  issuer.
+- `add_company` - only offered when `MCP_ALLOW_WRITES=1`, needs
+  `DATABASE_URL`. Adds an LEI to the watchlist with a `kind` (trust or
+  company) and optional ticker; the LEI must file on the NSM and its
+  registered name is used. Already listed: left unchanged (ADR-025).
 - `get_figures` - key figures saved with `save_figures`, newest period first,
   by `leis`, `tickers` or `kind`.
 - `save_figures` - only offered when `MCP_ALLOW_WRITES=1`. Stores the key
@@ -784,7 +791,8 @@ scheduler that shares its check loop:
   **Skipped by default.** Set `TEST_DATABASE_URL` to a disposable database
   to run it — deliberately a separate env var from `DATABASE_URL`, so this
   suite can never accidentally run against a real database just because
-  one happens to be configured for the app itself.
+  one happens to be configured for the app itself. The database suites share
+  tables, so run them one file at a time: `node --test --test-concurrency=1`.
 - `test/fetchReports.test.js` — the NSM caching/delta-fetch logic as pure
   functions with no network dependency.
 - `test/frontend.test.js` — the page itself in headless Chromium against a
