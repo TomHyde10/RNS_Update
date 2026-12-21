@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Startup optimisation (ADR-036) built and tested locally; not pushed. Price feed on main.
+**Phase:** Sectors and factors: spec written (2026-12-21), awaiting review. Startup optimisation (ADR-036) committed, not pushed.
 **Last updated:** 2026-12-21
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
