@@ -1972,10 +1972,10 @@ const pct = (v) => (v == null ? null : `${(v * 100).toFixed(1)}%`);
 const SCREEN_COLUMNS = [
   { key: 'company', label: 'Company', value: (r) => (tickerFor(r.lei) || displayName(r.lei, r.name)).toLowerCase(), trusts: true },
   { key: 'sector', label: 'Sector', value: (r) => r.sector || '', trusts: false },
-  { key: 'pe', label: 'P/E', title: 'Price / latest annual basic EPS', value: (r) => r.metrics.pe, show: (v) => v.toFixed(1) },
-  { key: 'earnings_yield', label: 'Earn. yield', title: 'Latest annual basic EPS / price', value: (r) => r.metrics.earnings_yield, show: pct },
+  { key: 'pe', label: 'P/E', title: 'Price / latest annual basic EPS (continuing operations where tagged)', value: (r) => r.metrics.pe, show: (v) => v.toFixed(1) },
+  { key: 'earnings_yield', label: 'Earn. yield', title: 'Latest annual basic EPS (continuing operations where tagged) / price', value: (r) => r.metrics.earnings_yield, show: pct },
   { key: 'book_yield', label: 'Book yield', title: 'Equity per share / price (shares implied by profit / EPS)', value: (r) => r.metrics.book_yield, show: pct },
-  { key: 'eps_growth', label: 'EPS gr.', title: 'Basic EPS against the year before', value: (r) => r.metrics.eps_growth, show: pct },
+  { key: 'eps_growth', label: 'EPS gr.', title: 'Basic EPS against the year before, on the same basis', value: (r) => r.metrics.eps_growth, show: pct },
   { key: 'revenue_growth', label: 'Rev. gr.', title: 'Revenue against the year before', value: (r) => r.metrics.revenue_growth, show: pct },
   { key: 'eps_growth_3y', label: 'EPS 3y', title: 'Basic EPS growth a year over 3 years', value: (r) => r.metrics.eps_growth_3y, show: pct },
   { key: 'return_12_1', label: '12-1m', title: 'Return from 12 months ago to a month ago, split-adjusted', value: (r) => r.metrics.return_12_1, show: pct, trusts: true },
@@ -2050,7 +2050,7 @@ function renderScreen() {
     if (c.key === 'sector') return `<td>${escapeHtml(r.sector || '—')}</td>`;
     if (c.rank) return `<td>${rankHtml(r, c.rank)}</td>`;
     const v = c.value(r);
-    return v == null ? '<td class="missing">—</td>' : `<td>${escapeHtml(c.show(v))}</td>`;
+    return v == null ? '<td class="missing" title="Not available: needs an ESEF annual statement, a price, or an exchange rate">—</td>' : `<td>${escapeHtml(c.show(v))}</td>`;
   };
   table.innerHTML = `<thead><tr>${head}</tr></thead><tbody>${rows.map((r) => `<tr data-lei="${escapeHtml(r.lei)}">${cols.map((c) => cell(r, c)).join('')}</tr>`).join('')}</tbody>`;
 }

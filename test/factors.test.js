@@ -28,20 +28,37 @@ function simple(lei, { eps, prevEps, revenue = 100, prevRevenue = 90, currency =
 const price = (close, currency = 'GBX', date = '2026-12-18') => ({ latest: { date, close, currency }, splits: [] });
 
 describe('lib/factors.js metrics', () => {
-  it('reads Tesco: EPS from the tagged pounds, not the printed pence; book value from implied shares', () => {
+  it('reads Tesco: continuing EPS from the tagged pounds, not the printed pence; book value from implied shares', () => {
     const [r] = compute({
       companies: [{ lei: 'TESCO', sector: 'Consumer Staples' }],
       lines: new Map([['TESCO', linesOf('TESCO', tesco)]]),
       prices: new Map([['TESCO', price(400)]]),
     });
     assert.equal(r.as_of.statement, '2025-02-22');
-    assert.equal(r.metrics.eps, 0.2379);
-    assert.equal(r.metrics.earnings_yield, 0.0595); // 0.2379 / 4.00
-    assert.equal(r.metrics.pe, 16.81);
-    assert.equal(r.metrics.eps_growth, 0.4211); // 23.79p against 16.74p
+    assert.equal(r.metrics.eps, 0.2341); // continuing; 23.79p in total
+    assert.equal(r.metrics.earnings_yield, 0.0585); // 0.2341 / 4.00
+    assert.equal(r.metrics.pe, 17.09);
+    assert.equal(r.metrics.eps_growth, -0.056); // continuing 23.41p against 24.80p (total 16.74p fell with the Tesco Bank sale)
     assert.equal(r.metrics.revenue_growth, 0.0254); // 69,916m against 68,187m
-    // 1,626m profit / 0.2379 = 6.83bn shares; 11,666m equity -> 170.7p a share; / 400p
+    // 1,626m profit / total EPS 0.2379 = 6.83bn shares; 11,666m equity -> 170.7p a share; / 400p
     assert.equal(r.metrics.book_yield, 0.4267);
+  });
+
+  it('uses continuing EPS where tagged (Unilever 2025, with the ice-cream demerger), implied shares from total EPS', () => {
+    const columns = [{ label: '12 months to 2025-12-31', period_end: '2025-12-31' }, { label: '12 months to 2024-12-31', period_end: '2024-12-31' }];
+    const base = { lei: 'ULVR', period_end: '2025-12-31', scale: 1000000, currency: 'EUR', statement: 'income', columns };
+    const lines = [
+      { ...base, line: { concept: CONCEPTS.profit, values: [9469, 5744] } },
+      { ...base, line: { concept: CONCEPTS.eps, values: [4.33, 2.59], per_share: { currency: 'EUR', values: [4.33, 2.59] } } },
+      { ...base, line: { concept: CONCEPTS.epsContinuing, values: [2.6, 2.45], per_share: { currency: 'EUR', values: [2.6, 2.45] } } },
+      { ...base, statement: 'balance', columns: [{ label: 'At 2025-12-31', period_end: '2025-12-31' }], line: { concept: CONCEPTS.equityOwners, values: [15530] } },
+    ];
+    const [r] = compute({ companies: [{ lei: 'ULVR', sector: 'Consumer Staples' }], lines: new Map([['ULVR', lines]]), prices: new Map([['ULVR', price(4500)]]), fx: { GBP: 1, EUR: 1.2 } });
+    assert.equal(r.metrics.eps, 2.6);
+    assert.equal(r.metrics.pe, 20.77); // £45 x 1.2 = €54 / €2.60, not 12.5x on €4.33
+    assert.equal(r.metrics.eps_growth, 0.0612); // 2.60 against 2.45, not +67%
+    // 9,469m / €4.33 = 2,187m shares; €15,530m -> €7.10 a share; / €54
+    assert.equal(r.metrics.book_yield, 0.1315);
   });
 
   it('converts a pence price to a USD reporter\'s currency', () => {
