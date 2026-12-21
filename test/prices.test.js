@@ -124,6 +124,15 @@ describe('update', () => {
     assert.equal(store.db.logged.size, 2);
   });
 
+  it('stops at the time limit without calling EODHD', async () => {
+    const store = fakeStore();
+    const api = fakeApi({ MRCH: { '2026-12-21': 683 } });
+    const run = await update({ codes: ['MRCH'], now, get: api.get, store, maxMs: -1 });
+    assert.equal(run.capped, true);
+    assert.deepEqual(api.asked, []);
+    assert.match(run.errors[0], /time limit/);
+  });
+
   it('fills a short gap with one whole-exchange call per day', async () => {
     const store = fakeStore([{ code: 'MRCH', date: '2026-12-17', close: 670 }, { code: 'CPG', date: '2026-12-17', close: 36 }, ...many('2026-12-17')], weekdays(from, '2026-12-17'));
     const api = fakeApi({ MRCH: { '2026-12-18': 675, '2026-12-21': 683 }, CPG: { '2026-12-18': 36.1, '2026-12-21': 36.29 } });

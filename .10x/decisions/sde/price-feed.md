@@ -30,3 +30,7 @@ the wrong listing (one ETF match) still shows that listing's price, flagged in t
 - `price_codes` history log (code, history_from, fetched_at, row_count); backfill reads it. 2,000-call limit per
   run (`maxCalls`), stops cleanly and resumes next refresh. `/api/jobs` returns coverage; panel shows it.
   Tests: empty-history code fetched once; limit stops and resumes. SQL checked on Postgres 16.
+- 2026-12-21 fix: live build log showed no statement build after the price feed deployed (last tried 19:01). The
+  price step holds the splash and the startup builds, and EODHD requests had no timeout. Added a 30 s request
+  timeout and a 5-minute limit per run (stops cleanly, resumes next refresh). Root cause on the server not yet
+  confirmed from logs.
