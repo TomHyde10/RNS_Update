@@ -10,3 +10,10 @@ Built as designed in chat ("Looks correct - proceed"):
 Deviation: depth is a fixed 8 years rather than "since April 2020" (a growing window forces full re-fetches).
 Verified: suite 199 pass + splash browser test; live: cold refresh of 22 companies 5 s, warm restart 1 s,
 splash shown then site loaded.
+
+## Follow-up: "no healthy upstream" and a recurring splash (2026-12-21)
+Most likely the container is killed (memory) during the first refresh, which re-fetches every company's full
+8 years; each restart starts a new refresh, so the splash recurs. Not confirmed: no access to Northflank logs.
+Changes: `fetchForLei` trims and drops excluded filings as each page arrives (it held raw ~29-field records
+until the end); refresh concurrency 8 -> 4. Cold refresh of 29 companies incl. HSBC, Barclays, Shell with
+Postgres: peak RSS 193 -> 144 MB, same time (~10 s).
