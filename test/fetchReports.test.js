@@ -347,3 +347,46 @@ describe('FCA throttling (403) during the scheduled refresh', () => {
     assert.equal(calls, 1);
   });
 });
+
+describe('readers during a throttle pause or a Postgres outage', () => {
+  const originalFetch = global.fetch;
+  const storePath = require.resolve('../lib/cacheStore');
+  const reportsPath = require.resolve('../lib/fetchReports');
+  const LEI = 'OUTAGE00000000000001';
+  after(() => { global.fetch = originalFetch; delete require.cache[storePath]; delete require.cache[reportsPath]; });
+
+  it('a reader does not wait out the refresh pause', async () => {
+    delete process.env.DATABASE_URL;
+    delete require.cache[reportsPath];
+    const fr = require('../lib/fetchReports');
+    fr.NSM_RETRY.waitsMs = [1000];
+    let refuse = 1;
+    global.fetch = async () => (refuse-- > 0 ? { ok: false, status: 403, text: async () => 'Forbidden' } : { ok: true, json: async () => ({ hits: { hits: [] } }) });
+    const refresh = fr.refreshCompany('OUTAGE00000000000002'); // hits a 403, pauses for 1 s
+    await new Promise((r) => setTimeout(r, 20));
+    const t = Date.now();
+    await fr.fetchReports({ leis: 'OUTAGE00000000000003', days: 7, allTypes: true });
+    assert.ok(Date.now() - t < 500, 'the reader went ahead');
+    assert.ok((await fr.lookupCompanies('anything')).companies, 'so does a company search');
+    assert.deepEqual(await refresh, { lei: 'OUTAGE00000000000002' }, 'the refresh waited, then succeeded');
+  });
+
+  it('when Postgres fails, the window is fetched from the FCA instead', async () => {
+    require.cache[storePath] = { id: storePath, filename: storePath, loaded: true, exports: {
+      enabled: true,
+      getStates: async () => { throw new Error('connection refused'); },
+    } };
+    delete require.cache[reportsPath];
+    const { fetchReports } = require('../lib/fetchReports');
+    const now = new Date().toISOString();
+    const old = new Date(Date.now() - 30 * 86400000).toISOString();
+    global.fetch = async () => ({ ok: true, json: async () => ({ hits: { hits: [
+      { _source: { lei: LEI, company: 'X', headline: 'New', type: 'Dividend Declaration', disclosure_id: 'x1', publication_date: now, submitted_date: now } },
+      { _source: { lei: LEI, company: 'X', headline: 'Old', type: 'Dividend Declaration', disclosure_id: 'x2', publication_date: old, submitted_date: old } },
+    ] } }) });
+    const { status, body } = await fetchReports({ leis: LEI, days: 7, allTypes: true });
+    assert.equal(status, 200);
+    assert.deepEqual(body.reports.map((r) => r.title), ['New']);
+    assert.equal(body.cachedLeis, undefined);
+  });
+});

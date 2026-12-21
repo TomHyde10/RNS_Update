@@ -27,6 +27,11 @@ All nine findings from the 2026-12-21 deep optimisation audit, as the user chose
   the old 20,000 cap); the new build copied it in 2 s (cold fetch: 8 s), 0 failed; a second refresh rewrote
   no rows; feed for 21 companies: 7 days 7 ms, 5 years 104 ms; RSS 117 MB.
 
+## Review fixes (same day)
+- Digest timer rescheduled only after a run finishes (no overlapping runs, no double sends).
+- Readers and company searches no longer wait out the refresh's throttle pause.
+- Postgres outage: readers fall back to fetching their window from the FCA, nothing saved.
+
 ## Tech debt / follow-ups
 - After the deploy is confirmed, the user runs `DROP TABLE IF EXISTS nsm_cache;` in the Northflank shell.
 - Rollback to the previous build reads `nsm_cache` frozen at the deploy (stale, not empty).

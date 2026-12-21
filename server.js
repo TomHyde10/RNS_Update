@@ -899,9 +899,14 @@ function runDuePush() {
 const DIGEST_CHECK_MS = 5 * 60 * 1000;
 function startDigestTimer() {
   if (!subscriptionStore.enabled) return;
-  runDueDigests({ immediate: false }); // catch up on anything due right after a cold start
-  // unref() so this timer alone can't keep the process alive (or block a test's clean exit).
-  setInterval(() => runDueDigests({ immediate: false }), DIGEST_CHECK_MS).unref();
+  // The next check is scheduled only once this one has finished, so a slow run can't overlap the next and
+  // send a digest twice. The first run catches up on anything due right after a cold start. unref() so this
+  // timer alone can't keep the process alive (or block a test's clean exit).
+  const tick = async () => {
+    await runDueDigests({ immediate: false });
+    setTimeout(tick, DIGEST_CHECK_MS).unref();
+  };
+  tick();
 }
 
 // ADR-031: the FCA filing refresh at startup and 07:15 and 13:15 UK on weekdays; ESEF statements built at startup

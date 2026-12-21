@@ -27,10 +27,13 @@ ADR-031 the cache only changes at a refresh, but push and "as they occur" digest
 - The old `nsm_cache` table is read once per company (the first time it has no `nsm_refresh` row) and copied
   across, so the deploy doesn't re-fetch 8 years of filings from the FCA. The old table is left in place: the
   user drops it after the deploy is confirmed, like `gilt_plans`.
+- If Postgres can't be read, a reader fetches its window straight from the FCA (as before ADR-032) and saves
+  nothing, so an outage slows the site instead of breaking it.
 - Readers never expire the cache (the NSM_CACHE_TTL_MINUTES and maxAgeMs overrides are deleted, finding 4). A
   company with no cached state is fetched (its whole 8 years) when first asked for.
-- Push and "as they occur" digests run once at the end of each refresh. A fixed 5-minute timer runs the daily
-  and monthly digests only.
+- Push and "as they occur" digests run once at the end of each refresh. A 5-minute timer, rescheduled only
+  once a run has finished (so runs never overlap), sends the daily and monthly digests.
+- Readers and company searches don't wait out the refresh's FCA throttle pause; only the refresh does.
 
 ## Alternatives Considered
 | Alternative | Pros | Cons | Why Not |

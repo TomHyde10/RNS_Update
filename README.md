@@ -406,6 +406,7 @@ Setting `DATABASE_URL` keeps it in Postgres instead, created automatically:
 `nsm_filings` (`lei`, `key`, `filed_at`, `item` JSONB; one row per filing) and `nsm_refresh` (`lei`, `size`,
 `fetched_at`: how deep and how recently each company was fetched). A page asks for its companies' filings
 inside its date window in one query, so a week's feed reads a week of rows however long the history.
+If Postgres can't be read, a request fetches its window straight from the FCA instead (slower, nothing saved).
 
 What reaches the FCA, per company:
 - **A page, digest, push check or MCP search:** nothing, once the company is cached. A company never
