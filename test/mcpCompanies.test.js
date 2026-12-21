@@ -70,7 +70,7 @@ describe('MCP find_company / add_company (ADR-025)', () => {
     assert.match((await call('add_company', { lei: 'AAAAAAAAAAAAAAAAAAAA', kind: 'company' })).content[0].text, /no filings on the NSM/);
     const first = (await call('add_company', { lei: TSCO, kind: 'company', ticker: 'tsco' })).structuredContent;
     assert.equal(first.added, true);
-    assert.deepEqual(first.company, { lei: TSCO, name: 'TESCO PLC', enabled: true, group: '', ticker: 'TSCO', kind: 'company' });
+    assert.deepEqual(first.company, { lei: TSCO, name: 'TESCO PLC', enabled: true, group: '', ticker: 'TSCO', kind: 'company', sector: '' });
     const again = (await call('add_company', { lei: TSCO, kind: 'trust' })).structuredContent;
     assert.equal(again.added, false);
     assert.equal(again.company.kind, 'company');

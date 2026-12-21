@@ -1417,7 +1417,7 @@ function renderHistoryActivity(items) {
 // loaded, so none of them make a request.
 // ---------------------------------------------------------------------------
 
-const state = { kind: 'trust', trust: null, type: 'all', days: DEFAULT_DAYS, q: '' };
+const state = { kind: 'trust', trust: null, type: 'all', days: DEFAULT_DAYS, q: '', screen: false };
 const feedData = { filings: [], meta: null, loaded: false, error: null, loading: false };
 const historyData = { lei: null, filings: [], meta: null, loaded: false, error: null, loading: false };
 let seenSet = new Set();
@@ -1479,6 +1479,7 @@ function readStateFromUrl({ initial = false } = {}) {
   state.type = currentKind().chips.some((t) => t.id === type) ? type : 'all';
   state.days = parseDays(params.get('days'), loadSettings().days);
   state.q = params.get('q') || '';
+  state.screen = params.get('view') === 'screen' && !state.trust;
 }
 
 // pushState for a trust change (so Back leaves history mode), replaceState
@@ -1490,6 +1491,7 @@ function writeStateToUrl({ push = false } = {}) {
   if (state.type !== 'all') params.set('type', state.type);
   if (state.days !== DEFAULT_DAYS) params.set('days', String(state.days));
   if (state.q) params.set('q', state.q);
+  if (state.screen) params.set('view', 'screen');
   const qs = params.toString();
   const url = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
   if (push) window.history.pushState(null, '', url);
@@ -1684,8 +1686,9 @@ function reloadCurrent() {
 
 function selectTrust(lei) {
   const next = lei || null;
-  if (next === state.trust) return;
+  if (next === state.trust && !state.screen) return;
   state.trust = next;
+  state.screen = false;
   writeStateToUrl({ push: true });
   closeWatchlistOnNarrow();
   if (next) loadHistory(next);
@@ -1742,7 +1745,8 @@ function renderWatchlist() {
     // The default sidebar shows tickers only (ADR-017), so sort by what's shown; no ticker → name.
     .sort((a, b) => (a.ticker || a.name).localeCompare(b.ticker || b.name));
   const bySector = loadSectorView() === '__by';
-  if (bySector) companies.sort((a, b) => (a.sector || '~').localeCompare(b.sector || '~'));
+  // Stable sort: tickers stay in order within a sector; no sector last.
+  if (bySector) companies.sort((a, b) => (!a.sector - !b.sector) || a.sector.localeCompare(b.sector));
   const counts = unseenCountsByLei();
   const total = companies.reduce((sum, c) => sum + (counts.get(c.lei) || 0), 0);
   const paused = ofKind.filter((c) => !isCompanyEnabled(c)).length;
@@ -1837,6 +1841,8 @@ function renderHistoryHeader() {
   titleEl.title = `LEI ${state.trust}`;
   renderHistoryActivity(historyData.loaded ? historyData.filings : []);
   renderHistoryFigures();
+  if (!factorData.loaded && !factorData.loading && !factorData.error) loadFactors();
+  renderHistoryFactors();
 }
 
 function renderStatus(visible, data) {
@@ -1937,6 +1943,143 @@ let shownCount = RENDER_STEP;
 function renderAll() {
   renderWatchlist();
   renderFeed();
+  renderScreen();
+}
+
+// ---- Factors (ADR-037) ------------------------------------------------------
+
+const factorData = { rows: [], byLei: new Map(), computed_at: null, loaded: false, loading: false, error: null, at: 0 };
+const FACTOR_LABELS = { value: 'Value', growth: 'Growth', momentum: 'Momentum', earnings_momentum: 'Earnings' };
+async function loadFactors({ force = false } = {}) {
+  if (factorData.loading || (!force && factorData.loaded && Date.now() - factorData.at < 5 * 60 * 1000)) return;
+  factorData.loading = true;
+  try {
+    const res = await fetch('/api/factors');
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    Object.assign(factorData, { rows: data.companies || [], computed_at: data.computed_at, loaded: true, error: null, at: Date.now() });
+    factorData.byLei = new Map(factorData.rows.map((r) => [r.lei, r]));
+  } catch (err) {
+    factorData.error = err.message || String(err);
+  } finally {
+    factorData.loading = false;
+    renderAll();
+  }
+}
+
+const pct = (v) => (v == null ? null : `${(v * 100).toFixed(1)}%`);
+// The Screen's columns: key, heading, title, value, display, and whether trusts have it.
+const SCREEN_COLUMNS = [
+  { key: 'company', label: 'Company', value: (r) => (tickerFor(r.lei) || displayName(r.lei, r.name)).toLowerCase(), trusts: true },
+  { key: 'sector', label: 'Sector', value: (r) => r.sector || '', trusts: false },
+  { key: 'pe', label: 'P/E', title: 'Price / latest annual basic EPS', value: (r) => r.metrics.pe, show: (v) => v.toFixed(1) },
+  { key: 'earnings_yield', label: 'Earn. yield', title: 'Latest annual basic EPS / price', value: (r) => r.metrics.earnings_yield, show: pct },
+  { key: 'book_yield', label: 'Book yield', title: 'Equity per share / price (shares implied by profit / EPS)', value: (r) => r.metrics.book_yield, show: pct },
+  { key: 'eps_growth', label: 'EPS gr.', title: 'Basic EPS against the year before', value: (r) => r.metrics.eps_growth, show: pct },
+  { key: 'revenue_growth', label: 'Rev. gr.', title: 'Revenue against the year before', value: (r) => r.metrics.revenue_growth, show: pct },
+  { key: 'eps_growth_3y', label: 'EPS 3y', title: 'Basic EPS growth a year over 3 years', value: (r) => r.metrics.eps_growth_3y, show: pct },
+  { key: 'return_12_1', label: '12-1m', title: 'Return from 12 months ago to a month ago, split-adjusted', value: (r) => r.metrics.return_12_1, show: pct, trusts: true },
+  { key: 'return_6m', label: '6m', title: 'Return over 6 months, split-adjusted', value: (r) => r.metrics.return_6m, show: pct, trusts: true },
+  { key: 'eps_acceleration', label: 'EPS accel.', title: "This year's EPS growth less last year's", value: (r) => r.metrics.eps_acceleration, show: pct },
+  { key: 'results_reaction', label: 'Results', title: 'Move over the latest results day and the next, less the watchlist median', value: (r) => r.metrics.results_reaction, show: pct, trusts: true },
+  ...Object.entries(FACTOR_LABELS).map(([key, label]) => ({
+    key: `rank_${key}`, label, rank: key, title: `${label} rank within the sector (0-100)`, value: (r) => r.ranks[key], trusts: key === 'momentum' || key === 'earnings_momentum',
+  })),
+];
+const screenSort = { key: 'rank_value', dir: -1 };
+
+function rankHtml(r, factor) {
+  const v = r.ranks[factor];
+  if (v == null) return '<span class="missing" title="Not enough data">—</span>';
+  const across = r.ranked_across && r.ranked_across[factor];
+  const where = across ? 'the watchlist' : (r.sector || 'the watchlist');
+  return `<span class="rank${v >= 67 ? ' rank-hi' : v <= 33 ? ' rank-lo' : ''}" title="${escapeHtml(`${FACTOR_LABELS[factor]}: ${ordinal(v)} percentile in ${where}`)}">${v}${across ? '*' : ''}</span>`;
+}
+function ordinal(n) {
+  const s = ['th', 'st', 'nd', 'rd'];
+  const v = n % 100;
+  return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
+}
+
+function renderScreen() {
+  const section = document.getElementById('screen');
+  const button = document.getElementById('screen-button');
+  if (!section) return;
+  button.setAttribute('aria-pressed', String(state.screen));
+  section.hidden = !state.screen;
+  // Everything else in the pane steps aside while the Screen shows (style.css .show-screen).
+  document.querySelector('.feed-pane').classList.toggle('show-screen', state.screen);
+  if (!state.screen) return;
+  if (!factorData.loaded && !factorData.loading && !factorData.error) loadFactors();
+  const status = document.getElementById('screen-status');
+  const table = document.getElementById('screen-table');
+  if (!factorData.loaded) {
+    status.textContent = factorData.error ? `Couldn't load factors: ${friendlyError(factorData.error)}` : 'Calculating…';
+    table.innerHTML = '';
+    return;
+  }
+  const trusts = state.kind === 'trust';
+  const cols = SCREEN_COLUMNS.filter((c) => !trusts || c.trusts);
+  const q = state.q.trim().toLowerCase();
+  const kindLeis = new Set(activeLeis());
+  const rows = factorData.rows
+    .filter((r) => kindLeis.has(r.lei) && sectorMatches(r.lei))
+    .filter((r) => !q || displayName(r.lei, r.name).toLowerCase().includes(q) || tickerFor(r.lei).toLowerCase().includes(q));
+  // A sort the kind doesn't have (Value for trusts) shows its first rank, highest first, and is kept for the other kind.
+  const chosen = cols.find((c) => c.key === screenSort.key);
+  const col = chosen || cols.find((c) => c.rank);
+  const dir = chosen ? screenSort.dir : -1;
+  rows.sort((a, b) => {
+    const va = col.value(a);
+    const vb = col.value(b);
+    if (va == null && vb == null) return 0;
+    if (va == null) return 1; // missing last either way
+    if (vb == null) return -1;
+    return (va < vb ? -1 : va > vb ? 1 : 0) * dir;
+  });
+  status.textContent = `${rows.length} ${rows.length === 1 ? currentKind().one : currentKind().many} · calculated ${new Date(factorData.computed_at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
+  const head = cols.map((c) => {
+    const sorted = c.key === col.key;
+    return `<th scope="col"${sorted ? ` aria-sort="${dir > 0 ? 'ascending' : 'descending'}"` : ''}${c.title ? ` title="${escapeHtml(c.title)}"` : ''}><button type="button" data-sort="${c.key}">${escapeHtml(c.label)}${sorted ? (dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`;
+  }).join('');
+  const cell = (r, c) => {
+    if (c.key === 'company') {
+      const ticker = tickerFor(r.lei);
+      return `<td><button type="button" class="screen-company" data-lei="${escapeHtml(r.lei)}" title="${escapeHtml(displayName(r.lei, r.name))}">${ticker ? `<span class="ticker">${escapeHtml(ticker)}</span> ` : ''}${escapeHtml(ticker ? '' : displayName(r.lei, r.name))}</button></td>`;
+    }
+    if (c.key === 'sector') return `<td>${escapeHtml(r.sector || '—')}</td>`;
+    if (c.rank) return `<td>${rankHtml(r, c.rank)}</td>`;
+    const v = c.value(r);
+    return v == null ? '<td class="missing">—</td>' : `<td>${escapeHtml(c.show(v))}</td>`;
+  };
+  table.innerHTML = `<thead><tr>${head}</tr></thead><tbody>${rows.map((r) => `<tr data-lei="${escapeHtml(r.lei)}">${cols.map((c) => cell(r, c)).join('')}</tr>`).join('')}</tbody>`;
+}
+
+function setScreen(on) {
+  state.screen = on;
+  if (on) state.trust = null;
+  writeStateToUrl({ push: true });
+  if (on) loadFactors();
+  renderAll();
+}
+
+// The company page's line of factor ranks and figures.
+function renderHistoryFactors() {
+  const el = document.getElementById('history-factors');
+  const r = state.trust && factorData.byLei.get(state.trust);
+  if (!r || !Object.keys(r.ranks).length) { el.hidden = true; el.innerHTML = ''; return; }
+  const figs = [
+    ['P/E', r.metrics.pe != null ? r.metrics.pe.toFixed(1) : null],
+    ['EPS growth', pct(r.metrics.eps_growth)],
+    ['12-1m', pct(r.metrics.return_12_1)],
+    ['Results', pct(r.metrics.results_reaction)],
+  ].filter(([, v]) => v != null);
+  el.hidden = false;
+  el.innerHTML = `<span class="hint">${escapeHtml(r.sector || 'No sector')}</span>`
+    + Object.keys(FACTOR_LABELS).filter((f) => r.ranks[f] != null)
+      .map((f) => `<span class="factor"><span class="factor-name">${FACTOR_LABELS[f]}</span> ${rankHtml(r, f)}</span>`).join('')
+    + figs.map(([k, v]) => `<span class="factor"><span class="factor-name">${escapeHtml(k)}</span> ${escapeHtml(v)}</span>`).join('')
+    + (r.as_of && r.as_of.statement ? `<span class="hint">annual to ${escapeHtml(shortDate(r.as_of.statement))}</span>` : '');
 }
 
 // With VIEW_TOKEN_SECRET set, the RSS link carries one encrypted `v` token
@@ -2040,6 +2183,18 @@ function initFeedControls() {
     markSeen(visibleFilings().filter(isUnseen).map((f) => f.key));
   });
   document.getElementById('history-exit').addEventListener('click', () => selectTrust(null));
+  document.getElementById('screen-button').addEventListener('click', () => setScreen(!state.screen));
+  document.getElementById('screen-table').addEventListener('click', (e) => {
+    const sort = e.target.closest('[data-sort]');
+    if (sort) {
+      screenSort.dir = screenSort.key === sort.dataset.sort ? -screenSort.dir : (sort.dataset.sort === 'company' || sort.dataset.sort === 'sector' ? 1 : -1);
+      screenSort.key = sort.dataset.sort;
+      renderScreen();
+      return;
+    }
+    const row = e.target.closest('tr[data-lei]');
+    if (row) selectTrust(row.dataset.lei);
+  });
   document.getElementById('history-activity').addEventListener('click', (e) => {
     const month = e.target.closest('rect[data-month]')?.dataset.month;
     const heading = month && document.querySelector(`#feed .feed-group-heading[data-month="${month}"]`);

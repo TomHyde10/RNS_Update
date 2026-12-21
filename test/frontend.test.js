@@ -496,6 +496,46 @@ describe('frontend (browser)', () => {
     }
   });
 
+  it('ADR-037: the Screen ranks companies, sorts, opens one, and groups the sidebar by sector', async () => {
+    const TESCO = '2138002P5RNKC5W2JZ46';
+    const row = (lei, sector, metrics, ranks, extra = {}) => ({ lei, name: '', ticker: '', kind: extra.kind || 'company', sector, metrics, ranks, ranked_across: extra.across || {}, as_of: { statement: '2025-02-22', price: '2026-12-18' } });
+    const body = { computed_at: '2026-12-21T07:30:00Z', sectors: [], factors: ['value', 'growth', 'momentum', 'earnings_momentum'], companies: [
+      row(TESCO, 'Consumer Staples', { pe: 11.98, earnings_yield: 0.0835, eps_growth: 0.4211, return_12_1: 0.17, results_reaction: -0.0147 }, { value: 40, growth: 70, momentum: 60, earnings_momentum: 0 }),
+      row(FE, 'Financials', { return_12_1: 0.21, return_6m: 0.25 }, { momentum: 76 }, { kind: 'trust', across: { momentum: 'watchlist' } }),
+      row(ED, '', { pe: 5, return_12_1: 0.05 }, { value: 90, momentum: 20 }), // moved to companies earlier in this suite
+    ] };
+    await page.route('**/api/factors', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) }));
+    await page.goto(`${BASE}/?view=screen`);
+    await page.waitForSelector('#screen-table tbody tr');
+    assert.equal(await page.isHidden('#feed'), true);
+    // Trusts: momentum columns only.
+    const heads = await page.$$eval('#screen-table thead th', (th) => th.map((x) => x.textContent.replace(/[▲▼]/g, '').trim()));
+    assert.deepEqual(heads, ['Company', '12-1m', '6m', 'Results', 'Momentum', 'Earnings']);
+    assert.deepEqual(await page.$$eval('#screen-table tbody tr', (tr) => tr.map((r) => r.dataset.lei)), [FE]);
+    assert.match(await page.textContent('#screen-table tbody tr:first-child'), /21\.0%.*76\*/);
+
+    await page.click('#kind-switch button[data-kind="company"]'); // the Screen stays open
+    await page.waitForSelector(`#screen-table tr[data-lei="${TESCO}"]`);
+    const order = () => page.$$eval('#screen-table tbody tr', (tr) => tr.map((r) => r.dataset.lei));
+    assert.deepEqual(await order(), [ED, TESCO], 'value rank, highest first');
+    await page.click('#screen-table th button[data-sort="pe"]');
+    assert.deepEqual(await order(), [TESCO, ED]);
+    await page.click('#screen-table th button[data-sort="pe"]');
+    assert.deepEqual(await order(), [ED, TESCO], 'ascending on the second click');
+    assert.match(await page.textContent(`#screen-table tr[data-lei="${TESCO}"]`), /Consumer Staples.*12\.0.*8\.3%.*42\.1%/);
+    await page.click(`#screen-table tr[data-lei="${TESCO}"]`);
+    await page.waitForSelector('#history-factors:not([hidden])');
+    assert.equal(await page.isHidden('#screen'), true);
+    assert.match(await page.textContent('#history-factors'), /Consumer Staples.*Value\s*40.*Growth\s*70.*P\/E\s*12\.0/);
+
+    await page.click('#history-exit');
+    await page.selectOption('#sector-filter', '__by');
+    assert.deepEqual(await page.$$eval('.watchlist-sector', (h) => h.map((x) => x.textContent)), ['Consumer Staples', 'No sector']);
+    await page.selectOption('#sector-filter', 'all');
+    await page.click('#kind-switch button[data-kind="trust"]');
+    await page.unroute('**/api/factors');
+  });
+
   it('removes a trust from the side panel, and it stays removed after a reload', async () => {
     // The remove button only shows once the sidebar is dragged wide enough for names (ADR-017).
     await page.evaluate(() => localStorage.setItem('rns-sidebar-width-v2', '280'));

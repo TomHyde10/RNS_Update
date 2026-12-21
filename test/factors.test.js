@@ -1,0 +1,127 @@
+// Factors (ADR-037): metrics from statements and prices, and within-sector ranks.
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const zlib = require('zlib');
+const { buildStatements } = require('../lib/esef');
+const { CONCEPTS, compute, convert, adjustedReturn, percentiles, columnFor } = require('../lib/factors');
+
+// The rows statementsStore.factorLines() would return for one built statement.
+function linesOf(lei, built) {
+  const wanted = new Set(Object.values(CONCEPTS));
+  return Object.entries(built.statements).flatMap(([statement, s]) => s.lines
+    .filter((line) => wanted.has(line.concept))
+    .map((line) => ({ lei, period_end: built.period_end, scale: built.scale, currency: built.currency, statement, columns: s.columns, line })));
+}
+const tesco = buildStatements(...(() => { const f = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'fixtures', 'tesco-2025-esef.json.gz')))); return [f.report, f]; })());
+
+// A one-statement company: EPS this year and last, in `currency` per share.
+function simple(lei, { eps, prevEps, revenue = 100, prevRevenue = 90, currency = 'GBP', pe = '2025-12-31', prevPe = '2024-12-31' }) {
+  const columns = [{ label: `12 months to ${pe}`, period_end: pe }, { label: `12 months to ${prevPe}`, period_end: prevPe }];
+  const base = { lei, period_end: pe, scale: 1000000, currency, statement: 'income', columns };
+  return [
+    { ...base, line: { concept: CONCEPTS.revenue, values: [revenue, prevRevenue] } },
+    { ...base, line: { concept: CONCEPTS.eps, values: [eps * 100, prevEps * 100], per_share: { currency, values: [eps, prevEps] } } },
+  ];
+}
+const price = (close, currency = 'GBX', date = '2026-12-18') => ({ latest: { date, close, currency }, splits: [] });
+
+describe('lib/factors.js metrics', () => {
+  it('reads Tesco: EPS from the tagged pounds, not the printed pence; book value from implied shares', () => {
+    const [r] = compute({
+      companies: [{ lei: 'TESCO', sector: 'Consumer Staples' }],
+      lines: new Map([['TESCO', linesOf('TESCO', tesco)]]),
+      prices: new Map([['TESCO', price(400)]]),
+    });
+    assert.equal(r.as_of.statement, '2025-02-22');
+    assert.equal(r.metrics.eps, 0.2379);
+    assert.equal(r.metrics.earnings_yield, 0.0595); // 0.2379 / 4.00
+    assert.equal(r.metrics.pe, 16.81);
+    assert.equal(r.metrics.eps_growth, 0.4211); // 23.79p against 16.74p
+    assert.equal(r.metrics.revenue_growth, 0.0254); // 69,916m against 68,187m
+    // 1,626m profit / 0.2379 = 6.83bn shares; 11,666m equity -> 170.7p a share; / 400p
+    assert.equal(r.metrics.book_yield, 0.4267);
+  });
+
+  it('converts a pence price to a USD reporter\'s currency', () => {
+    const [r] = compute({
+      companies: [{ lei: 'USD1', sector: 'Energy' }],
+      lines: new Map([['USD1', simple('USD1', { eps: 2, prevEps: 1.6, currency: 'USD' })]]),
+      prices: new Map([['USD1', price(1600)]]),
+      fx: { GBP: 1, USD: 1.25 },
+    });
+    assert.equal(r.metrics.earnings_yield, 0.1); // $2 / (£16 x 1.25)
+    assert.equal(r.metrics.eps_growth, 0.25);
+  });
+
+  it('leaves value blank without an exchange rate, and P/E and growth blank on a loss or from a loss', () => {
+    const rows = compute({
+      companies: [{ lei: 'EUR1', sector: 'Industrials' }, { lei: 'LOSS', sector: 'Industrials' }],
+      lines: new Map([['EUR1', simple('EUR1', { eps: 1, prevEps: 1, currency: 'EUR' })], ['LOSS', simple('LOSS', { eps: -0.1, prevEps: -0.2 })]]),
+      prices: new Map([['EUR1', price(500)], ['LOSS', price(200)]]),
+    });
+    assert.equal(rows[0].metrics.earnings_yield, undefined);
+    assert.equal(rows[1].metrics.earnings_yield, -0.05);
+    assert.equal(rows[1].metrics.pe, null);
+    assert.equal(rows[1].metrics.eps_growth, undefined);
+  });
+
+  it('adjusts momentum for a split inside the window, and skips the last month in 12-1', () => {
+    const p = {
+      latest: { date: '2026-12-18', close: 60, currency: 'GBX' },
+      m1: { date: '2026-11-18', close: 55 }, m6: { date: '2026-06-18', close: 50 }, m12: { date: '2025-12-18', close: 100 },
+      splits: [{ date: '2026-06-01', ratio: 2 }],
+    };
+    const [r] = compute({ companies: [{ lei: 'S', sector: 'Materials' }], prices: new Map([['S', p]]) });
+    assert.equal(r.metrics.return_12_1, 0.1); // 55 x 2 / 100
+    assert.equal(r.metrics.return_6m, 0.2); // after the split: 60 / 50
+  });
+
+  it('keeps the results reaction it is given (already net of the market)', () => {
+    const [r] = compute({ companies: [{ lei: 'R' }], prices: new Map([['R', { ...price(100), reaction: { value: 0.031 } }]]) });
+    assert.equal(r.metrics.results_reaction, 0.031);
+  });
+});
+
+describe('lib/factors.js ranks', () => {
+  it('ranks within the sector, and across the watchlist when the sector has fewer than 5', () => {
+    const companies = ['A', 'B', 'C', 'D', 'E'].map((lei) => ({ lei, sector: 'Industrials' }))
+      .concat([{ lei: 'X', sector: 'Utilities' }, { lei: 'Y', sector: 'Utilities' }]);
+    const r6 = { A: 0.1, B: 0.2, C: 0.3, D: 0.4, E: 0.5, X: 0.05, Y: 0.6 };
+    const prices = new Map(companies.map((c) => [c.lei, { latest: { date: '2026-12-18', close: 100 * (1 + r6[c.lei]), currency: 'GBX' }, m6: { date: '2026-06-18', close: 100 }, splits: [] }]));
+    const rows = Object.fromEntries(compute({ companies, prices }).map((r) => [r.lei, r]));
+    assert.deepEqual(['A', 'B', 'C', 'D', 'E'].map((l) => rows[l].ranks.momentum), [0, 25, 50, 75, 100]);
+    assert.equal(rows.A.ranked_across.momentum, undefined);
+    // Utilities has 2: ranked among all 7.
+    assert.equal(rows.X.ranks.momentum, 0);
+    assert.equal(rows.Y.ranks.momentum, 100);
+    assert.equal(rows.Y.ranked_across.momentum, 'watchlist');
+    assert.equal(rows.A.ranks.value, undefined, 'no metric, no rank');
+  });
+
+  it('averages ties', () => {
+    const p = percentiles([{ key: 'a', v: 1 }, { key: 'b', v: 1 }, { key: 'c', v: 2 }]);
+    assert.deepEqual([...p.values()], [25, 25, 100]);
+  });
+});
+
+describe('lib/factors.js helpers', () => {
+  it('converts GBX, and through GBP between currencies', () => {
+    const fx = { GBP: 1, USD: 1.25, EUR: 1.2 };
+    assert.equal(convert(250, 'GBX', 'GBP', fx), 2.5);
+    assert.equal(convert(10, 'USD', 'GBP', fx), 8);
+    assert.equal(convert(12, 'EUR', 'USD', fx), 12.5);
+    assert.equal(convert(1, 'JPY', 'GBP', fx), null);
+  });
+
+  it('picks the plain column for a period, else its only column', () => {
+    assert.equal(columnFor([{ label: '2025 · Before', period_end: '2025' }, { label: '2025', period_end: '2025' }], '2025'), 1);
+    assert.equal(columnFor([{ label: '2025 · Total', period_end: '2025' }], '2025'), 0);
+    assert.equal(columnFor([{ label: 'a · x', period_end: '2025' }, { label: 'b · y', period_end: '2025' }], '2025'), -1);
+  });
+
+  it('returns null for a return with no earlier close', () => {
+    assert.equal(adjustedReturn(null, { date: '2026-01-01', close: 1 }, []), null);
+  });
+});

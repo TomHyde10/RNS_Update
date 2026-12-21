@@ -23,6 +23,7 @@
       <button type="button" data-kind="trust" aria-pressed="true">Trusts</button>
       <button type="button" data-kind="company" aria-pressed="false">Companies</button>
     </div>
+    <button type="button" id="screen-button" class="screen-button" aria-pressed="false" title="Value, growth and momentum, ranked within each sector">Screen</button>
     <div class="search-wrap">
       <label for="search" class="visually-hidden">Search filings</label>
       <input type="search" id="search" placeholder="Search trusts, tickers, headlines…  ( / )" autocomplete="off" />
@@ -80,8 +81,18 @@
         <button type="button" id="history-exit" class="link-button">&larr; All trusts</button>
         <h2 id="history-title"></h2>
         <div id="history-activity" class="history-activity" hidden></div>
+        <div id="history-factors" class="history-factors" hidden></div>
         <div id="history-tabs" class="history-tabs" role="tablist" aria-label="History view" hidden></div>
       </div>
+
+      <section id="screen" class="screen" hidden aria-labelledby="screen-heading">
+        <div class="screen-header">
+          <h2 id="screen-heading">Screen</h2>
+          <p id="screen-status" class="hint" aria-live="polite"></p>
+        </div>
+        <div class="screen-scroll"><table id="screen-table" class="screen-table"></table></div>
+        <p class="hint">Ranks are percentiles within the GICS sector (100 = most). * ranked across the watchlist: too few in the sector. Value and growth use the latest ESEF annual report; trusts have momentum only. No forecasts.</p>
+      </section>
 
       <div class="feed-controls">
         <div id="type-chips" class="chips" role="group" aria-label="Filing type"></div>

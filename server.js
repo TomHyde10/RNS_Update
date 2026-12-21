@@ -40,6 +40,7 @@ const buildLogStore = require('./lib/buildLogStore');
 const cacheStore = require('./lib/cacheStore');
 const priceStore = require('./lib/priceStore');
 const prices = require('./lib/prices');
+const factorsLib = require('./lib/factors');
 const { BUILDER_VERSION } = require('./lib/esef');
 
 const PORT = process.env.PORT || 3000;
@@ -459,6 +460,18 @@ async function handleRequest(req, res) {
     if (lookupCache.size >= 500) lookupCache.clear(); // bound memory; repeats are rare
     lookupCache.set(key, { at: Date.now(), result });
     sendJson(req, res, 200, result);
+    return;
+  }
+
+  // ADR-037: the factor table for the Screen view and the company page.
+  if (parsed.pathname === '/api/factors' && req.method === 'GET') {
+    try {
+      const table = await mcpServer.factorTable();
+      sendJson(req, res, 200, { computed_at: table.computed_at, sectors: sectors.SECTORS, factors: Object.keys(factorsLib.FACTORS), companies: table.rows });
+    } catch (err) {
+      console.error('Factors failed:', err.message || err);
+      sendJson(req, res, 503, { error: "Factors couldn't be calculated just now." });
+    }
     return;
   }
 
@@ -955,6 +968,7 @@ async function updatePrices(trigger, codes) {
     if (run && run.calls) console.log(`Prices (${trigger}): ${run.calls} API calls, ${run.saved} closes saved, ${run.backfilled} backfilled, ${run.splits} splits, ${run.errors.length} errors`);
     const fx = await prices.updateFx();
     if (fx.errors.length) console.error(`Exchange rates (${trigger}): ${fx.errors.join('; ')}`);
+    await mcpServer.refreshFactors(); // ADR-037: on the new closes
   } catch (err) {
     console.error('Price update failed:', err.message || err);
   }
@@ -1016,6 +1030,7 @@ function startBackgroundJobs() {
       ...opts,
     }).then((r) => {
       if (r) console.log(`ESEF build (${trigger}): ${r.companies} companies, ${r.built} filings built, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
+      if (r && r.built) mcpServer.refreshFactors(); // ADR-037: on the new statements; not awaited
       return r;
     });
   };
