@@ -252,7 +252,6 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
   word-break: break-word;
 }
 
-#sort-select,
 #group-filter,
 #sector-filter,
 .feed-controls select,
@@ -316,15 +315,6 @@ button:disabled { opacity: 0.5; cursor: default; background: none; }
   justify-content: space-between;
   gap: 1rem;
 }
-
-.overlay-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex: 0 0 auto;
-}
-
-.overlay-header-actions button { font-size: 0.8rem; }
 
 .overlay-card h2 { margin: 0 0 0.5rem; font-size: 1.05rem; font-weight: 600; }
 .overlay-header h2 { margin: 0; }
@@ -636,7 +626,6 @@ a, a:visited { color: var(--accent); }
 #search:focus { border-color: var(--accent); outline: none; }
 .topbar-actions { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; }
 .last-updated { color: var(--muted); font-size: 0.8rem; white-space: nowrap; }
-.icon-button { min-width: 2rem; padding: 0.3rem 0.55rem; font-size: 1rem; line-height: 1; }
 
 .menu-wrap { position: relative; }
 .menu-button { font-weight: 600; }

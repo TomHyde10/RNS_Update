@@ -117,7 +117,7 @@ describe('/api/subscriptions', () => {
       body: JSON.stringify({ email: ALLOWED_EMAIL, scheduleType: 'daily', sendTimeUtc: '08:00', prefs: {} }),
     })).json();
 
-    const prefs = { LEI1: { name: 'Co', categories: ['Half-year Financial Report'] } };
+    const prefs = { '213800ABCDEFGHIJKL12': { name: 'Co', categories: ['Half-year Financial Report'] } };
     const res = await fetch(`${BASE_URL}/api/subscriptions/${created.subscription.id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -164,16 +164,23 @@ describe('/api/subscriptions', () => {
     // the config check inside sendDigestForSubscription() before it would
     // ever attempt a real network call - proving the route wiring
     // (id lookup -> send -> markSent) without touching NSM or Resend.
-    const res = await fetch(`${BASE_URL}/api/subscriptions/${created.subscription.id}/send-now`, { method: 'POST' });
+    const res = await fetch(`${BASE_URL}/api/subscriptions/${created.subscription.id}/send-now`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     const data = await res.json();
     assert.equal(res.status, 502);
     assert.match(data.error, /Failed to send/);
     assert.match(data.error, /aren't configured/, 'the reason must reach the user, not just "failed"');
   });
 
-  it('send-now on an unknown id returns 404', async () => {
-    const res = await fetch(`${BASE_URL}/api/subscriptions/does-not-exist/send-now`, { method: 'POST' });
+  it('PUT /api/companies without both lists is refused, never read as "remove everything"', async () => {
+    const res = await fetch(`${BASE_URL}/api/companies`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    assert.equal(res.status, 400);
+  });
+
+  it('send-now on an unknown id returns 404, and refuses a non-JSON post (a cross-site form)', async () => {
+    const res = await fetch(`${BASE_URL}/api/subscriptions/does-not-exist/send-now`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     assert.equal(res.status, 404);
+    const form = await fetch(`${BASE_URL}/api/subscriptions/does-not-exist/send-test`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'a=1' });
+    assert.equal(form.status, 415);
   });
 
   it('send-test reaches sendTestDigest and surfaces its error rather than failing silently', async () => {
@@ -186,7 +193,7 @@ describe('/api/subscriptions', () => {
     // Same "fails fast on missing RESEND_API_KEY, never touches the
     // network" proof as the send-now test above, for the parallel
     // send-test route.
-    const res = await fetch(`${BASE_URL}/api/subscriptions/${created.subscription.id}/send-test`, { method: 'POST' });
+    const res = await fetch(`${BASE_URL}/api/subscriptions/${created.subscription.id}/send-test`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     const data = await res.json();
     assert.equal(res.status, 502);
     assert.match(data.error, /Failed to send test/);
@@ -194,7 +201,7 @@ describe('/api/subscriptions', () => {
   });
 
   it('send-test on an unknown id returns 404', async () => {
-    const res = await fetch(`${BASE_URL}/api/subscriptions/does-not-exist/send-test`, { method: 'POST' });
+    const res = await fetch(`${BASE_URL}/api/subscriptions/does-not-exist/send-test`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     assert.equal(res.status, 404);
   });
 

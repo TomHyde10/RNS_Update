@@ -68,6 +68,19 @@ function normalizeKeyword(value) {
   return typeof value === 'string' ? value.trim().slice(0, 200) : '';
 }
 
+// Per-company digest choices: { [LEI]: { name, categories: [...] } }, kept to that shape so one odd entry can't
+// break a digest on every check.
+function normalizePrefs(value) {
+  const out = {};
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
+  for (const [lei, e] of Object.entries(value).slice(0, 1000)) {
+    if (!LEI_RE.test(lei.toUpperCase())) continue;
+    const categories = Array.isArray(e && e.categories) ? e.categories.filter((c) => typeof c === 'string').map((c) => c.slice(0, 100)).slice(0, 50) : [];
+    out[lei.toUpperCase()] = { name: typeof (e && e.name) === 'string' ? e.name.slice(0, 200) : '', categories };
+  }
+  return out;
+}
+
 const STATIC_FILES = {
   '/': { file: 'index.html', type: 'text/html' },
   '/index.html': { file: 'index.html', type: 'text/html' },
@@ -160,8 +173,7 @@ function publicBaseUrl(req) {
 // headers are sent).
 function readJsonBody(req, res, onBody) {
   if ((req.headers['content-type'] || '').split(';')[0].trim().toLowerCase() !== 'application/json') {
-    res.writeHead(415, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'Content-Type must be application/json' }));
+    sendJson(req, res, 415, { error: 'Content-Type must be application/json' });
     return;
   }
 
@@ -186,8 +198,7 @@ function readJsonBody(req, res, onBody) {
     try {
       body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
     } catch {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Invalid JSON body' }));
+      sendJson(req, res, 400, { error: 'Invalid JSON body' });
       return;
     }
     // onBody is usually async; its rejection would otherwise escape the
@@ -458,8 +469,7 @@ async function handleRequest(req, res) {
   }
 
   if (parsed.pathname === '/api/watchlist') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ companies: watchlist, tickers: defaultTickers, sectors: sectors.DEFAULTS, sectorList: sectors.SECTORS }));
+    sendJson(req, res, 200, { companies: watchlist, tickers: defaultTickers, sectors: sectors.DEFAULTS, sectorList: sectors.SECTORS });
     return;
   }
 
@@ -471,14 +481,12 @@ async function handleRequest(req, res) {
   // enabled/disabled split.
   if (parsed.pathname === '/api/companies' && req.method === 'GET') {
     if (!watchlistStore.enabled) {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ enabled: false, companies: [] }));
+      sendJson(req, res, 200, { enabled: false, companies: [] });
       return;
     }
     try {
       const companies = await watchlistStore.listCompanies();
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ enabled: true, companies }));
+      sendJson(req, res, 200, { enabled: true, companies });
     } catch (err) {
       res.writeHead(502, { 'Content-Type': 'application/json' });
       console.error('Failed to load companies:', err);
@@ -493,13 +501,16 @@ async function handleRequest(req, res) {
   // than one endpoint per kind of edit.
   if (parsed.pathname === '/api/companies' && req.method === 'PUT') {
     readJsonBody(req, res, async (body) => {
-      if (!watchlistStore.enabled) {
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'A shared watchlist needs a database on this deployment (DATABASE_URL is not set).' }));
+      // Both lists, always: the page sends them, and a body without them must not read as "remove everything".
+      if (!Array.isArray(body.companies) || !Array.isArray(body.removed)) {
+        sendJson(req, res, 400, { error: 'Send companies (the list to save) and removed (LEIs to delete), both arrays.' });
         return;
       }
-      const list = Array.isArray(body.companies) ? body.companies : [];
-      const valid = list
+      if (!watchlistStore.enabled) {
+        sendJson(req, res, 503, { error: 'A shared watchlist needs a database on this deployment (DATABASE_URL is not set).' });
+        return;
+      }
+      const valid = body.companies
         .filter((c) => c && typeof c.lei === 'string' && LEI_RE.test(c.lei.toUpperCase()))
         .map((c) => ({
           lei: c.lei.toUpperCase(),
@@ -514,19 +525,15 @@ async function handleRequest(req, res) {
           sector: sectors.SECTORS.includes(c.sector) ? c.sector : '', // ADR-037; blank falls back to config/sectors.js
         }));
       try {
-        // `removed` (the page's own deletions) means: upsert these, delete only those, so a company added since
-        // the page loaded survives. Without it, the old full-list replace.
+        // Upsert these, delete only `removed` (the page's own deletions), so a company added since the page loaded survives.
         const before = new Set((await watchlistStore.listCompanies()).map((c) => c.lei));
-        const companies = Array.isArray(body.removed)
-          ? await watchlistStore.saveCompanies(valid, body.removed.filter((l) => typeof l === 'string').map((l) => l.toUpperCase()))
-          : await watchlistStore.replaceCompanies(valid);
+        const companies = await watchlistStore.saveCompanies(valid, body.removed.filter((l) => typeof l === 'string').map((l) => l.toUpperCase()));
         codesCache = null;
         // ADR-031: a newly added company's filings are fetched at once, not at the next scheduled refresh.
         for (const c of valid.filter((x) => !before.has(x.lei))) {
           refreshCompany(c.lei).catch((err) => console.error(`Fetching ${c.lei} failed:`, err.message || err));
         }
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ companies }));
+        sendJson(req, res, 200, { companies });
       } catch (err) {
         res.writeHead(502, { 'Content-Type': 'application/json' });
         console.error('Failed to save companies:', err);
@@ -542,14 +549,12 @@ async function handleRequest(req, res) {
   // app.js falls back to localStorage itself when `enabled` is false here.
   if (parsed.pathname === '/api/seen' && req.method === 'GET') {
     if (!seenStore.enabled) {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ enabled: false, keys: [] }));
+      sendJson(req, res, 200, { enabled: false, keys: [] });
       return;
     }
     try {
       const keys = await seenStore.listSeenKeys();
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ enabled: true, keys }));
+      sendJson(req, res, 200, { enabled: true, keys });
     } catch (err) {
       res.writeHead(502, { 'Content-Type': 'application/json' });
       console.error('Failed to load seen reports:', err);
@@ -564,15 +569,13 @@ async function handleRequest(req, res) {
   if (parsed.pathname === '/api/seen' && req.method === 'POST') {
     readJsonBody(req, res, async (body) => {
       if (!seenStore.enabled) {
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Shared seen-report tracking needs a database on this deployment (DATABASE_URL is not set).' }));
+        sendJson(req, res, 503, { error: 'Shared seen-report tracking needs a database on this deployment (DATABASE_URL is not set).' });
         return;
       }
       const keys = Array.isArray(body.keys) ? body.keys.filter((k) => typeof k === 'string').slice(0, 5000) : [];
       try {
         await seenStore.markSeen(keys);
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true }));
+        sendJson(req, res, 200, { ok: true });
       } catch (err) {
         res.writeHead(502, { 'Content-Type': 'application/json' });
         console.error('Failed to save seen reports:', err);
@@ -589,8 +592,7 @@ async function handleRequest(req, res) {
   // applicationServerKey - see app.js's subscribeToPush()). The private key
   // never leaves the server.
   if (parsed.pathname === '/api/push/public-key' && req.method === 'GET') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ enabled: pushStore.enabled && webPush.configured, publicKey: webPush.publicKey }));
+    sendJson(req, res, 200, { enabled: pushStore.enabled && webPush.configured, publicKey: webPush.publicKey });
     return;
   }
 
@@ -602,14 +604,12 @@ async function handleRequest(req, res) {
   if (parsed.pathname === '/api/push/subscribe' && req.method === 'POST') {
     readJsonBody(req, res, async (body) => {
       if (!pushStore.enabled || !webPush.configured) {
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Push notifications need a database (DATABASE_URL) and VAPID keys (VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY) configured on this deployment.' }));
+        sendJson(req, res, 503, { error: 'Push notifications need a database (DATABASE_URL) and VAPID keys (VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY) configured on this deployment.' });
         return;
       }
       const sub = body.subscription;
       if (!sub || typeof sub.endpoint !== 'string' || !sub.keys || typeof sub.keys.p256dh !== 'string' || typeof sub.keys.auth !== 'string') {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Invalid push subscription.' }));
+        sendJson(req, res, 400, { error: 'Invalid push subscription.' });
         return;
       }
       // The server later POSTs to this address, so it must be a real https
@@ -621,8 +621,7 @@ async function handleRequest(req, res) {
         endpointUrl = null;
       }
       if (!endpointUrl || endpointUrl.protocol !== 'https:') {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Invalid push subscription.' }));
+        sendJson(req, res, 400, { error: 'Invalid push subscription.' });
         return;
       }
       const leis = Array.isArray(body.leis) ? body.leis.map((l) => String(l).trim().toUpperCase()).filter((l) => LEI_RE.test(l)) : [];
@@ -630,8 +629,7 @@ async function handleRequest(req, res) {
       const keyword = normalizeKeyword(body.keyword);
       try {
         const subscription = await pushStore.upsertPushSubscription({ endpoint: sub.endpoint, keys: sub.keys, leis, categories, keyword });
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ subscription }));
+        sendJson(req, res, 200, { subscription });
       } catch (err) {
         res.writeHead(502, { 'Content-Type': 'application/json' });
         console.error('Failed to save push subscription:', err);
@@ -648,20 +646,17 @@ async function handleRequest(req, res) {
   if (parsed.pathname === '/api/push/subscribe' && req.method === 'DELETE') {
     readJsonBody(req, res, async (body) => {
       if (!pushStore.enabled) {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true }));
+        sendJson(req, res, 200, { ok: true });
         return;
       }
       const endpoint = typeof body.endpoint === 'string' ? body.endpoint : '';
       if (!endpoint) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Missing endpoint.' }));
+        sendJson(req, res, 400, { error: 'Missing endpoint.' });
         return;
       }
       try {
         await pushStore.deletePushSubscription(endpoint);
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true }));
+        sendJson(req, res, 200, { ok: true });
       } catch (err) {
         res.writeHead(502, { 'Content-Type': 'application/json' });
         console.error('Failed to remove push subscription:', err);
@@ -689,14 +684,12 @@ async function handleRequest(req, res) {
 
   if (parsed.pathname === '/api/subscriptions' && req.method === 'GET') {
     if (!subscriptionStore.enabled) {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ enabled: false, subscriptions: [] }));
+      sendJson(req, res, 200, { enabled: false, subscriptions: [] });
       return;
     }
     try {
       const subscriptions = await subscriptionStore.listSubscriptions();
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ enabled: true, subscriptions }));
+      sendJson(req, res, 200, { enabled: true, subscriptions });
     } catch (err) {
       res.writeHead(502, { 'Content-Type': 'application/json' });
       console.error('Failed to load subscriptions:', err);
@@ -708,20 +701,17 @@ async function handleRequest(req, res) {
   if (parsed.pathname === '/api/subscriptions' && req.method === 'POST') {
     readJsonBody(req, res, async (body) => {
       if (!subscriptionStore.enabled) {
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Automatic email digests need a database on this deployment (DATABASE_URL is not set).' }));
+        sendJson(req, res, 503, { error: 'Automatic email digests need a database on this deployment (DATABASE_URL is not set).' });
         return;
       }
 
       const email = typeof body.email === 'string' ? body.email.trim() : '';
       if (!EMAIL_RE.test(email)) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: "That doesn't look like a valid email address." }));
+        sendJson(req, res, 400, { error: "That doesn't look like a valid email address." });
         return;
       }
       if (!digestSendAllowed(email)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Without APP_PASSWORD, this deployment only sends to its NOTIFY_EMAIL_TO address.' }));
+        sendJson(req, res, 403, { error: 'Without APP_PASSWORD, this deployment only sends to its NOTIFY_EMAIL_TO address.' });
         return;
       }
 
@@ -730,11 +720,10 @@ async function handleRequest(req, res) {
           email,
           scheduleType: normalizeScheduleType(body.scheduleType),
           sendTimeUtc: normalizeSendTimeUtc(body.sendTimeUtc),
-          prefs: body.prefs && typeof body.prefs === 'object' ? body.prefs : {},
+          prefs: normalizePrefs(body.prefs),
           keyword: normalizeKeyword(body.keyword),
         });
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ subscription }));
+        sendJson(req, res, 200, { subscription });
       } catch (err) {
         res.writeHead(502, { 'Content-Type': 'application/json' });
         console.error('Failed to save subscription:', err);
@@ -748,24 +737,21 @@ async function handleRequest(req, res) {
     const id = decodeURIComponent(parsed.pathname.slice('/api/subscriptions/'.length));
     readJsonBody(req, res, async (body) => {
       if (!subscriptionStore.enabled) {
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Automatic email digests need a database on this deployment (DATABASE_URL is not set).' }));
+        sendJson(req, res, 503, { error: 'Automatic email digests need a database on this deployment (DATABASE_URL is not set).' });
         return;
       }
       try {
         const subscription = await subscriptionStore.updateSubscription(id, {
           scheduleType: normalizeScheduleType(body.scheduleType),
           sendTimeUtc: normalizeSendTimeUtc(body.sendTimeUtc),
-          prefs: body.prefs && typeof body.prefs === 'object' ? body.prefs : {},
+          prefs: normalizePrefs(body.prefs),
           keyword: normalizeKeyword(body.keyword),
         });
         if (!subscription) {
-          res.writeHead(404, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'No subscription with that id.' }));
+          sendJson(req, res, 404, { error: 'No subscription with that id.' });
           return;
         }
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ subscription }));
+        sendJson(req, res, 200, { subscription });
       } catch (err) {
         res.writeHead(502, { 'Content-Type': 'application/json' });
         console.error('Failed to save subscription:', err);
@@ -775,65 +761,25 @@ async function handleRequest(req, res) {
     return;
   }
 
-  // Manually triggers a real send for one subscription right now, using the
-  // same sendDigestForSubscription()+markSent() the scheduler itself calls -
-  // not a fake "test" email, an actual early send, so someone setting up a
-  // digest can confirm delivery/formatting works without waiting for its
-  // schedule to come due. If nothing's matched since the last send, this
-  // still returns 200 with sent:false - "nothing new right now" is a normal
-  // outcome, not an error.
-  if (parsed.pathname.startsWith('/api/subscriptions/') && parsed.pathname.endsWith('/send-now') && req.method === 'POST') {
-    const id = decodeURIComponent(parsed.pathname.slice('/api/subscriptions/'.length, -'/send-now'.length));
-    if (!subscriptionStore.enabled) {
-      res.writeHead(503, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Automatic email digests need a database on this deployment (DATABASE_URL is not set).' }));
-      return;
-    }
+  // POST /api/subscriptions/:id/send-now: a real early send through the same sendDigestForSubscription() + markSent()
+  // the scheduler runs; "nothing new" is 200 with sent:false. /send-test: always sends recent reports, and never moves
+  // the digest's cursor. Both need a JSON content type, so a cross-site form post can't trigger a send.
+  const sendRoute = req.method === 'POST' && /^\/api\/subscriptions\/([^/]+)\/(send-now|send-test)$/.exec(parsed.pathname);
+  if (sendRoute) {
+    const id = decodeURIComponent(sendRoute[1]);
+    const test = sendRoute[2] === 'send-test';
+    if ((req.headers['content-type'] || '').split(';')[0].trim().toLowerCase() !== 'application/json') { sendJson(req, res, 415, { error: 'Content-Type must be application/json' }); return; }
+    if (!subscriptionStore.enabled) { sendJson(req, res, 503, { error: 'Automatic email digests need a database on this deployment (DATABASE_URL is not set).' }); return; }
     try {
-      const subscriptions = await subscriptionStore.listSubscriptions();
-      const subscription = subscriptions.find((s) => s.id === id);
-      if (!subscription) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'No subscription with that id.' }));
-        return;
-      }
+      const subscription = (await subscriptionStore.listSubscriptions()).find((s) => s.id === id);
+      if (!subscription) { sendJson(req, res, 404, { error: 'No subscription with that id.' }); return; }
+      if (test) { sendJson(req, res, 200, await sendTestDigest(subscription)); return; }
       const result = await sendDigestForSubscription(subscription);
       const sentAt = new Date();
-      await subscriptionStore.markSent(subscription.id, sentAt);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ...result, lastSentAt: sentAt.toISOString() }));
+      await subscriptionStore.markSent(subscription.id, sentAt, result.until || null);
+      sendJson(req, res, 200, { ...result, lastSentAt: sentAt.toISOString() });
     } catch (err) {
-      res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: `Failed to send: ${err.message || err}` }));
-    }
-    return;
-  }
-
-  // Always sends a real email, regardless of whether anything is new or the
-  // subscription is even active - deliberately does NOT call markSent(), so
-  // testing delivery/formatting never disturbs the real recurring digest's
-  // "since last send" cursor.
-  if (parsed.pathname.startsWith('/api/subscriptions/') && parsed.pathname.endsWith('/send-test') && req.method === 'POST') {
-    const id = decodeURIComponent(parsed.pathname.slice('/api/subscriptions/'.length, -'/send-test'.length));
-    if (!subscriptionStore.enabled) {
-      res.writeHead(503, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Automatic email digests need a database on this deployment (DATABASE_URL is not set).' }));
-      return;
-    }
-    try {
-      const subscriptions = await subscriptionStore.listSubscriptions();
-      const subscription = subscriptions.find((s) => s.id === id);
-      if (!subscription) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'No subscription with that id.' }));
-        return;
-      }
-      const result = await sendTestDigest(subscription);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(result));
-    } catch (err) {
-      res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: `Failed to send test: ${err.message || err}` }));
+      sendJson(req, res, 502, { error: `Failed to send${test ? ' test' : ''}: ${err.message || err}` });
     }
     return;
   }
@@ -841,14 +787,12 @@ async function handleRequest(req, res) {
   if (parsed.pathname.startsWith('/api/subscriptions/') && req.method === 'DELETE') {
     const id = decodeURIComponent(parsed.pathname.slice('/api/subscriptions/'.length));
     if (!subscriptionStore.enabled) {
-      res.writeHead(503, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Automatic email digests need a database on this deployment (DATABASE_URL is not set).' }));
+      sendJson(req, res, 503, { error: 'Automatic email digests need a database on this deployment (DATABASE_URL is not set).' });
       return;
     }
     try {
       await subscriptionStore.deleteSubscription(id);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
+      sendJson(req, res, 200, { ok: true });
     } catch (err) {
       res.writeHead(502, { 'Content-Type': 'application/json' });
       console.error('Failed to delete subscription:', err);
@@ -1064,7 +1008,10 @@ function startBackgroundJobs() {
       checkedAt,
       results: plannedAt ? await cacheStore.latestResults(all) : new Map(),
       unplanned: plannedAt ? await buildLogStore.unplannedLeis(all) : new Set(),
-      readable: plannedAt ? new Set((await buildLogStore.listLog({ status: 'needs_claude' })).filter((r) => isEsefUrl(r.filing_url)).map((r) => r.lei)) : new Set(),
+      readable: plannedAt ? new Set([
+        ...(await buildLogStore.listLog({ status: 'needs_claude' })).filter((r) => isEsefUrl(r.filing_url)).map((r) => r.lei),
+        ...(await buildLogStore.listLog({ status: 'plan_failed' })).map((r) => r.lei),
+      ]) : new Set(),
     });
     let built = 0;
     const planned = await runEsef(trigger, { leis: plan.leis, names, refresh: false });

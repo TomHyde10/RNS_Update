@@ -20,6 +20,11 @@ Remove the tag once the user confirms or corrects each one.
 | `mcp-endpoint` | Read-only MCP server for Claude at `/mcp/<token>` | Live, 2026-12-19 |
 | `gilt-ladder` | Gilt ladder planner | Removed 2026-12-19 (ADR-005); `gilt_plans` table left in Postgres |
 
+## Audit fixes (2026-12-21)
+- [x] All 20 audit findings handled (3 cut back or not needed) — `decisions/sde/audit-fixes.md`
+- [x] Tests: 252 pass with the database; ESEF reader unchanged on 459 real filings (builder stays v3)
+- [ ] Push and deploy (needs the user's go-ahead); new column `covered_until` is added on first use
+
 ## Sectors and factors (2026-12-21, ADR-037)
 - [x] Spec approved; ADR-037; sectors, builder v3 per-share amounts, FX, factors, Screen, Factors box, MCP `get_factors`
 - [x] Continuing-operations EPS (Unilever/Tesco disposals distorted total EPS); statutory EPS limit noted in README

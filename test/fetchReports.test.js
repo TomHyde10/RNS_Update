@@ -5,7 +5,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { itemKey, catchUpSize, slimItem } = require('../lib/fetchReports');
+const { itemKey, slimItem } = require('../lib/fetchReports');
 
 describe('itemKey', () => {
   it('prefers disclosure_id when present', () => {
@@ -26,20 +26,6 @@ describe('slimItem (ADR-006)', () => {
   it('keeps only the fields the app reads', () => {
     const slim = slimItem({ lei: 'L', headline: 'H', type: 'T', disclosure_id: 'd', submitted_date: '2026-01-01', extra: 'x', another: 1 });
     assert.deepEqual(Object.keys(slim).sort(), ['disclosure_id', 'headline', 'lei', 'submitted_date', 'type']);
-  });
-});
-
-describe('catchUpSize', () => {
-  it('floors at one day for a gap under 24h', () => {
-    assert.equal(catchUpSize(60 * 1000), 100); // resultsPerCompany(1) = max(100, 15)
-  });
-
-  it('scales up with a longer gap', () => {
-    assert.equal(catchUpSize(10 * 24 * 60 * 60 * 1000), 150); // resultsPerCompany(10) = max(100, 150)
-  });
-
-  it('is capped at one NSM page', () => {
-    assert.equal(catchUpSize(200 * 24 * 60 * 60 * 1000), 1000); // min(NSM_PAGE_SIZE, resultsPerCompany(200) = 3000)
   });
 });
 
@@ -75,6 +61,14 @@ describe('fetchReports caching end-to-end (mocked NSM, in-memory cache)', () => 
       submitted_date: when.toISOString(),
     };
   }
+
+  it('two readers asking at once for a company never cached share one NSM fetch', async () => {
+    const lei = 'SHARED00000000000001';
+    let calls = 0;
+    global.fetch = async () => { calls++; await new Promise((r) => setTimeout(r, 5)); return { ok: true, json: async () => ({ hits: { hits: [] } }) }; };
+    await Promise.all([fetchReports({ leis: lei, days: 7 }), fetchReports({ leis: lei, days: 7 })]);
+    assert.equal(calls, 1);
+  });
 
   it('never has more than NSM_CONCURRENCY NSM requests in flight, however many companies', async () => {
     const { NSM_CONCURRENCY } = require('../lib/fetchReports');
@@ -388,5 +382,19 @@ describe('readers during a throttle pause or a Postgres outage', () => {
     assert.equal(status, 200);
     assert.deepEqual(body.reports.map((r) => r.title), ['New']);
     assert.equal(body.cachedLeis, undefined);
+  });
+});
+
+describe('coveredUntil', () => {
+  it('is the oldest last refresh less an hour; a company stale for over 2 days does not hold it back', async () => {
+    const { coveredUntil } = require('../lib/fetchReports');
+    const cacheStore = require('../lib/cacheStore');
+    const now = new Date('2026-12-22T14:00:00Z');
+    const at = (iso) => Date.parse(iso);
+    await cacheStore.write('COVERTESTA00000000001', [], { size: 1, fetchedAt: at('2026-12-22T13:20:00Z'), oldest: new Date(0), replace: true });
+    await cacheStore.write('COVERTESTB00000000001', [], { size: 1, fetchedAt: at('2026-12-22T13:16:00Z'), oldest: new Date(0), replace: true });
+    await cacheStore.write('COVERTESTC00000000001', [], { size: 1, fetchedAt: at('2026-12-10T07:15:00Z'), oldest: new Date(0), replace: true });
+    assert.equal((await coveredUntil(['COVERTESTA00000000001', 'COVERTESTB00000000001'], now)).toISOString(), '2026-12-22T12:16:00.000Z');
+    assert.equal((await coveredUntil(['COVERTESTA00000000001', 'COVERTESTC00000000001'], now)).toISOString(), '2026-12-20T13:00:00.000Z');
   });
 });

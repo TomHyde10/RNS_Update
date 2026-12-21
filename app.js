@@ -127,26 +127,25 @@ function loadWatchlistFromLocalStorage() {
   }
 }
 
-// Full-list replace either way, matching lib/watchlistStore.js's
-// replaceCompanies() contract exactly: every caller already follows
-// "load the list, mutate it locally, call saveWatchlist(list) with the
-// whole thing" (add/rename/toggle/remove/bulk-add/import alike), so this
-// is the only function that needed to become backend-aware - none of
-// those callers had to change.
+// Every caller loads the list, changes it and passes the whole list here; this is the only backend-aware step.
 // serverLeis: the LEIs the server last had from this page. Only those the user removed are sent as `removed`,
 // so a company added elsewhere since the page loaded (Claude's add_company) isn't deleted by this page's save.
 let serverLeis = new Set();
+let watchlistSaving = Promise.resolve();
 function saveWatchlist(list) {
   watchlistCache = list;
   if (watchlistBackend === 'server') {
     const keep = new Set(list.map((c) => c.lei));
     const removed = [...serverLeis].filter((lei) => !keep.has(lei));
     serverLeis = keep;
-    fetch('/api/companies', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ companies: list, removed }),
-    }).catch((err) => console.error('Failed to save watchlist:', err));
+    // One save at a time, in order, so an older save can't land after a newer one. A failure is shown, not lost.
+    const body = JSON.stringify({ companies: list, removed });
+    watchlistSaving = watchlistSaving.then(async () => {
+      const res = await fetch('/api/companies', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body });
+      if (!res.ok) throw new Error((await parseJsonResponse(res)).data.error || `status ${res.status}`);
+    }).catch((err) => {
+      document.getElementById('last-updated').textContent = `Watchlist not saved: ${err.message || err}. Reload and try again.`;
+    });
   } else {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
   }
@@ -316,7 +315,7 @@ async function saveSeen(newKeys, previousSet) {
   localStorage.setItem(SEEN_KEY, JSON.stringify([...merged].slice(-MAX_SEEN)));
 }
 
-// Which sector/portfolio group (see setCompanyGroup() above) the main
+// Which sector/portfolio group (see cleanFields() below) the main
 // report list is currently filtered to - 'all' (no filter) or one of
 // getGroups()'s values. Persisted like sort/theme, but also the thing a
 // saved "view" (see applyView()) overwrites when you switch views.
@@ -473,22 +472,6 @@ function isCompanyEnabled(company) {
   return company.enabled !== false;
 }
 
-function setCompanyEnabled(lei, enabled) {
-  const watchlist = loadWatchlist();
-  const company = watchlist.find((c) => c.lei === lei);
-  if (!company) return;
-  company.enabled = enabled;
-  saveWatchlist(watchlist);
-}
-
-function renameCompany(lei, name) {
-  const watchlist = loadWatchlist();
-  const company = watchlist.find((c) => c.lei === lei);
-  if (!company) return;
-  company.name = name.trim();
-  saveWatchlist(watchlist);
-}
-
 function normaliseTicker(value) {
   const t = typeof value === 'string' ? value.trim().toUpperCase() : '';
   return TICKER_RE.test(t) ? t : '';
@@ -500,27 +483,27 @@ function tickerFor(lei) {
   return normaliseTicker(company && company.ticker) || defaultTickers[lei] || '';
 }
 
-// Returns the ticker actually stored, so the input can show what was kept.
-function setCompanyTicker(lei, value) {
-  const watchlist = loadWatchlist();
-  const company = watchlist.find((c) => c.lei === lei);
-  if (!company) return '';
-  company.ticker = normaliseTicker(value);
-  saveWatchlist(watchlist);
-  return company.ticker;
+// The editable fields of a watchlist entry, cleaned the same way from an edit or an import. `group` is a free-text
+// tag (e.g. "Income trusts") for filtering, not a separate list; '' shows as "Ungrouped". Absent `enabled` stays
+// absent, which counts as enabled.
+function cleanFields(patch) {
+  const out = {};
+  if ('name' in patch) out.name = String(patch.name || '').trim();
+  if ('ticker' in patch) out.ticker = normaliseTicker(patch.ticker);
+  if ('group' in patch) out.group = String(patch.group || '').trim().slice(0, 100);
+  if ('sector' in patch) out.sector = SECTORS.includes(patch.sector) ? patch.sector : '';
+  if ('enabled' in patch && patch.enabled !== undefined) out.enabled = patch.enabled !== false;
+  return out;
 }
 
-// Free-text sector/portfolio tag per company (e.g. "Income trusts",
-// "Client A") - purely a label for filtering the report list and for
-// building watchlist views (see GROUP_FILTER_KEY / views below), not a
-// separate list of companies. A company with no group set (`''`) shows up
-// under "Ungrouped" wherever groups are listed.
-function setCompanyGroup(lei, group) {
+// Changes one company's fields and saves; returns the company as stored (so an input can show what was kept).
+function updateCompany(lei, patch) {
   const watchlist = loadWatchlist();
   const company = watchlist.find((c) => c.lei === lei);
-  if (!company) return;
-  company.group = group.trim();
+  if (!company) return null;
+  Object.assign(company, cleanFields(patch));
   saveWatchlist(watchlist);
+  return company;
 }
 
 // Every distinct non-empty group currently in use, sorted - drives both the
@@ -542,13 +525,6 @@ function sectorOf(company) {
 }
 function sectorFor(lei) {
   return sectorOf(loadWatchlist().find((c) => c.lei === lei));
-}
-function setCompanySector(lei, sector) {
-  const watchlist = loadWatchlist();
-  const company = watchlist.find((c) => c.lei === lei);
-  if (!company) return;
-  company.sector = SECTORS.includes(sector) ? sector : '';
-  saveWatchlist(watchlist);
 }
 
 // The sidebar's sector view: 'all' (flat), '__by' (under sector headings) or one sector (watchlist and feed).
@@ -632,7 +608,7 @@ function renderEditCompanyList() {
 
   listEl.querySelectorAll('.edit-company-toggle').forEach((checkbox) => {
     checkbox.addEventListener('change', () => {
-      setCompanyEnabled(checkbox.dataset.lei, checkbox.checked);
+      updateCompany(checkbox.dataset.lei, { enabled: checkbox.checked });
       checkbox.closest('.edit-company-row').classList.toggle('is-disabled', !checkbox.checked);
       loadFeed();
     });
@@ -640,21 +616,21 @@ function renderEditCompanyList() {
 
   listEl.querySelectorAll('.edit-company-name').forEach((input) => {
     input.addEventListener('change', () => {
-      renameCompany(input.dataset.lei, input.value);
+      updateCompany(input.dataset.lei, { name: input.value });
       renderAll();
     });
   });
 
   listEl.querySelectorAll('.edit-company-ticker').forEach((input) => {
     input.addEventListener('change', () => {
-      input.value = setCompanyTicker(input.dataset.lei, input.value);
+      input.value = (updateCompany(input.dataset.lei, { ticker: input.value }) || {}).ticker || '';
       renderAll();
     });
   });
 
   listEl.querySelectorAll('.edit-company-sector').forEach((select) => {
     select.addEventListener('change', () => {
-      setCompanySector(select.dataset.lei, select.value);
+      updateCompany(select.dataset.lei, { sector: select.value });
       renderSectorOptions();
       renderAll();
     });
@@ -662,7 +638,7 @@ function renderEditCompanyList() {
 
   listEl.querySelectorAll('.edit-company-group').forEach((input) => {
     input.addEventListener('change', () => {
-      setCompanyGroup(input.dataset.lei, input.value);
+      updateCompany(input.dataset.lei, { group: input.value });
       renderGroupFilterOptions();
       renderAll();
     });
@@ -1018,7 +994,8 @@ async function importWatchlistFile(file) {
 
     const valid = parsed
       .filter((c) => c && typeof c.lei === 'string' && LEI_RE.test(c.lei.toUpperCase()))
-      .map((c) => ({ lei: c.lei.toUpperCase(), name: (c.name || '').trim(), kind: kindOf(c), sector: SECTORS.includes(c.sector) ? c.sector : '' }));
+      // Everything an export carries (ticker, group, paused), not just the name.
+      .map((c) => ({ lei: c.lei.toUpperCase(), kind: kindOf(c), ...cleanFields({ name: c.name, ticker: c.ticker, group: c.group, sector: c.sector, enabled: c.enabled }) }));
 
     if (valid.length === 0) {
       statusEl.textContent = 'No valid entries found in that file (expected {"lei": "...", "name": "..."} objects).';
@@ -1038,6 +1015,7 @@ async function importWatchlistFile(file) {
 
     saveWatchlist(watchlist);
     renderEditCompanyList();
+    renderGroupFilterOptions();
     const skipped = parsed.length - valid.length;
     statusEl.textContent = `Imported ${added} new compan${added === 1 ? 'y' : 'ies'} (${valid.length - added} already in your list${skipped ? `, ${skipped} invalid entr${skipped === 1 ? 'y' : 'ies'} skipped` : ''}).`;
     if (added > 0) loadFeed();
@@ -1552,7 +1530,8 @@ function trackingSince() {
 }
 
 async function refreshSeen() {
-  seenSet = await loadSeen();
+  // Merged, not replaced: a filing marked seen while this loaded (its save still in flight) stays seen.
+  for (const k of await loadSeen()) seenSet.add(k);
 }
 
 function markSeen(keys) {
@@ -1599,11 +1578,11 @@ function moveHtml(changeP) {
 }
 const priceTitle = (p) => `Close ${shortDate(p.date)}: ${formatClose(p)}${p.change_p == null ? '' : ` (${moveText(p.change_p)} on the day)`}`;
 
+let feedSeq = 0;
 async function loadFeed() {
   const leis = activeLeis();
-  const kind = state.kind;
-  const routine = showRoutine();
-  const current = () => kind === state.kind && routine === showRoutine(); // else a newer load wins
+  const seq = ++feedSeq;
+  const current = () => seq === feedSeq; // a newer load (another window, company list or kind) wins
   feedData.loading = true;
   feedData.error = null;
   if (!state.trust) renderFeed();
@@ -2167,10 +2146,16 @@ function initFeedControls() {
 
   const search = document.getElementById('search');
   search.value = state.q;
+  // Filters the feed and the Screen table; waits for a pause in typing, as each render looks up every filing's names.
+  let searchTimer;
   search.addEventListener('input', () => {
-    state.q = search.value;
-    writeStateToUrl();
-    renderFeed();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      state.q = search.value;
+      writeStateToUrl();
+      renderFeed();
+      renderScreen();
+    }, 150);
   });
 
   for (const id of ['feed', 'new-list']) {
@@ -2396,22 +2381,33 @@ function renderJobs(data) {
   el.innerHTML = parts.join('');
 }
 
-async function loadJobs() {
+// One request at a time (a slow server doesn't pile up polls); the panel is redrawn only when something changed,
+// or always after a button (`force`), which re-enables it.
+let jobsLoading = false;
+let jobsShown = '';
+async function loadJobs(force = false) {
   // Escape or a backdrop click hides the panel without the close button: stop polling then too.
   if (document.getElementById('jobs-overlay').hidden) { clearInterval(jobsTimer); return; }
+  if (jobsLoading && !force) return;
+  jobsLoading = true;
   try {
     const res = await fetch('/api/jobs');
     const { ok, data } = await parseJsonResponse(res);
     if (!ok) throw new Error(data.error || 'Couldn\'t load build progress.');
-    renderJobs(data);
+    const text = JSON.stringify(data);
+    if (force || text !== jobsShown) renderJobs(data);
+    jobsShown = text;
   } catch (err) {
+    jobsShown = '';
     document.getElementById('jobs').innerHTML = `<p class="error">${escapeHtml(err.message || String(err))}</p>`;
+  } finally {
+    jobsLoading = false;
   }
 }
 
 document.getElementById('jobs-button').addEventListener('click', () => {
   document.getElementById('jobs-overlay').hidden = false;
-  loadJobs();
+  loadJobs(true);
   clearInterval(jobsTimer);
   jobsTimer = setInterval(loadJobs, 3000); // only while the panel is open
 });
@@ -2427,7 +2423,7 @@ document.getElementById('jobs').addEventListener('click', async (e) => {
   } catch (err) {
     window.alert(err.message || String(err));
   }
-  loadJobs();
+  loadJobs(true);
 });
 
 document.getElementById('jobs-close').addEventListener('click', () => {
@@ -2893,7 +2889,7 @@ function renderNotificationsEmailList() {
 async function sendSubscriptionNow(subscription) {
   showNotificationsStatus(`Sending to ${subscription.email}…`);
   try {
-    const res = await fetch(`/api/subscriptions/${encodeURIComponent(subscription.id)}/send-now`, { method: 'POST' });
+    const res = await fetch(`/api/subscriptions/${encodeURIComponent(subscription.id)}/send-now`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     const { ok, status, data } = await parseJsonResponse(res);
     if (!ok) throw new Error(data.error || `Couldn't send (${status})`);
 
@@ -2913,7 +2909,7 @@ async function sendSubscriptionNow(subscription) {
 async function sendSubscriptionTest(subscription) {
   showNotificationsStatus(`Sending test to ${subscription.email}…`);
   try {
-    const res = await fetch(`/api/subscriptions/${encodeURIComponent(subscription.id)}/send-test`, { method: 'POST' });
+    const res = await fetch(`/api/subscriptions/${encodeURIComponent(subscription.id)}/send-test`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     const { ok, status, data } = await parseJsonResponse(res);
     if (!ok) throw new Error(data.error || `Couldn't send (${status})`);
 
@@ -2972,7 +2968,13 @@ function renderNotificationsOverlay() {
   renderNotificationsMatrix(subscription);
 }
 
-async function saveCurrentSubscription() {
+// One save at a time, in order (two quick ticks would otherwise race and the older could win).
+let subscriptionSaving = Promise.resolve();
+function saveCurrentSubscription() {
+  subscriptionSaving = subscriptionSaving.then(sendCurrentSubscription);
+  return subscriptionSaving;
+}
+async function sendCurrentSubscription() {
   const subscription = currentSubscription();
   if (!subscription) return;
   try {

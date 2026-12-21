@@ -269,7 +269,10 @@ matrix hasn't otherwise selected (OR'd with the category match — see
 
 - **Daily** / **Monthly** send one collated email of everything matched
   since the last send, at a GMT time of day you choose (monthly always
-  fires on the 1st).
+  fires on the 1st). Each digest (and each push check) covers filings up
+  to when its companies' filings were last refreshed, less an hour, and
+  the next one starts there: a filing that reaches the cache after a send
+  (published 07:30, refreshed at 13:15) goes in the next one, not nowhere.
 - **As they occur** sends the moment a new Half-year or Annual Financial
   Report is found for a watched company — the only two categories with an
   actual filing deadline worth hearing about immediately — with no fixed
@@ -555,7 +558,9 @@ it if reports stop showing up.
 2. **Size the request** — turn the day window into a `size` (items to ask
    for) and attach browser-like headers.
 3. **Check the cache** — fresh → skip straight to step 6; stale-but-present
-   → step 4 asks for only what's new; cold → step 4 asks for everything.
+   → step 4 asks for what's new (back to 2 days before the last refresh,
+   first page 100); cold → step 4 asks for everything. Two requests for the
+   same company at once share one fetch.
 4. **Call NSM** — POST the request, one company at a time (never a
    multi-company batch — batching is untested, see below), paging 1,000
    filings per call until the window is covered.
@@ -700,7 +705,7 @@ watchlist and report data directly. Tools:
 - `get_extraction_plan` - an operating company's annual and half-year
   reports since April 2020 and which still need statements (see
   [Statements as written](#statements-as-written)).
-- `get_statements` - saved statements, by `leis`, `tickers` or `kind`.
+- `get_statements` - saved statements, by `leis` or `tickers` (one is needed).
 - `get_build_log` - what the server's statement builds couldn't complete,
   by company: `failed` (an ESEF filing it couldn't read, with the error),
   `needs_claude` (PDF annual reports and half-years) and `plan_failed`

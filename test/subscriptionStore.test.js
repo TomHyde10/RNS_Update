@@ -83,6 +83,17 @@ if (!TEST_DATABASE_URL) {
       assert.equal(row.lastSentAt, sentAt.toISOString());
     });
 
+    it('markSent keeps how far the digest covered, and a send without it leaves that as it was', async () => {
+      const created = await store.createSubscription({ email: testEmail(), scheduleType: 'daily', sendTimeUtc: '08:00', prefs: {} });
+      createdIds.push(created.id);
+      const covered = new Date('2026-12-22T12:15:00Z');
+      await store.markSent(created.id, new Date('2026-12-22T13:00:00Z'), covered);
+      await store.markSent(created.id, new Date('2026-12-23T13:00:00Z'));
+      const row = (await store.listSubscriptions()).find((s) => s.id === created.id);
+      assert.equal(row.coveredUntil, covered.toISOString());
+      assert.equal(row.lastSentAt, '2026-12-23T13:00:00.000Z');
+    });
+
     it('deleteSubscription removes it', async () => {
       const created = await store.createSubscription({ email: testEmail(), scheduleType: 'daily', sendTimeUtc: '08:00', prefs: {} });
       await store.deleteSubscription(created.id);

@@ -199,7 +199,7 @@ describe('rebuildTargets', () => {
         { lei: 'B', filing_url: 'b-v1.zip', builder_version: 1 },
         { lei: 'A', filing_url: 'a-v3.zip', builder_version: 3 },
       ],
-      outdated: [{ lei: 'A', filing_url: 'a-old.zip', period_end: '2024-12-31' }, { lei: 'A', filing_url: 'a-tried.zip', period_end: '2022-12-31' }],
+      outdated: [{ lei: 'A', filing_url: 'a-old.zip', period_end: '2024-12-31' }, { lei: 'A', filing_url: 'a-tried.zip', period_end: '2022-12-31' }, { lei: 'GONE', filing_url: 'gone-old.zip', period_end: '2024-12-31' }],
       failedNow: new Set(['a-tried.zip', 'a-v3.zip']),
       version: 3,
     });

@@ -188,6 +188,26 @@ ${row(4, `Profit for the year${gap}<ix:nonFraction name="ifrs-full:Comprehensive
   });
 });
 
+// Negatives printed with a minus instead of brackets (hyphen, U+2212 or &minus;), in an HTML table. The number in the
+// next column is not made negative by them.
+describe('lib/esef.js buildStatements (made-up table, minus signs)', () => {
+  const tr = (cells) => `<tr>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`;
+  const report = Buffer.from(`<html><body>${header}<table>
+${tr(['Revenue', fact('Revenue', 'c1', '100.0'), fact('Revenue', 'c2', '90.0')])}
+${tr(['Cost of sales', `-${fact('CostOfSales', 'c1', '60.0')}`, `\u2212${fact('CostOfSales', 'c2', '54.0')}`])}
+${tr(['Gross profit', fact('GrossProfit', 'c1', '40.0'), fact('GrossProfit', 'c2', '36.0')])}
+${tr(['Profit for the year', `&minus;${fact('ProfitLoss', 'c1', '5.0')}`, fact('ProfitLoss', 'c2', '36.0')])}
+</table></body></html>`, 'utf8').toString('latin1');
+
+  it('reads "-60", "\u221254" and "&minus;5" as negative, and the number after a minus cell as printed', () => {
+    const income = buildStatements(report, incomeLinks).statements.income;
+    const find = (label) => income.lines.find((l) => l.label === label);
+    assert.deepEqual(find('Cost of sales').values, [-60, -54]);
+    assert.deepEqual(find('Profit for the year').values, [-5, 36]);
+    assert.deepEqual(find('Revenue').values, [100, 90]);
+  });
+});
+
 // A layout the reader has no parser for (absolutely placed boxes, as Barclays' and Goodwin's converters write) is read
 // in document order. Goodwin's converter writes some lines' first number before their label.
 describe('lib/esef.js buildStatements (made-up positioned boxes, document order)', () => {

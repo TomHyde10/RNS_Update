@@ -107,13 +107,16 @@ describe('frontend (browser)', () => {
     assert.equal(await feedRows(), 1);
     await page.click('.chip[data-type="all"]');
     await page.fill('#search', 'own shares');
+    await page.waitForTimeout(250); // the search waits for a pause in typing
     assert.equal(await feedRows(), 1);
     await page.fill('#search', 'nothing like this');
+    await page.waitForTimeout(250); // the search waits for a pause in typing
     assert.match(await page.textContent('.feed-message'), /No filings match the search “nothing like this”/);
     await page.click('#feed-clear-search');
     assert.equal(await page.inputValue('#search'), '');
     assert.equal(await feedRows(), 5);
     await page.fill('#search', '');
+    await page.waitForTimeout(250); // the search waits for a pause in typing
     page.off('request', onRequest);
     assert.equal(requests, 0);
   });
@@ -130,9 +133,11 @@ describe('frontend (browser)', () => {
     assert.deepEqual(shown, [...shown].sort((x, y) => x.localeCompare(y)), 'sidebar sorted by ticker');
     assert.equal(await page.isHidden(`.watchlist-remove[data-lei="${FE}"]`), true);
     await page.fill('#search', 'mrch');
+    await page.waitForTimeout(250); // the search waits for a pause in typing
     const trusts = await page.locator('#feed .filing-trust').allTextContents();
     assert.ok(trusts.length > 0 && trusts.every((t) => t.includes('MRCH')));
     await page.fill('#search', '');
+    await page.waitForTimeout(250); // the search waits for a pause in typing
 
     await page.click('#menu-button');
     await page.click('#edit-company-open');

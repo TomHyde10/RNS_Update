@@ -40,6 +40,7 @@ describe('lib/reportedStatements.js', () => {
 
   it('checks the shape', () => {
     assert.match(validateStatements({ ...base, filing_url: 'https://data.fca.org.uk/artefacts/NSM/X/a.zip' }).error, /use build_statements/);
+    assert.match(validateStatements({ ...base, period_end: '2025-02-30' }).error, /period_end must be a real past date/);
     assert.match(validateStatements({ ...base, scale: 7 }).error, /scale must be one of/);
     assert.match(validateStatements({ ...base, cashflow: undefined }).error, /cashflow is required/);
     assert.match(validateStatements({ ...base, income: statement([{ label: 'Revenue', kind: 'line', values: [1] }]) }).error, /one value per column \(2\)/);

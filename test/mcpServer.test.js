@@ -107,6 +107,13 @@ describe('/mcp', () => {
     assert.match(text, /Unknown ticker\(s\): NOPE/);
   });
 
+  it('reads one ticker given as a string, and get_extraction_plan with no company is refused, not the first company', async () => {
+    const one = await (await rpc(URL_OK, { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'search_reports', arguments: { tickers: 'nope' } } })).json();
+    assert.match(JSON.stringify(one), /Unknown ticker\(s\): NOPE/);
+    const plan = await (await rpc(URL_OK, { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'get_extraction_plan', arguments: {} } })).json();
+    assert.match(JSON.stringify(plan), /Give the company's lei or ticker/);
+  });
+
   it('rejects GET with 405', async () => {
     const res = await fetch(URL_OK, { headers: { 'X-Forwarded-For': ANTHROPIC_IP, Authorization: `Bearer ${TOKEN}` } });
     assert.equal(res.status, 405);
