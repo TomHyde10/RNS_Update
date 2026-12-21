@@ -1,7 +1,7 @@
 // Background jobs (ADR-026): UK-time scheduling, warm-up batching, nightly ESEF build.
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { nextUkTime, warmCache, buildAllEsef, failedFilings, esefStatus } = require('../lib/backgroundJobs');
+const { nextUkTime, warmCache, buildAllEsef, failedFilings, esefStatus, pauseEsef, resumeEsef } = require('../lib/backgroundJobs');
 
 describe('nextUkTime', () => {
   it('reads times as UK wall clock in winter (GMT) and summer (BST)', () => {
@@ -82,5 +82,40 @@ describe('esefStatus', () => {
     assert.deepEqual(await first, { companies: 2, built: 2, failed: 0 });
     assert.equal(esefStatus.running, null);
     assert.equal(esefStatus.last.trigger, 'startup');
+  });
+});
+
+describe('pause and resume (ADR-028)', () => {
+  const tick = () => new Promise((r) => setImmediate(r));
+  it('finishes the filing in hand, waits while paused, and carries on when resumed', async () => {
+    failedFilings.clear();
+    const builtUrls = [];
+    let releaseFirst;
+    const firstGate = new Promise((r) => { releaseFirst = r; });
+    const plan = async (lei) => ({ filings: [1, 2].map((n) => ({ url: `${lei}${n}.zip`, status: 'server_can_build' })) });
+    const build = async (lei, url) => { if (url === 'A1.zip') await firstGate; builtUrls.push(url); };
+    const run = buildAllEsef({ leis: ['A', 'B'], plan, build });
+    await tick();
+    pauseEsef();
+    assert.equal(esefStatus.running.busy, true, 'A1 still building: "Pausing after this filing"');
+    releaseFirst();
+    for (let i = 0; i < 5; i++) await tick();
+    assert.deepEqual(builtUrls, ['A1.zip'], 'nothing new starts while paused');
+    assert.equal(esefStatus.running.busy, false);
+    resumeEsef();
+    assert.deepEqual(await run, { companies: 2, built: 4, failed: 0 });
+    assert.deepEqual(builtUrls, ['A1.zip', 'A2.zip', 'B1.zip', 'B2.zip']);
+  });
+
+  it('a run that starts while paused waits before its first company', async () => {
+    pauseEsef();
+    let planned = 0;
+    const run = buildAllEsef({ leis: ['A'], plan: async () => { planned++; return { filings: [] }; }, build: async () => {} });
+    for (let i = 0; i < 5; i++) await tick();
+    assert.equal(planned, 0);
+    assert.equal(esefStatus.running.done, 0);
+    resumeEsef();
+    assert.deepEqual(await run, { companies: 1, built: 0, failed: 0 });
+    assert.equal(esefStatus.paused, false);
   });
 });

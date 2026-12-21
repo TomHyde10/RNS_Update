@@ -150,3 +150,4 @@ Bug: filings list had zero height on history pages with a long key-figures table
 ## Statement build progress (2026-12-21, ADR-027)
 - [x] Menu → Statement builds panel, /api/jobs
 - [ ] Deploy
+- [x] Pause/resume (ADR-028)

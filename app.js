@@ -2063,17 +2063,19 @@ const minutes = (a, b) => `${Math.max(1, Math.round((new Date(b) - new Date(a)) 
 function renderJobs(data) {
   const el = document.getElementById('jobs');
   if (!data.enabled) { el.innerHTML = '<p>Statement builds need the database (DATABASE_URL).</p>'; return; }
-  const { running, last, next, failed } = data.esef;
+  const { running, last, next, failed, paused } = data.esef;
   const parts = [];
+  const now = paused ? (running && running.busy ? 'Pausing after this filing…' : 'Paused') : running ? 'Running' : 'Idle';
+  parts.push(`<p class="jobs-controls"><button type="button" id="jobs-pause" data-action="${paused ? 'resume' : 'pause'}">${paused ? 'Resume' : 'Pause'}</button></p>`);
   if (running) {
     const pct = running.companies ? Math.round((running.done / running.companies) * 100) : 0;
     const cur = running.current;
-    parts.push(`<p><strong>Now:</strong> Running · ${escapeHtml(running.trigger)} · started ${escapeHtml(jobTime(running.started))}</p>
+    parts.push(`<p><strong>Now:</strong> ${now} · ${escapeHtml(running.trigger)} · started ${escapeHtml(jobTime(running.started))}</p>
       <progress class="jobs-progress" max="${running.companies}" value="${running.done}" aria-label="Companies done">${pct}%</progress>
       <p>${running.done} of ${running.companies} companies${cur ? ` · building ${escapeHtml(cur.name)}${cur.period_end ? ` (annual to ${escapeHtml(cur.period_end)})` : ''}` : ''}</p>
       <p>${running.built} filings built · ${running.failed} failed</p>`);
   } else {
-    parts.push('<p><strong>Now:</strong> Idle</p>');
+    parts.push(`<p><strong>Now:</strong> ${now}${paused ? ' · the next run waits until you resume' : ''}</p>`);
   }
   if (next) parts.push(`<p><strong>Next run:</strong> ${escapeHtml(jobTime(next))}</p>`);
   if (last) parts.push(`<p><strong>Last run:</strong> ${escapeHtml(jobTime(last.started))} (${escapeHtml(last.trigger)}) · ${last.companies} companies · ${last.built} built · ${last.failed} failed · ${minutes(last.started, last.finished)}</p>`);
@@ -2102,6 +2104,20 @@ document.getElementById('jobs-button').addEventListener('click', () => {
   loadJobs();
   clearInterval(jobsTimer);
   jobsTimer = setInterval(loadJobs, 3000); // only while the panel is open
+});
+
+document.getElementById('jobs').addEventListener('click', async (e) => {
+  const button = e.target.closest('#jobs-pause');
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const res = await fetch('/api/jobs/esef', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: button.dataset.action }) });
+    const { ok, data } = await parseJsonResponse(res);
+    if (!ok) throw new Error(data.error || 'Couldn\'t change the builds.');
+  } catch (err) {
+    window.alert(err.message || String(err));
+  }
+  loadJobs();
 });
 
 document.getElementById('jobs-close').addEventListener('click', () => {

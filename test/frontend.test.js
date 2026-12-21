@@ -423,10 +423,12 @@ describe('frontend (browser)', () => {
 
   it('shows ESEF build progress from the menu, and stops polling once closed (ADR-027)', async () => {
     let calls = 0;
+    let paused = false;
     await page.route('**/api/jobs', (route) => {
       calls++;
       route.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, esef: {
-        running: { trigger: 'nightly', started: '2026-12-22T02:30:00Z', companies: 300, done: 112, built: 41, failed: 2, current: { lei: 'X', name: 'TESCO PLC', period_end: '2024-02-24' } },
+        paused,
+        running: { trigger: 'nightly', started: '2026-12-22T02:30:00Z', companies: 300, done: 112, built: 41, failed: 2, busy: true, current: { lei: 'X', name: 'TESCO PLC', period_end: '2024-02-24' } },
         last: { trigger: 'startup', started: '2026-12-21T09:14:00Z', finished: '2026-12-21T09:20:00Z', companies: 300, built: 57, failed: 1 },
         next: '2026-12-23T02:30:00Z',
         failed: [{ lei: 'Y', name: 'SHELL PLC', url: 'https://data.fca.org.uk/artefacts/x.zip', period_end: '2025-12-31', error: 'The ESEF package is too large to read.' }],
@@ -443,6 +445,19 @@ describe('frontend (browser)', () => {
       assert.match(text, /41 filings built · 2 failed/);
       assert.match(text, /300 companies · 57 built · 1 failed · 6 min/);
       assert.match(text, /SHELL PLC · annual to 2025-12-31 — The ESEF package is too large to read\./);
+      // Pause posts the action; the panel then shows the paused state from /api/jobs.
+      assert.equal(await page.textContent('#jobs-pause'), 'Pause');
+      let posted;
+      await page.route('**/api/jobs/esef', (route) => {
+        posted = route.request().postDataJSON();
+        paused = true;
+        route.fulfill({ contentType: 'application/json', body: '{"paused":true}' });
+      });
+      await page.click('#jobs-pause');
+      await page.waitForFunction(() => document.querySelector('#jobs-pause').textContent === 'Resume');
+      assert.deepEqual(posted, { action: 'pause' });
+      assert.match(await page.textContent('#jobs'), /Pausing after this filing…/);
+      await page.unroute('**/api/jobs/esef');
       await page.keyboard.press('Escape');
       assert.equal(await page.isHidden('#jobs-overlay'), true);
       await page.waitForTimeout(3500);

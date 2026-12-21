@@ -359,10 +359,22 @@ async function handleRequest(req, res) {
 
   // Progress of the ESEF statement builds (ADR-027), for the menu's "Statement builds" panel.
   if (parsed.pathname === '/api/jobs' && req.method === 'GET') {
-    const { running, last, failed } = backgroundJobs.esefStatus;
+    const { running, last, failed, paused } = backgroundJobs.esefStatus;
     sendJson(req, res, 200, {
       enabled: Boolean(statementsStore.enabled && esefSchedule),
-      esef: { running, last, failed, next: esefSchedule && esefSchedule.next },
+      esef: { running, last, failed, paused, next: esefSchedule && esefSchedule.next },
+    });
+    return;
+  }
+
+  // Pause or resume the ESEF builds (ADR-028): { action: 'pause' | 'resume' }.
+  if (parsed.pathname === '/api/jobs/esef' && req.method === 'POST') {
+    readJsonBody(req, res, async (body) => {
+      if (!statementsStore.enabled || !esefSchedule) { sendJson(req, res, 503, { error: 'Statement builds need the database (DATABASE_URL).' }); return; }
+      if (body.action === 'pause') backgroundJobs.pauseEsef();
+      else if (body.action === 'resume') backgroundJobs.resumeEsef();
+      else { sendJson(req, res, 400, { error: 'action must be pause or resume.' }); return; }
+      sendJson(req, res, 200, { paused: backgroundJobs.esefStatus.paused });
     });
     return;
   }

@@ -176,6 +176,13 @@ describe('server hardening', () => {
     assert.equal(nsmCalls - before, 1, 'one company: past the TTL, fetched');
   });
 
+  it('ADR-028: /api/jobs is behind the login; pause/resume needs the database', async () => {
+    assert.equal(json(await get('/api/jobs')).enabled, false);
+    assert.equal((await get('/api/jobs', { authorization: '' })).status, 401);
+    const res = await fetchReal(`${BASE}/api/jobs/esef`, { method: 'POST', headers: { authorization: AUTH, 'content-type': 'application/json' }, body: JSON.stringify({ action: 'pause' }) });
+    assert.equal(res.status, 503);
+  });
+
   it('ADR-012: /api/figures answers disabled without a database, behind the login', async () => {
     assert.deepEqual(json(await get(`/api/figures?leis=${LEI}`)), { enabled: false, figures: [] });
     assert.equal((await get(`/api/figures?leis=${LEI}`, { authorization: '' })).status, 401);
