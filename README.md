@@ -196,7 +196,7 @@ encrypted `v` token still open: their companies are added to your watchlist
   enabled, it carries one opaque token instead of readable LEIs.
 - **Download CSV**: the filings currently shown (trust, ticker, title, type,
   date, link).
-- **Background jobs**: the FCA filing refresh (cache warm-up: companies
+- **Background jobs**: the FCA filing refresh (companies
   refreshed of the total, failures, next and last runs), then the server's
   ESEF statement builds (ADR-026/027): the run in progress (companies done, the one being built,
   filings built and failed), the next and last runs, and filings that failed
@@ -366,12 +366,19 @@ above.
 
 ### The persistent NSM cache
 
-**When the feed goes to the NSM** (ADR-026): a view of several companies is
-served from the cache however old it is, and only companies never cached
-(or cached for a shorter window) are fetched. Opening one company refreshes
-it once its cache is older than `NSM_CACHE_TTL_MINUTES`, and the Refresh
-button (↻) refreshes everything on screen. Fresh filings otherwise arrive by
-the background warm-up.
+**When the server goes to the NSM** (ADR-031): only in the FCA filing
+refresh, at startup (each redeploy) and at 07:15 and 13:15 UK on weekdays.
+It brings every company on the watchlist up to date, 8 at a time: what's
+new since its last refresh, or its whole history back 8 years (to the NSM's
+start in April 2020) when never cached. While it runs, the page shows a
+splash screen with a progress bar and "N of M companies refreshed" and
+can't be used; a page left open is covered too (it checks every 30 seconds)
+and reloads its data afterwards. Everything else (the feed, one company's
+page, digests, push, RSS, MCP) reads the cache as it is. A company added on
+the page or by MCP `add_company` is fetched at once; any company still not
+cached when asked for is fetched then. `GET /api/refresh` gives the refresh
+status; the Background jobs panel shows it too. The startup statement build
+waits for the startup refresh.
 
 **Memory**: with `DATABASE_URL`, memory holds only the most recently used
 companies' filings (up to 20,000, about 25 MB); the rest are read back from
@@ -379,8 +386,7 @@ Postgres when asked for. Without a database, memory is the only copy and
 holds everything.
 
 **Background jobs** (`lib/backgroundJobs.js`, UK time):
-- **Cache warm-up**, 07:15 and 13:15 on weekdays: every enabled company,
-  two at a time.
+- **FCA filing refresh**, at startup and 07:15 and 13:15 on weekdays (above).
 - **ESEF statements**, at startup and 02:30 daily (needs `DATABASE_URL`):
   every operating company's ESEF annual reports not yet built, one at a time,
   as `build_statements` would. Filings already saved are never rebuilt. What
@@ -395,9 +401,7 @@ once across the whole server (`NSM_CONCURRENCY` in `lib/fetchReports.js`);
 the rest queue. A large watchlist therefore refreshes in waves instead of
 sending hundreds of searches to the FCA at the same moment.
 
-Each watched company's raw NSM results are cached for
-`NSM_CACHE_TTL_MINUTES` (default 10) so a burst of refreshes within that
-window doesn't re-hit NSM for every company again (`fetchForLeiCached()` in
+Each watched company's raw NSM results are cached until the next refresh (`fetchForLeiCached()` in
 `lib/fetchReports.js`) — see [the NSM section](#api-integration-notes-the-nsm-search)
 for exactly how. By default this cache is an in-memory `Map`, which is
 wiped every time the process restarts (every redeploy), so the next
@@ -485,8 +489,8 @@ section for full setup steps. Any of these can also be provided as a
 | `VIEW_TOKEN_SECRET` | [Encrypted view links](#encrypted-view-links) | ≥ 32 characters. |
 | `DATABASE_URL` | [Persistent cache, shared watchlist/seen tracking](#sharing-data-across-browsers-and-devices-postgres), [automatic digests](#automatic-email-digests), [push](#push-notifications) | Postgres connection string. |
 | `DATABASE_SSL_CA`, `DATABASE_SSL_VERIFY` | — | Only if your Postgres provider's TLS cert isn't in Node's default trust store. |
-| `NSM_CACHE_TTL_MINUTES` | — | Default `10`; `0` disables caching. |
-| `BACKGROUND_JOBS` | — | `0` turns off the cache warm-up and the ESEF statements build (ADR-026). |
+| `NSM_CACHE_TTL_MINUTES` | — | Leave unset (ADR-031: readers never refresh). If set, readers refresh entries older than this many minutes; tests set `0`. |
+| `BACKGROUND_JOBS` | — | `0` turns off the FCA filing refresh and the ESEF statements build (ADR-026, ADR-031). |
 | `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM` | [Automatic email digests](#automatic-email-digests) | Resend account + verified sender. |
 | `NOTIFY_EMAIL_TO` | Email recipient fallback | Required if `APP_PASSWORD` is unset. |
 | `APP_URL` | — | Adds a "manage preferences" link to digest email footers. |
@@ -661,9 +665,8 @@ watchlist and report data directly. Tools:
   `MCP_ALLOW_WRITES=1`: the server builds an ESEF filing's statements, or
   stores the ones Claude read.
 
-MCP calls only go back to the NSM API for a company whose cached results
-are more than an hour old; otherwise they're answered from the cache. (The
-web app keeps its own `NSM_CACHE_TTL_MINUTES`, default 10.)
+MCP calls are answered from the cache, which the FCA filing refresh keeps
+current (ADR-031).
 
 ### Key figures
 

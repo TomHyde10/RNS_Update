@@ -383,15 +383,13 @@ describe('5-year window and saved-cache writes', () => {
     assert.equal(first.body.reports.length, 1);
     assert.deepEqual(writes, { set: 1, touch: 0 });
 
-    const realNow = Date.now;
-    Date.now = () => realNow() + 60 * 60 * 1000; // past the 10-minute TTL
-    try {
-      const again = await fetchReports({ leis: LEI, days: 1825, allTypes: true });
-      assert.equal(again.body.reports.length, 1);
-      assert.deepEqual(writes, { set: 1, touch: 1 });
-    } finally {
-      Date.now = realNow;
-    }
+    // Readers never refresh (ADR-031): without a refresh, nothing is written.
+    await fetchReports({ leis: LEI, days: 1825, allTypes: true });
+    assert.deepEqual(writes, { set: 1, touch: 0 });
+    // A refresh (maxAgeMs 0, as refreshCompany asks) that finds nothing new only marks it fresh.
+    const again = await fetchReports({ leis: LEI, days: 1825, allTypes: true, maxAgeMs: 0 });
+    assert.equal(again.body.reports.length, 1);
+    assert.deepEqual(writes, { set: 1, touch: 1 });
   });
 });
 

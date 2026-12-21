@@ -1478,12 +1478,12 @@ function feedQuery({ leis, days, rss = false }) {
   return params.toString();
 }
 
-async function fetchFilings(leis, days, { refresh = false } = {}) {
+async function fetchFilings(leis, days) {
   // POST: the LEIs go in the body, so the request stays small however long the watchlist.
   const res = await fetch('/api/reports', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...Object.fromEntries(new URLSearchParams(feedQuery({ leis, days }))), ...(refresh ? { refresh: '1' } : {}) }),
+    body: JSON.stringify(Object.fromEntries(new URLSearchParams(feedQuery({ leis, days })))),
   });
   const { ok, status, data } = await parseJsonResponse(res);
   if (!ok) throw new Error(data.error || `HTTP ${status}`);
@@ -1529,9 +1529,8 @@ function isUnseen(filing) {
   return published > trackingSince() && !seenSet.has(filing.key);
 }
 
-// refresh: the user asked (Refresh button, Retry), so the server refreshes companies past the cache TTL
-// instead of serving the feed from cache (ADR-026).
-async function loadFeed({ refresh = false } = {}) {
+// Filings come from the server's cache, which only its scheduled refresh updates (ADR-031).
+async function loadFeed() {
   const leis = activeLeis();
   const kind = state.kind;
   feedData.loading = true;
@@ -1543,7 +1542,7 @@ async function loadFeed({ refresh = false } = {}) {
     return;
   }
   try {
-    const { filings, meta } = await fetchFilings(leis, state.days, { refresh });
+    const { filings, meta } = await fetchFilings(leis, state.days);
     if (kind !== state.kind) return; // switched kind meanwhile; that load wins
     rememberFcaNames(filings);
     await refreshSeen();
@@ -1613,8 +1612,8 @@ async function loadHistory(lei) {
   }
 }
 
-function reloadCurrent({ refresh = false } = {}) {
-  loadFeed({ refresh });
+function reloadCurrent() {
+  loadFeed();
   if (state.trust) loadHistory(state.trust);
 }
 
@@ -1803,7 +1802,7 @@ function renderFeed() {
   if (data.error) {
     newSection.hidden = true;
     feedEl.innerHTML = `<div class="feed-message feed-error">Couldn't load filings: ${escapeHtml(data.error)}. <button type="button" id="feed-retry">Retry</button></div>`;
-    document.getElementById('feed-retry').addEventListener('click', () => reloadCurrent({ refresh: true }));
+    document.getElementById('feed-retry').addEventListener('click', () => reloadCurrent());
     return;
   }
   if (!data.loaded) {
@@ -1974,7 +1973,6 @@ function initFeedControls() {
     const step = e.key === 'ArrowRight' ? 1 : tabs.length - 1;
     selectHistoryTab(tabs[(tabs.indexOf(historyTab.tab) + step) % tabs.length]);
   });
-  document.getElementById('refresh').addEventListener('click', () => reloadCurrent({ refresh: true }));
   document.getElementById('export-csv').addEventListener('click', () => { closeMenu(); exportCsv(); });
   document.getElementById('export-figures').addEventListener('click', () => { closeMenu(); exportFigures(); });
   document.getElementById('group-filter').addEventListener('change', (e) => {
@@ -2067,8 +2065,8 @@ let jobsTimer = null;
 const jobTime = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 const minutes = (a, b) => `${Math.max(1, Math.round((new Date(b) - new Date(a)) / 60000))} min`;
 
-// The FCA filing refresh (warm-up, ADR-026): progress of a run, then the last and next.
-function warmParts(warm) {
+// The FCA filing refresh (ADR-031): progress of a run, then the last and next.
+function refreshParts(warm) {
   if (!warm) return [];
   const parts = ['<h3>FCA filing refresh</h3>'];
   const r = warm.running;
@@ -2087,7 +2085,7 @@ function warmParts(warm) {
 
 function renderJobs(data) {
   const el = document.getElementById('jobs');
-  const parts = warmParts(data.warm);
+  const parts = refreshParts(data.refresh);
   if (!data.enabled) { el.innerHTML = `${parts.join('')}<p>Statement builds need the database (DATABASE_URL).</p>`; return; }
   const { running, last, next, failed, paused, builder } = data.esef;
   const now = paused ? (running && running.busy ? 'Pausing after this filing…' : 'Paused') : running ? 'Running' : 'Idle';
@@ -2827,8 +2825,50 @@ document.getElementById('notifications-email-add').addEventListener('click', asy
   }
 });
 
+// ---- FCA filing refresh splash (ADR-031) ---------------------------------------
+// While the server refreshes filings from the FCA, the site is covered by a splash screen with its progress.
+
+async function getRefreshState() {
+  try {
+    const res = await fetch('/api/refresh');
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null; // the page carries on; the server's own errors show where data loads
+  }
+}
+
+// Resolves once no refresh is running, showing the splash meanwhile.
+async function waitForRefresh() {
+  const splash = document.getElementById('refresh-splash');
+  for (;;) {
+    const state = await getRefreshState();
+    const r = state && state.running;
+    if (!r) { splash.hidden = true; return; }
+    const bar = document.getElementById('refresh-splash-bar');
+    bar.max = Math.max(1, r.companies);
+    bar.value = r.done;
+    document.getElementById('refresh-splash-text').textContent =
+      `${r.done} of ${r.companies} companies refreshed${r.failed ? ` (${r.failed} failed)` : ''}`;
+    splash.hidden = false;
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+}
+
+// A page left open is covered by the next scheduled refresh too, and reloads its data after it.
+let waitingForRefresh = false;
+setInterval(async () => {
+  if (waitingForRefresh) return;
+  const state = await getRefreshState();
+  if (!state || !state.running) return;
+  waitingForRefresh = true;
+  try { await waitForRefresh(); reloadCurrent(); } finally { waitingForRefresh = false; }
+}, 30000);
+
 (async () => {
-  initTheme();
+  initTheme(); // first, so the splash is in the user's theme
+  waitingForRefresh = true;
+  await waitForRefresh();
+  waitingForRefresh = false;
   initSidebarResize();
   initMenu();
   initKeyboard();

@@ -30,7 +30,7 @@ for (const key of ['RESEND_API_KEY', 'NOTIFY_EMAIL_FROM', 'NOTIFY_EMAIL_TO', 'DA
   }
 }
 
-const { fetchReports, lookupCompanies, LEI_RE } = require('./lib/fetchReports');
+const { fetchReports, lookupCompanies, refreshCompany, LEI_RE } = require('./lib/fetchReports');
 
 // Name search results by lowercased query, kept 10 minutes (ADR-011).
 const LOOKUP_TTL_MS = 10 * 60 * 1000;
@@ -273,13 +273,8 @@ async function handleRequest(req, res) {
 
   if (parsed.pathname === '/api/reports') {
     const answer = async (get) => {
+      // ADR-031: served from the cache, which only the scheduled refresh brings up to date.
       const resolved = resolveReportQuery(get);
-      // ADR-026: a view of several companies is served from the cache however old (the background warm-up
-      // keeps it current); one company's page, or refresh=1 (the Refresh button), refreshes past the TTL.
-      // Companies never cached, or cached too shallow for the window, are still fetched.
-      if (!resolved.error && get('refresh') !== '1' && String(resolved.query.leis || '').split(',').filter(Boolean).length !== 1) {
-        resolved.query.maxAgeMs = Infinity;
-      }
       const { status, body } = resolved.error
         ? { status: resolved.status, body: { error: resolved.error } }
         : await fetchReports(resolved.query);
@@ -359,6 +354,12 @@ async function handleRequest(req, res) {
     return;
   }
 
+  // The FCA filing refresh (ADR-031): the page shows its splash screen while `running` is set.
+  if (parsed.pathname === '/api/refresh' && req.method === 'GET') {
+    sendJson(req, res, 200, refreshState());
+    return;
+  }
+
   // Progress of the ESEF statement builds (ADR-027), for the menu's "Statement builds" panel.
   if (parsed.pathname === '/api/jobs' && req.method === 'GET') {
     const { running, last, paused } = backgroundJobs.esefStatus;
@@ -375,9 +376,8 @@ async function handleRequest(req, res) {
     if (statementsStore.enabled) {
       try { outdated = await statementsStore.outdated(BUILDER_VERSION); } catch (err) { console.error('Loading outdated statements failed:', err.message || err); }
     }
-    const { running: warmRunning, last: warmLast } = backgroundJobs.warmStatus;
     sendJson(req, res, 200, {
-      warm: warmSchedule ? { running: warmRunning, last: warmLast, next: warmSchedule.next } : null,
+      refresh: refreshState(),
       enabled: Boolean(statementsStore.enabled && esefSchedule),
       esef: {
         running, last, failed, paused, next: esefSchedule && esefSchedule.next,
@@ -509,9 +509,14 @@ async function handleRequest(req, res) {
       try {
         // `removed` (the page's own deletions) means: upsert these, delete only those, so a company added since
         // the page loaded survives. Without it, the old full-list replace.
+        const before = new Set((await watchlistStore.listCompanies()).map((c) => c.lei));
         const companies = Array.isArray(body.removed)
           ? await watchlistStore.saveCompanies(valid, body.removed.filter((l) => typeof l === 'string').map((l) => l.toUpperCase()))
           : await watchlistStore.replaceCompanies(valid);
+        // ADR-031: a newly added company's filings are fetched at once, not at the next scheduled refresh.
+        for (const c of valid.filter((x) => !before.has(x.lei))) {
+          refreshCompany(c.lei).catch((err) => console.error(`Fetching ${c.lei} failed:`, err.message || err));
+        }
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ companies }));
       } catch (err) {
@@ -960,7 +965,15 @@ async function scheduleNextDigestCheck() {
 // ADR-026: cache warm-up at 07:15 and 13:15 UK on weekdays; ESEF statements built at startup and 02:30 UK.
 // BACKGROUND_JOBS=0 turns both off; they never run under node --test (NODE_TEST_CONTEXT).
 let esefSchedule = null;
-let warmSchedule = null;
+let refreshSchedule = null;
+const allCompanies = async () => (watchlistStore.enabled ? watchlistStore.listCompanies() : watchlist);
+async function refreshFilings(trigger) {
+  const leis = (await allCompanies()).map((c) => c.lei);
+  const t = Date.now();
+  const r = await backgroundJobs.refreshAll({ leis, refreshCompany, trigger });
+  if (r) console.log(`FCA refresh (${trigger}): ${r.companies} companies, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
+}
+const refreshState = () => ({ ...backgroundJobs.refreshStatus, next: refreshSchedule ? refreshSchedule.next : null });
 let buildNight = null; // set by startBackgroundJobs when builds are on
 let runEsef = null;
 async function enabledCompanies() {
@@ -968,12 +981,10 @@ async function enabledCompanies() {
 }
 function startBackgroundJobs() {
   if (process.env.BACKGROUND_JOBS === '0' || process.env.NODE_TEST_CONTEXT) return;
-  warmSchedule = backgroundJobs.scheduleAt(['07:15', '13:15'], { weekdaysOnly: true }, async () => {
-    const leis = (await enabledCompanies()).map((c) => c.lei);
-    const t = Date.now();
-    const r = await backgroundJobs.warmCache({ leis, fetchReports });
-    console.log(`Cache warm-up: ${r.companies} companies, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
-  });
+  // ADR-031: the FCA filing refresh at startup (each redeploy) and 07:15 and 13:15 on weekdays; the page is
+  // locked behind its splash screen while it runs.
+  refreshSchedule = backgroundJobs.scheduleAt(['07:15', '13:15'], { weekdaysOnly: true }, () => refreshFilings('scheduled'));
+  const startupRefresh = refreshFilings('startup').catch((err) => console.error('FCA refresh failed:', err.message || err));
   if (!statementsStore.enabled) return;
   // Starts a run before its first await (see buildAllEsef), so a caller's running check holds.
   runEsef = (trigger, opts) => {
@@ -999,8 +1010,9 @@ function startBackgroundJobs() {
       await runEsef(`${trigger} rebuild`, { names, targets: outdated.map((r) => ({ lei: r.lei, url: r.filing_url, kind: 'annual', period_end: r.period_end, filed: null })) });
     }
   };
-  buildLogStore.getPaused()
-    .then((paused) => { if (paused) backgroundJobs.pauseEsef(); }, (err) => console.error("Couldn't read the build pause:", err.message || err))
+  // After the startup refresh, so the plans read fresh filings from the cache.
+  Promise.all([startupRefresh, buildLogStore.getPaused()
+    .then((paused) => { if (paused) backgroundJobs.pauseEsef(); }, (err) => console.error("Couldn't read the build pause:", err.message || err))])
     .then(() => buildNight('startup'))
     .catch((err) => console.error('ESEF build failed:', err.message || err));
   esefSchedule = backgroundJobs.scheduleAt(['02:30'], {}, () => buildNight('nightly'));

@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Review fixes for statement builds and watchlist saves on main (2026-12-21); awaiting deploy
+**Phase:** Scheduled FCA refresh with splash (ADR-031) built and verified on main; awaiting deploy
 **Last updated:** 2026-12-21
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered

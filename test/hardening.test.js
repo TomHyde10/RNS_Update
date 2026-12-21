@@ -158,22 +158,13 @@ describe('server hardening', () => {
     assert.equal((await post({ leis }, { authorization: '' })).status, 401);
   });
 
-  it('ADR-026: a several-company view is served from cache; one company, or refresh=1, goes to the NSM', async () => {
-    // NSM_CACHE_TTL_MINUTES=0 here, so anything that honours the TTL always reaches the fake NSM.
-    const two = [`${LEI.slice(0, 19)}2`, `${LEI.slice(0, 19)}3`];
-    const post = (body) => fetchReal(`${BASE}/api/reports`, { method: 'POST', headers: { authorization: AUTH, 'content-type': 'application/json' }, body: JSON.stringify({ days: '7', all: '1', ...body }) });
-    let before = nsmCalls;
-    assert.equal((await post({ leis: two })).status, 200);
-    assert.equal(nsmCalls - before, 2, 'never cached: fetched');
-    before = nsmCalls;
-    assert.equal((await post({ leis: two })).status, 200);
-    assert.equal(nsmCalls - before, 0, 'cached: served as is');
-    before = nsmCalls;
-    await post({ leis: two, refresh: '1' });
-    assert.equal(nsmCalls - before, 2, 'Refresh button: past the TTL, fetched');
-    before = nsmCalls;
-    await post({ leis: [two[0]] });
-    assert.equal(nsmCalls - before, 1, 'one company: past the TTL, fetched');
+  it('ADR-031: /api/refresh reports the FCA refresh, behind the login; refresh=1 no longer exists', async () => {
+    const res = await get('/api/refresh');
+    assert.equal(res.status, 200);
+    assert.deepEqual(Object.keys(json(res)).sort(), ['last', 'next', 'running']);
+    assert.equal(json(res).running, null); // no scheduled jobs under node --test
+    assert.equal((await get('/api/refresh', { authorization: '' })).status, 401);
+    assert.equal(json(await get('/api/jobs')).refresh.running, null);
   });
 
   it('ADR-028: /api/jobs is behind the login; pause/resume needs the database', async () => {

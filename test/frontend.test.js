@@ -475,6 +475,23 @@ describe('frontend (browser)', () => {
     }
   });
 
+  it('ADR-031: covers the site with a splash screen while the FCA refresh runs, then loads', async () => {
+    let running = { trigger: 'startup', started: '2026-12-22T07:15:00Z', companies: 300, done: 120, failed: 2 };
+    await page.route('**/api/refresh', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ running, last: null, next: null }) }));
+    try {
+      await page.goto(`${BASE}/`);
+      await page.waitForSelector('#refresh-splash', { state: 'visible' });
+      assert.equal(await page.textContent('#refresh-splash-text'), '120 of 300 companies refreshed (2 failed)');
+      assert.equal(await page.getAttribute('#refresh-splash-bar', 'value'), '120');
+      assert.equal(await count('.watchlist-item'), 0, 'nothing loads behind the splash');
+      running = null;
+      await page.waitForSelector('#refresh-splash', { state: 'hidden', timeout: 5000 });
+      await page.waitForSelector('.watchlist-item');
+    } finally {
+      await page.unroute('**/api/refresh');
+    }
+  });
+
   it('removes a trust from the side panel, and it stays removed after a reload', async () => {
     // The remove button only shows once the sidebar is dragged wide enough for names (ADR-017).
     await page.evaluate(() => localStorage.setItem('rns-sidebar-width-v2', '280'));

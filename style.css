@@ -916,3 +916,19 @@ a.filing-title:visited { color: var(--fg); }
 .jobs-failed-heading { font-size: 0.9rem; margin: 1rem 0 0.3rem; }
 .jobs-failed { margin: 0; padding-left: 1.2rem; font-size: 0.85rem; }
 .jobs-controls { margin: 0 0 0.6rem; }
+
+/* ADR-031: the FCA refresh splash screen, above everything (overlays are z-index 100). */
+.refresh-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  color: var(--fg);
+}
+.refresh-splash[hidden] { display: none; }
+.refresh-splash-box { width: min(28rem, 90vw); text-align: center; }
+.refresh-splash-bar { width: 100%; height: 0.75rem; accent-color: var(--accent); }
+.refresh-splash-text { color: var(--muted); font-variant-numeric: tabular-nums; }

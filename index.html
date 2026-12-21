@@ -7,6 +7,15 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <!-- ADR-031: covers the site while the server refreshes filings from the FCA. -->
+  <div id="refresh-splash" class="refresh-splash" hidden>
+    <div class="refresh-splash-box" role="status" aria-live="polite">
+      <h1 class="brand">RNS Update</h1>
+      <p>Refreshing filings from the FCA</p>
+      <progress id="refresh-splash-bar" class="refresh-splash-bar" max="1" value="0" aria-label="Companies refreshed"></progress>
+      <p id="refresh-splash-text" class="refresh-splash-text">Starting…</p>
+    </div>
+  </div>
   <header class="topbar">
     <h1 class="brand">RNS Update</h1>
     <div id="kind-switch" class="kind-switch" role="group" aria-label="Show trusts or companies">
@@ -19,7 +28,6 @@
     </div>
     <div class="topbar-actions">
       <span id="last-updated" class="last-updated" aria-live="polite"></span>
-      <button type="button" id="refresh" class="icon-button" title="Refresh now" aria-label="Refresh now">&#x21bb;</button>
       <div class="menu-wrap">
         <button type="button" id="menu-button" class="menu-button" aria-haspopup="true" aria-expanded="false" aria-controls="menu">Menu &#x25be;</button>
         <div id="menu" class="menu" hidden>
