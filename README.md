@@ -376,7 +376,10 @@ can't be used; a page left open is covered too (it checks every 30 seconds)
 and reloads its data afterwards. Everything else (the feed, one company's
 page, digests, push, RSS, MCP) reads the cache as it is. A company added on
 the page or by MCP `add_company` is fetched at once; any company still not
-cached when asked for is fetched then. `GET /api/refresh` gives the refresh
+cached when asked for is fetched then. If the FCA throttles the refresh
+(403, 429 or 5xx after many searches), every FCA request pauses and the page
+is tried again after 15 s, 30 s, 1 min and 2 min before the company counts
+as failed; the Background jobs panel lists why companies failed. `GET /api/refresh` gives the refresh
 status; the Background jobs panel shows it too. The startup statement build
 waits for the startup refresh.
 

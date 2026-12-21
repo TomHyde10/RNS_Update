@@ -426,7 +426,7 @@ describe('frontend (browser)', () => {
     let paused = false;
     await page.route('**/api/jobs', (route) => {
       calls++;
-      route.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, esef: {
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, refresh: { running: null, next: null, last: { trigger: 'scheduled', started: '2026-12-22T07:15:00Z', finished: '2026-12-22T07:20:00Z', companies: 300, done: 300, failed: 93, errors: { 'NSM search API returned 403': 90, 'NSM search API returned 404': 3 } } }, esef: {
         paused,
         builder: { version: 2, outdated: 37, oldest: 1 },
         running: { trigger: 'nightly', started: '2026-12-22T02:30:00Z', companies: 300, done: 112, built: 41, failed: 2, busy: true, current: { lei: 'X', name: 'TESCO PLC', period_end: '2024-02-24' } },
@@ -444,6 +444,8 @@ describe('frontend (browser)', () => {
       const text = await page.textContent('#jobs');
       assert.match(text, /112 of 300 companies · building TESCO PLC \(annual to 2024-02-24\)/);
       assert.match(text, /41 filings built · 2 failed/);
+      assert.match(text, /90 companiesNSM search API returned 403/);
+      assert.match(text, /3 companiesNSM search API returned 404/);
       assert.match(text, /300 companies · 57 built · 1 failed · 6 min/);
       assert.match(text, /SHELL PLC · annual to 2025-12-31 · filingThe ESEF package is too large to read\./);
       assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("jobs")).overflowY), "auto", "the panel body scrolls inside its card");

@@ -489,3 +489,43 @@ describe('holdings notices about other companies (ADR-011)', () => {
     }
   });
 });
+
+describe('FCA throttling (403) during the scheduled refresh', () => {
+  const originalFetch = global.fetch;
+  const reportsPath = require.resolve('../lib/fetchReports');
+  let fr;
+  before(() => {
+    delete process.env.DATABASE_URL;
+    delete require.cache[reportsPath];
+    fr = require('../lib/fetchReports');
+    fr.NSM_RETRY.waitsMs = [20, 20];
+  });
+  after(() => { global.fetch = originalFetch; delete require.cache[reportsPath]; });
+
+  it('the refresh waits and tries again; a reader does not', async () => {
+    let calls = 0;
+    let refuse = 0;
+    global.fetch = async () => {
+      calls++;
+      if (refuse > 0) { refuse--; return { ok: false, status: 403, text: async () => 'Forbidden' }; }
+      return { ok: true, json: async () => ({ hits: { hits: [] } }) };
+    };
+    refuse = 2;
+    const t = Date.now();
+    assert.deepEqual(await fr.refreshCompany('EEEEEEEEEEEEEEEEEEE1'), { lei: 'EEEEEEEEEEEEEEEEEEE1' });
+    assert.equal(calls, 3);
+    assert.ok(Date.now() - t >= 40, 'waited between tries');
+
+    refuse = 5;
+    calls = 0;
+    const r = await fr.refreshCompany('EEEEEEEEEEEEEEEEEEE2');
+    assert.match(r.error, /403/, 'gives up after the last wait');
+    assert.equal(calls, 3);
+
+    refuse = 1;
+    calls = 0;
+    const read = await fr.fetchReports({ leis: 'EEEEEEEEEEEEEEEEEEE3', days: 7, allTypes: true });
+    assert.equal(read.status, 502);
+    assert.equal(calls, 1, 'readers never retry');
+  });
+});

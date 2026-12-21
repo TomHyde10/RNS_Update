@@ -42,6 +42,7 @@ describe('refreshAll (ADR-031)', () => {
     assert.equal(refreshStatus.running, null);
     assert.equal(refreshStatus.last.done, 6);
     assert.equal(refreshStatus.last.trigger, 'startup');
+    assert.deepEqual(refreshStatus.last.errors, { 'NSM down': 1, boom: 1 });
   });
 });
 

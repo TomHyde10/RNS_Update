@@ -2079,6 +2079,11 @@ function refreshParts(warm) {
   }
   if (warm.next) parts.push(`<p><strong>Next run:</strong> ${escapeHtml(jobTime(warm.next))}</p>`);
   if (warm.last) parts.push(`<p><strong>Last run:</strong> ${escapeHtml(jobTime(warm.last.started))} · ${warm.last.companies} companies · ${warm.last.failed} failed · ${minutes(warm.last.started, warm.last.finished)}</p>`);
+  // Why companies failed, most common reason first.
+  const reasons = Object.entries((warm.last && warm.last.errors) || {}).sort((a, b) => b[1] - a[1]);
+  if (reasons.length) {
+    parts.push(`<ul class="jobs-failed">${reasons.map(([reason, n]) => `<li>${n} ${n === 1 ? 'company' : 'companies'}<span class="jobs-error">${escapeHtml(reason)}</span></li>`).join('')}</ul>`);
+  }
   parts.push('<h3>Statement builds</h3>');
   return parts;
 }

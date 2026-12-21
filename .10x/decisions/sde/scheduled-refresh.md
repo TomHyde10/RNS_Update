@@ -17,3 +17,13 @@ Most likely the container is killed (memory) during the first refresh, which re-
 Changes: `fetchForLei` trims and drops excluded filings as each page arrives (it held raw ~29-field records
 until the end); refresh concurrency 8 -> 4. Cold refresh of 29 companies incl. HSBC, Barclays, Shell with
 Postgres: peak RSS 193 -> 144 MB, same time (~10 s).
+
+## Follow-up: 93 companies failed on a refresh (2026-12-21)
+Cause found locally: the FCA's search API answers 403 for a short while after many searches (a second or third
+cold refresh of 160 real companies in a row triggered it; it cleared within a minute or two). The first refresh
+after ADR-031 re-fetches every company's full history, so production hit it.
+Fix: with `retry` (refresh only), a 403/429/5xx/network failure pauses all NSM requests (`nsmPausedUntil`) and
+retries the page after 15 s, 30 s, 1 min, 2 min. Readers don't retry. A failed delta now counts as failed in
+the refresh (cache untouched). `refreshStatus.last.errors` tallies reasons; the panel lists them.
+Live: a third back-to-back run saw two 403s, both retried successfully; 1 failure left (a 404 for one LEI).
+Not pushed: user asked to hold pushes to main.
