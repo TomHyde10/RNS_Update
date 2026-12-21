@@ -31,3 +31,4 @@
 - `background-jobs.md` — warm-up, nightly ESEF build, feed from cache (ADR-026), 2026-12-21
 - `build-progress.md` — Statement builds panel (ADR-027), 2026-12-21
 - `build-log.md` — persistent build log + MCP get_build_log (ADR-029), 2026-12-21
+- [review-fixes-builds](review-fixes-builds.md) — six review fixes: build lock, targets, watchlist removed-only saves

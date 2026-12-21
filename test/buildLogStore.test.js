@@ -53,12 +53,11 @@ describe('lib/buildLogStore.js', { skip: !TEST_DATABASE_URL }, () => {
     assert.deepEqual((await log.listLog({ leis: [LEI] })).map((r) => r.filing_url), ['z.zip']);
   });
 
-  it('clears failures for a retry: all, or only those from an older builder', async () => {
+  it('clears failures for a retry: only the URLs asked for, or all', async () => {
     await log.recordFailure(LEI, { url: 'v1.zip' }, 'bad', 1);
     await log.recordFailure(LEI, { url: 'v2.zip' }, 'bad', 2);
-    const older = await log.clearFailed({ olderThan: 2 });
-    assert.ok(older.some((r) => r.filing_url === 'v1.zip'));
-    assert.ok(!older.some((r) => r.filing_url === 'v2.zip'));
+    const some = await log.clearFailed({ urls: ['v1.zip'] });
+    assert.deepEqual(some.map((r) => r.filing_url), ['v1.zip']);
     const all = await log.clearFailed();
     assert.ok(all.some((r) => r.filing_url === 'v2.zip'));
     assert.deepEqual(await log.listLog({ leis: [LEI], status: 'failed' }), []);

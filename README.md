@@ -202,10 +202,13 @@ encrypted `v` token still open: their companies are added to your watchlist
   (from the build log, so they survive restarts).
   **Pause** lets the filing being built finish, then holds the run (and any
   run due meanwhile) until **Resume** (ADR-028).
-  **Retry failed** runs the failed filings again. The builder has a version
+  **Retry failed** runs the failed filings again, straight from the log
+  (paused or removed companies included). The builder has a version
   (`BUILDER_VERSION` in `lib/esef.js`, recorded with each ESEF statement and
   shown in the statement picker); after it goes up, the panel offers
-  **Rebuild with vN** for statements built by an older version (ADR-030).
+  **Rebuild with vN** for statements built by an older version (ADR-030),
+  rebuilt by their own filing link. One ESEF build runs at a time: Claude's
+  `build_statements` waits for the filing being built.
   Updates every 3 seconds while open; resets when the server restarts,
   including a pause.
 - **Edit companies** (name, ticker, group, on/off, remove, export/import) and **Diagnostics** (the last request's metadata, for
@@ -426,10 +429,10 @@ else sees your edits, and a cleared browser loses them. Setting
 editable from any browser or device pointed at the same deployment:
 
 - `GET /api/companies` returns the shared list; `PUT /api/companies`
-  replaces it wholesale with whatever the client currently has, matching
-  the frontend's own "mutate the whole list locally, then persist all of
-  it" pattern for every kind of edit (add, rename, toggle, remove, bulk
-  import).
+  upserts the whole list the client has and deletes only the LEIs it sends
+  in `removed` (the ones the page itself removed), so a company added by
+  Claude's `add_company` since the page loaded isn't lost. A body without
+  `removed` replaces the list wholesale, as before.
 - `app.js` reads `enabled: false` from `GET /api/companies` on a deployment
   with no database and falls back to `localStorage` itself — the shared
   watchlist is either fully on or fully off, never partially degraded.

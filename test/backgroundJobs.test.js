@@ -148,30 +148,37 @@ describe('build log (ADR-029)', () => {
   });
 });
 
-describe('rebuilds with a newer builder (ADR-030)', () => {
-  it('rebuilds named saved filings, even ones that failed before, and records the version on failure', async () => {
+describe('retry and rebuild targets (ADR-030)', () => {
+  it('builds exactly the targets, even ones that failed before, without asking for a plan', async () => {
     failedFilings.clear();
+    const failures = [];
     const log = {
       failedUrls: async () => new Set(['old.zip']),
-      recordPlan: async () => {},
+      recordPlan: async () => assert.fail('no plan is recorded for targets'),
       recordPlanFailure: async () => {},
       recordFailure: async (lei, f, error, version) => failures.push([f.url, version]),
     };
-    const failures = [];
-    const plan = async () => ({ filings: [
-      { url: 'old.zip', status: 'done' }, { url: 'current.zip', status: 'done' }, { url: 'new.zip', status: 'server_can_build' },
-    ] });
+    const plan = async () => assert.fail('targets skip the plan');
     const built = [];
-    const build = async (lei, url) => { if (url === 'new.zip') throw new Error('bad'); built.push(url); };
+    const build = async (lei, url) => { if (url === 'bad.zip') throw new Error('bad'); built.push([lei, url]); };
+    let cleared = false;
     const realError = console.error;
     console.error = () => {};
     try {
-      const r = await buildAllEsef({ leis: ['A'], plan, build, log, rebuild: new Set(['old.zip']), version: 2, trigger: 'rebuild' });
-      assert.deepEqual(r, { companies: 1, built: 1, failed: 1 });
+      const run = buildAllEsef({
+        plan, build, log, version: 2, trigger: 'rebuild',
+        targets: [{ lei: 'A', url: 'old.zip' }, { lei: 'B', url: 'bad.zip' }],
+        before: async () => { cleared = true; },
+      });
+      // Claimed before the first await: a second run in the same tick is refused.
+      assert.ok(esefStatus.running);
+      assert.equal(await buildAllEsef({ leis: ['C'], plan, build }), null);
+      assert.deepEqual(await run, { companies: 2, built: 1, failed: 1 });
     } finally {
       console.error = realError;
     }
-    assert.deepEqual(built, ['old.zip'], 'current.zip is up to date and left alone');
-    assert.deepEqual(failures, [['new.zip', 2]]);
+    assert.ok(cleared);
+    assert.deepEqual(built, [['A', 'old.zip']]);
+    assert.deepEqual(failures, [['bad.zip', 2]]);
   });
 });

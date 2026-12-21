@@ -392,18 +392,31 @@ async function handleRequest(req, res) {
       if (body.action === 'pause') backgroundJobs.pauseEsef();
       else if (body.action === 'resume') backgroundJobs.resumeEsef();
       else if (body.action === 'retry-failed' || body.action === 'rebuild-outdated') {
-        // ADR-030: start a run now for just the companies concerned; refused while a run is going.
-        if (backgroundJobs.esefStatus.running) { sendJson(req, res, 409, { error: 'A build is running; try again when it has finished.' }); return; }
+        // ADR-030: build exactly the filings concerned now, straight from the log and the saved rows (not via each
+        // company's plan, which may no longer pick them). Refused while a run is going.
         const retry = body.action === 'retry-failed';
-        const cleared = await buildLogStore.clearFailed(retry ? {} : { olderThan: BUILDER_VERSION });
+        const failed = await buildLogStore.listLog({ status: 'failed' });
         const outdated = retry ? [] : await statementsStore.outdated(BUILDER_VERSION);
-        for (const r of cleared) backgroundJobs.failedFilings.delete(r.filing_url);
-        const only = new Set([...cleared, ...outdated].map((r) => r.lei));
-        if (only.size) {
-          buildNight(retry ? 'retry' : 'rebuild', { only, rebuild: new Set(outdated.map((r) => r.filing_url)) })
-            .catch((err) => console.error('ESEF build failed:', err.message || err));
+        const targets = [
+          ...failed.filter((r) => retry || (r.builder_version || 0) < BUILDER_VERSION),
+          ...outdated.map((r) => ({ ...r, kind: 'annual', filed: null })),
+        ].map((r) => ({ lei: r.lei, url: r.filing_url, kind: r.kind, period_end: r.period_end, filed: r.filed }));
+        const all = watchlistStore.enabled ? await watchlistStore.listCompanies() : watchlist;
+        const names = Object.fromEntries(all.map((c) => [c.lei, c.name || c.lei]));
+        // Checked after the awaits and started in the same tick, so no other run can slip in between.
+        if (backgroundJobs.esefStatus.running) { sendJson(req, res, 409, { error: 'A build is running; try again when it has finished.' }); return; }
+        if (targets.length) {
+          const urls = targets.map((t) => t.url);
+          runEsef(retry ? 'retry' : 'rebuild', {
+            targets,
+            names,
+            before: async () => {
+              for (const u of urls) backgroundJobs.failedFilings.delete(u);
+              await buildLogStore.clearFailed({ urls });
+            },
+          }).catch((err) => console.error('ESEF build failed:', err.message || err));
         }
-        sendJson(req, res, 202, { started: only.size > 0, companies: only.size, filings: cleared.length + outdated.length });
+        sendJson(req, res, 202, { started: targets.length > 0, companies: new Set(targets.map((t) => t.lei)).size, filings: targets.length });
         return;
       } else { sendJson(req, res, 400, { error: 'action must be pause, resume, retry-failed or rebuild-outdated.' }); return; }
       sendJson(req, res, 200, { paused: backgroundJobs.esefStatus.paused });
@@ -491,7 +504,11 @@ async function handleRequest(req, res) {
           kind: c.kind === 'company' ? 'company' : 'trust', // ADR-011
         }));
       try {
-        const companies = await watchlistStore.replaceCompanies(valid);
+        // `removed` (the page's own deletions) means: upsert these, delete only those, so a company added since
+        // the page loaded survives. Without it, the old full-list replace.
+        const companies = Array.isArray(body.removed)
+          ? await watchlistStore.saveCompanies(valid, body.removed.filter((l) => typeof l === 'string').map((l) => l.toUpperCase()))
+          : await watchlistStore.replaceCompanies(valid);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ companies }));
       } catch (err) {
@@ -941,6 +958,7 @@ async function scheduleNextDigestCheck() {
 // BACKGROUND_JOBS=0 turns both off; they never run under node --test (NODE_TEST_CONTEXT).
 let esefSchedule = null;
 let buildNight = null; // set by startBackgroundJobs when builds are on
+let runEsef = null;
 async function enabledCompanies() {
   return watchlistStore.enabled ? (await watchlistStore.listCompanies()).filter((c) => c.enabled) : watchlist;
 }
@@ -953,21 +971,23 @@ function startBackgroundJobs() {
     console.log(`Cache warm-up: ${r.companies} companies, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
   });
   if (!statementsStore.enabled) return;
-  buildNight = async (trigger = 'nightly', { only = null, rebuild = new Set() } = {}) => {
-    const companies = (await enabledCompanies()).filter((c) => c.kind === 'company' && (!only || only.has(c.lei)));
+  // Starts a run before its first await (see buildAllEsef), so a caller's running check holds.
+  runEsef = (trigger, opts) => {
     const t = Date.now();
-    const r = await backgroundJobs.buildAllEsef({
-      leis: companies.map((c) => c.lei),
-      names: Object.fromEntries(companies.map((c) => [c.lei, c.name || c.lei])),
+    return backgroundJobs.buildAllEsef({
       plan: mcpServer.extractionPlan,
       build: mcpServer.buildEsef,
       log: buildLogStore,
       trigger,
-      rebuild,
       version: BUILDER_VERSION,
+      ...opts,
+    }).then((r) => {
+      if (r) console.log(`ESEF build (${trigger}): ${r.companies} companies, ${r.built} filings built, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
     });
-    if (!r) return; // already running
-    console.log(`ESEF build: ${r.companies} companies, ${r.built} filings built, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
+  };
+  buildNight = async (trigger = 'nightly') => {
+    const companies = (await enabledCompanies()).filter((c) => c.kind === 'company');
+    return runEsef(trigger, { leis: companies.map((c) => c.lei), names: Object.fromEntries(companies.map((c) => [c.lei, c.name || c.lei])) });
   };
   buildNight('startup').catch((err) => console.error('ESEF build failed:', err.message || err));
   esefSchedule = backgroundJobs.scheduleAt(['02:30'], {}, () => buildNight('nightly'));

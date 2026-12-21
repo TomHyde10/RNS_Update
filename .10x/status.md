@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Verification complete — as-written-statements (ADR-024); awaiting deploy
+**Phase:** Review fixes for statement builds and watchlist saves on main (2026-12-21); awaiting deploy
 **Last updated:** 2026-12-21
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered

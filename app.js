@@ -131,13 +131,19 @@ function loadWatchlistFromLocalStorage() {
 // whole thing" (add/rename/toggle/remove/bulk-add/import alike), so this
 // is the only function that needed to become backend-aware - none of
 // those callers had to change.
+// serverLeis: the LEIs the server last had from this page. Only those the user removed are sent as `removed`,
+// so a company added elsewhere since the page loaded (Claude's add_company) isn't deleted by this page's save.
+let serverLeis = new Set();
 function saveWatchlist(list) {
   watchlistCache = list;
   if (watchlistBackend === 'server') {
+    const keep = new Set(list.map((c) => c.lei));
+    const removed = [...serverLeis].filter((lei) => !keep.has(lei));
+    serverLeis = keep;
     fetch('/api/companies', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ companies: list }),
+      body: JSON.stringify({ companies: list, removed }),
     }).catch((err) => console.error('Failed to save watchlist:', err));
   } else {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
@@ -160,6 +166,7 @@ async function initWatchlist() {
     if (ok && data.enabled) {
       watchlistBackend = 'server';
       watchlistCache = cleanWatchlist(data.companies);
+      serverLeis = new Set(watchlistCache.map((c) => c.lei));
 
       // First time this deployment's database is used, migrate whatever
       // this browser already had in localStorage instead of silently
@@ -2089,7 +2096,7 @@ function renderJobs(data) {
   if (last) parts.push(`<p><strong>Last run:</strong> ${escapeHtml(jobTime(last.started))} (${escapeHtml(last.trigger)}) · ${last.companies} companies · ${last.built} built · ${last.failed} failed · ${minutes(last.started, last.finished)}</p>`);
   if (failed.length) {
     parts.push(`<h3 class="jobs-failed-heading">Failed (not retried; Claude can retry with build_statements)</h3><ul class="jobs-failed">${failed.map((f) =>
-      `<li>${escapeHtml(f.name)}${f.period_end ? ` · annual to ${escapeHtml(f.period_end)}` : ''} — ${escapeHtml(f.error)} <a href="${escapeHtml(f.url)}" target="_blank" rel="noopener">filing</a></li>`).join('')}</ul>`);
+      `<li>${escapeHtml(f.name)}${f.period_end ? ` · annual to ${escapeHtml(f.period_end)}` : ''} — ${escapeHtml(f.error)}${safeHref(f.url) ? ` <a href="${escapeHtml(safeHref(f.url))}" target="_blank" rel="noopener">filing</a>` : ''}</li>`).join('')}</ul>`);
   }
   el.innerHTML = parts.join('');
 }
