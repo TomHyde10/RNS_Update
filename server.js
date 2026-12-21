@@ -41,7 +41,7 @@ const cacheStore = require('./lib/cacheStore');
 const priceStore = require('./lib/priceStore');
 const prices = require('./lib/prices');
 const factorsLib = require('./lib/factors');
-const { BUILDER_VERSION } = require('./lib/esef');
+const { BUILDER_VERSION, isEsefUrl } = require('./lib/esef');
 
 const PORT = process.env.PORT || 3000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -1064,6 +1064,7 @@ function startBackgroundJobs() {
       checkedAt,
       results: plannedAt ? await cacheStore.latestResults(all) : new Map(),
       unplanned: plannedAt ? await buildLogStore.unplannedLeis(all) : new Set(),
+      readable: plannedAt ? new Set((await buildLogStore.listLog({ status: 'needs_claude' })).filter((r) => isEsefUrl(r.filing_url)).map((r) => r.lei)) : new Set(),
     });
     let built = 0;
     const planned = await runEsef(trigger, { leis: plan.leis, names, refresh: false });

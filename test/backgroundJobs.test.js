@@ -220,5 +220,7 @@ describe('planLeis', () => {
     // Last plan 02:30 on the 21st: LATE filed at 16:00 on the 20th only reached the cache after it.
     const r = planLeis({ leis, plannedAt: now - 3 * DAY, checkedAt: now - DAY, results, unplanned: new Set(['NEW']), now });
     assert.deepEqual(r, { full: false, leis: ['NEW', 'RESULTS', 'LATE'] });
+    // A filing logged for Claude that the server can now read (.xbri) gets its company planned.
+    assert.deepEqual(planLeis({ leis, plannedAt: now - 3 * DAY, checkedAt: now - DAY, readable: new Set(['QUIET']), now }).leis, ['QUIET']);
   });
 });

@@ -33,3 +33,6 @@ mode on the committed code too (passes alone; fails some full runs): not from th
   planned (`unplannedLeis`), at startup and 02:30 alike (`backgroundJobs.planLeis`), replacing ADR-036's "full plan
   if over a day old"; the Background jobs panel re-reads the build log, outdated statements and coverage only when a
   run finishes, a filing builds or fails, the panel acts, or after 30 s.
+- `.xbri` report packages (same zip inside) are read as ESEF: 27 watchlist companies' latest annual reports (26 filed
+  in 2026, e.g. BAT 2025) had been logged as needs_claude and never built. `planLeis` also plans any company with a
+  needs_claude filing the server can now read, so they build at the next startup or 02:30, not the weekly full plan.

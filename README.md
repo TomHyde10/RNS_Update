@@ -676,7 +676,7 @@ watchlist and report data directly. Tools:
   fetched (no redirects followed; 5 MB for HTML, 40 MB for PDF; cached 10
   minutes). PDFs are read too, and long documents come 200,000 characters at
   a time via `offset` or `find` (see [Statements as written](#statements-as-written)).
-  An ESEF `.zip` returns its three statements rebuilt as printed.
+  An ESEF `.zip` or `.xbri` returns its three statements rebuilt as printed.
 - `get_factors` - the Screen's figures and sector ranks (see
   [Sectors and the Screen](#sectors-and-the-screen)), by `leis`, `tickers`,
   `kind` or `sector`; with `factor` (value, growth, momentum,
@@ -764,7 +764,7 @@ saving needs `MCP_ALLOW_WRITES=1` like key figures.
   half-year reports since April 2020 (one per period: the ESEF zip for an
   annual report where there is one, the HTML announcement for a half-year)
   and marks each `done`, `server_can_build` or `claude_must_read`.
-- **ESEF annual reports** (`.zip`, from about 2022): `build_statements` makes
+- **ESEF annual reports** (`.zip`, from about 2022, or `.xbri`, the newer package name, e.g. BAT 2025): `build_statements` makes
   the server rebuild the three statements from the filing itself
   (`lib/esef.js`): the presentation linkbase says which concepts belong to
   each statement, the report's own tables give the printed rows, labels,
@@ -783,7 +783,7 @@ saving needs `MCP_ALLOW_WRITES=1` like key figures.
 - **On the page**: a company's Key figures tab shows the saved statements,
   one filing at a time (picker), as printed, with any build warnings.
 
-`get_document` on an ESEF `.zip` returns the rebuilt statements. Long PDFs
+`get_document` on an ESEF `.zip` or `.xbri` returns the rebuilt statements. Long PDFs
 come 200,000 characters at a time: use `offset`, or `find` to jump to the
 first match (e.g. "Group income statement"). Up to 40 MB; scanned PDFs with
 no text layer can't be read.

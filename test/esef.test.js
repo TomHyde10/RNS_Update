@@ -265,6 +265,7 @@ describe('lib/esef.js readZip', () => {
 
   it('only treats FCA .zip links as ESEF', () => {
     assert.equal(isEsefUrl('https://data.fca.org.uk/artefacts/NSM/Portal/NI-1/NI-1_X-2025-02-22.zip'), true);
+    assert.equal(isEsefUrl('https://data.fca.org.uk/artefacts/NSM/DirectUpload/NI-000139235/NI-000139235_213800FKA5MF17RJKT63-2025-12-31.xbri'), true);
     assert.equal(isEsefUrl('https://data.fca.org.uk/artefacts/NSM/RNS/1.html'), false);
     assert.equal(isEsefUrl('https://example.com/a.zip'), false);
   });
