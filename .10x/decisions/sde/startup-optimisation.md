@@ -27,3 +27,9 @@ mode on the committed code too (passes alone; fails some full runs): not from th
   mid-calculation runs once after it instead of being dropped (no automated test for 3).
 - Checked and fine: each built filing is saved before the next; the plan skips saved links and failures with the
   current builder; plans read the filing cache, not the NSM; one ESEF, price and refresh run at a time.
+- Second repeat-work pass: exchange rates skip a code whose last weekday's rate is stored; factors recalculate only
+  when a price run saved closes or rates, and once per night's builds; the full plan (every company) runs weekly,
+  otherwise only companies with results filed since 2 days before the last plan (`build_state.checked_at`) or never
+  planned (`unplannedLeis`), at startup and 02:30 alike (`backgroundJobs.planLeis`), replacing ADR-036's "full plan
+  if over a day old"; the Background jobs panel re-reads the build log, outdated statements and coverage only when a
+  run finishes, a filing builds or fails, the panel acts, or after 30 s.

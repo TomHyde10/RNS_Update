@@ -421,15 +421,18 @@ Postgres (ADR-032). Without a database, memory is the only copy and holds everyt
 
 **Background jobs** (`lib/backgroundJobs.js`, UK time):
 - **FCA filing refresh**, at startup and 07:15 and 13:15 on weekdays (above).
-- **ESEF statements**, at 02:30 daily (needs `DATABASE_URL`):
-  every operating company's ESEF annual reports not yet built, one at a time,
-  as `build_statements` would. Filings already saved are never rebuilt. What
-  can't be completed goes in the `build_log` table (read with MCP
-  `get_build_log`): a filing that fails isn't retried by this job until the
-  builder version goes up (or ask Claude to retry it), and filings only Claude
-  can read are listed there too. Startup builds only statements and failures
-  from an older builder version, without planning every company, unless no
-  full run has finished in the last day (ADR-036).
+- **ESEF statements**, at startup and 02:30 daily (needs `DATABASE_URL`):
+  operating companies' ESEF annual reports not yet built, one at a time, as
+  `build_statements` would, each saved before the next starts. Every company
+  is planned once a week; in between, only companies with an annual or
+  half-year report filed since shortly before the last plan, and companies
+  never planned (e.g. just added). Filings already saved are never rebuilt,
+  except statements from an older builder version, which are rebuilt by their
+  filing link. What can't be completed goes in the `build_log` table (read
+  with MCP `get_build_log`): a filing that fails isn't retried automatically
+  until the builder version goes up (**Retry failed**, or ask Claude), and
+  filings only Claude can read are listed there too. The factors are
+  recalculated once after a run that built something.
   Each run logs a one-line summary.
 - `BACKGROUND_JOBS=0` turns both off.
 

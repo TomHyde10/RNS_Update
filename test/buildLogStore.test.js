@@ -79,4 +79,16 @@ describe('lib/buildLogStore.js', { skip: !TEST_DATABASE_URL }, () => {
     assert.equal(await log.getPaused(), true);
     await log.setPaused(false);
   });
+
+  it('a partial plan moves only the last-checked time; a company with no log or statements is unplanned', async () => {
+    await pool.query("UPDATE build_state SET planned_at = now() - interval '3 days' WHERE id = 1");
+    await log.setPlannedAt({ full: false });
+    assert.ok(Date.now() - (await log.getPlannedAt()) > 2 * 86400000, 'full plan time kept');
+    assert.ok(Date.now() - (await log.getCheckedAt()) < 60 * 1000);
+    await pool.query('DELETE FROM build_log WHERE lei = $1', [LEI]);
+    await pool.query('DELETE FROM reported_statements WHERE lei = $1', [LEI]);
+    assert.deepEqual([...await log.unplannedLeis([LEI])], [LEI]);
+    await log.recordPlanFailure(LEI, 'NSM 503');
+    assert.deepEqual([...await log.unplannedLeis([LEI])], []);
+  });
 });

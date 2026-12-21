@@ -1,7 +1,7 @@
 // Background jobs (ADR-026): UK-time scheduling, warm-up batching, nightly ESEF build.
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { nextUkTime, refreshAll, refreshStatus, buildAllEsef, failedFilings, esefStatus, pauseEsef, resumeEsef, rebuildTargets } = require('../lib/backgroundJobs');
+const { nextUkTime, refreshAll, refreshStatus, buildAllEsef, failedFilings, esefStatus, pauseEsef, resumeEsef, rebuildTargets, planLeis } = require('../lib/backgroundJobs');
 
 describe('nextUkTime', () => {
   it('reads times as UK wall clock in winter (GMT) and summer (BST)', () => {
@@ -204,5 +204,21 @@ describe('rebuildTargets', () => {
       version: 3,
     });
     assert.deepEqual(targets.map((t) => t.url), ['a-v1.zip', 'a-old.zip']);
+  });
+});
+
+describe('planLeis', () => {
+  const DAY = 86400000;
+  const now = Date.parse('2026-12-22T02:30:00Z');
+  const leis = ['NEW', 'RESULTS', 'QUIET', 'LATE'];
+  const results = new Map([['RESULTS', '2026-12-21T07:00:00Z'], ['QUIET', '2026-06-01T07:00:00Z'], ['LATE', '2026-12-20T16:00:00Z']]);
+  it('plans every company with no full plan, or one over a week old', () => {
+    assert.deepEqual(planLeis({ leis, plannedAt: null, now }), { full: true, leis });
+    assert.deepEqual(planLeis({ leis, plannedAt: now - 8 * DAY, checkedAt: now - DAY, results, now }), { full: true, leis });
+  });
+  it('otherwise only new results (with a 2-day margin for the cache) and never-planned companies', () => {
+    // Last plan 02:30 on the 21st: LATE filed at 16:00 on the 20th only reached the cache after it.
+    const r = planLeis({ leis, plannedAt: now - 3 * DAY, checkedAt: now - DAY, results, unplanned: new Set(['NEW']), now });
+    assert.deepEqual(r, { full: false, leis: ['NEW', 'RESULTS', 'LATE'] });
   });
 });

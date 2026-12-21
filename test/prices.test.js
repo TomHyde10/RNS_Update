@@ -41,6 +41,7 @@ function fakeStore(closes = [], days = []) {
     saveCloses: async (rows) => { const m = new Map(db.closes.map((r) => [key(r), r])); rows.forEach((r) => m.set(key(r), r)); db.closes = [...m.values()]; return rows.length; },
     saveSplits: async (rows) => { db.splits.push(...rows); return rows.length; },
     markDays: async (ds) => ds.forEach((d) => db.days.add(d)),
+    pointCloses: async (codes, dates) => codes.flatMap((code) => dates.map((asked) => db.closes.filter((r) => r.code === code && r.date <= asked).sort((a, b) => (a.date < b.date ? 1 : -1))[0]).filter(Boolean)),
     bigMoves: async (codes, dates, pct) => db.closes.filter((c) => codes.includes(c.code) && dates.includes(c.date)).filter((c) => {
       const prev = db.closes.filter((p) => p.code === c.code && p.date < c.date).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
       return prev && Math.abs(c.close / prev.close - 1) * 100 >= pct;
@@ -198,5 +199,11 @@ describe('updateFx (ADR-037)', () => {
     assert.equal(r.calls, 2);
     assert.deepEqual(store.db.closes.map((c) => [c.code, c.date, c.close]), [['GBPUSD.FOREX', '2026-12-18', 1.27], ['GBPUSD.FOREX', '2026-12-21', 1.26]]);
     assert.match(r.errors[0], /GBPEUR\.FOREX: HTTP 500/);
+    assert.equal(r.saved, 2);
+    // Next run: GBP/USD has Monday's rate (the last weekday), so only GBP/EUR is asked for again.
+    asked.length = 0;
+    const again = await prices.updateFx({ now: new Date('2026-12-22T13:00:00Z'), get, store });
+    assert.deepEqual(asked, ['eod/GBPEUR.FOREX?from=2026-12-12']);
+    assert.equal(again.calls, 1);
   });
 });
