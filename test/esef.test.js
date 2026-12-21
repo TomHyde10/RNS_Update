@@ -134,6 +134,47 @@ describe('lib/esef.js buildStatements (suffixed pdf2htmlEX, Clarkson FY2021)', (
   });
 });
 
+// A made-up pdf2htmlEX page for three things real filings showed: a private-use glyph standing for "fi" (Eurocell
+// 2022 printed "Gross pro?t"), one number tagged twice with the facts nested (Barratt 2023: profit = total
+// comprehensive income), and a bracket later in a cell that is not the number's sign.
+describe('lib/esef.js buildStatements (made-up converted-PDF page)', () => {
+  const fact = (name, ctx, v) => `<ix:nonFraction name="ifrs-full:${name}" contextRef="${ctx}" unitRef="u1" scale="6" decimals="-5" format="ixt4:num-dot-decimal">${v}</ix:nonFraction>`;
+  const gap = '<span class="_ _1"> </span>';
+  const row = (y, html) => `<div class="t m0 x1 h1 y${y} ff1 fs0">${html}</div>`;
+  const ctx = (id, start, end) => `<xbrli:context id="${id}"><xbrli:entity><xbrli:identifier scheme="http://standards.iso.org/iso/17442">X</xbrli:identifier></xbrli:entity><xbrli:period><xbrli:startDate>${start}</xbrli:startDate><xbrli:endDate>${end}</xbrli:endDate></xbrli:period></xbrli:context>`;
+  // The report is held as UTF-8 bytes read as latin1, as readZip returns it.
+  const report = Buffer.from(`<html><head><style>.x1{left:50px;}${[1, 2, 3, 4, 5].map((y) => `.y${y}{bottom:${600 - 20 * y}px;}`).join('')}</style></head><body>
+<ix:header><ix:resources>${ctx('c1', '2025-01-01', '2025-12-31')}${ctx('c2', '2024-01-01', '2024-12-31')}<xbrli:unit id="u1"><xbrli:measure>iso4217:GBP</xbrli:measure></xbrli:unit></ix:resources></ix:header>
+<div id="pf1" class="pf w0 h0">
+${row(1, `Revenue${gap}${fact('Revenue', 'c1', '100.0')}${gap}${fact('Revenue', 'c2', '90.0')}`)}
+${row(2, `Cost of sales${gap}(${fact('CostOfSales', 'c1', '60.0')})${gap}(${fact('CostOfSales', 'c2', '54.0')})`)}
+${row(3, `Gross pro\uE01Et${gap}${fact('GrossProfit', 'c1', '40.0')}${gap}${fact('GrossProfit', 'c2', '36.0')} (see note)`)}
+${row(4, `Profit for the year${gap}<ix:nonFraction name="ifrs-full:ComprehensiveIncome" contextRef="c1" unitRef="u1" scale="6" decimals="-5" format="ixt4:num-dot-decimal">${fact('ProfitLoss', 'c1', '40.0')}</ix:nonFraction>${gap}${fact('ProfitLoss', 'c2', '36.0')}`)}
+</div></body></html>`, 'utf8').toString('latin1');
+  const loc = (n) => `<link:loc xlink:type="locator" xlink:href="x.xsd#ifrs-full_${n}" xlink:label="${n}"/>`;
+  const pre = [`<link:presentationLink xlink:role="http://www.esma.europa.eu/xbrl/role/all/ifrs-dim_role-310000">${['IncomeStatementAbstract', 'Revenue', 'CostOfSales', 'GrossProfit', 'ProfitLoss', 'ComprehensiveIncome'].map(loc).join('')}${['Revenue', 'CostOfSales', 'GrossProfit', 'ProfitLoss'].map((n, i) => `<link:presentationArc xlink:from="IncomeStatementAbstract" xlink:to="${n}" order="${i + 1}"/>`).join('')}</link:presentationLink>`];
+  const cal = [`<link:calculationLink xlink:role="http://www.esma.europa.eu/xbrl/role/all/ifrs-dim_role-310000">${['Revenue', 'CostOfSales', 'GrossProfit'].map(loc).join('')}<link:calculationArc xlink:from="GrossProfit" xlink:to="Revenue" weight="1"/><link:calculationArc xlink:from="GrossProfit" xlink:to="CostOfSales" weight="-1"/></link:calculationLink>`];
+  let income;
+  const find = (label) => income.lines.find((l) => l.label === label);
+
+  it('reads the income statement, its sums adding up', () => {
+    const b = buildStatements(report, { pre, cal, lab: [] });
+    income = b.statements.income;
+    assert.deepEqual(b.warnings.filter((w) => w.startsWith('Income')), []);
+  });
+
+  it('reads a private-use glyph as the letters that make a word the filing uses', () => {
+    assert.deepEqual(income.lines.map((l) => l.label), ['Revenue', 'Cost of sales', 'Gross profit', 'Profit for the year']);
+    assert.deepEqual(find('Gross profit').sum_of, [0, 1]);
+  });
+
+  it('keeps a number tagged twice, and a bracket after a number does not make it negative', () => {
+    assert.deepEqual(find('Profit for the year').values, [40, 36]);
+    assert.deepEqual(find('Gross profit').values, [40, 36]);
+    assert.deepEqual(find('Cost of sales').values, [-60, -54]);
+  });
+});
+
 // A stored (uncompressed) zip, enough to test readZip.
 function zipOf(files, { deflate = false } = {}) {
   const locals = [];
