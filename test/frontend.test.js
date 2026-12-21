@@ -54,7 +54,6 @@ describe('frontend (browser)', () => {
 
   before(async () => {
     process.env.PORT = String(PORT);
-    process.env.NSM_CACHE_TTL_MINUTES = '0';
     delete process.env.APP_PASSWORD;
     delete process.env.DATABASE_URL;
     global.fetch = async (url, opts) => ({ ok: true, status: 200, json: async () => fakeNsm(JSON.parse(opts.body)) });

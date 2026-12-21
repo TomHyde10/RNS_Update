@@ -3,7 +3,7 @@
 // fake sender instead of real Postgres/Resend/timers.
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { isDue, runDueDigests, runDuePush, computePollIntervalMinutes, MIN_POLL_INTERVAL_MINUTES, DEFAULT_POLL_INTERVAL_MINUTES } = require('../lib/digestScheduler');
+const { isDue, runDueDigests, runDuePush } = require('../lib/digestScheduler');
 
 describe('isDue', () => {
   it('is never due when paused, even if never sent', () => {
@@ -68,45 +68,6 @@ describe('isDue', () => {
   });
 });
 
-describe('computePollIntervalMinutes', () => {
-  it('falls back to the default interval when there are no subscriptions at all', () => {
-    assert.equal(computePollIntervalMinutes([]), DEFAULT_POLL_INTERVAL_MINUTES);
-  });
-
-  it('falls back to the default interval when every subscription is paused', () => {
-    const subs = [{ scheduleType: 'paused' }, { scheduleType: 'paused' }];
-    assert.equal(computePollIntervalMinutes(subs), DEFAULT_POLL_INTERVAL_MINUTES);
-  });
-
-  it('uses the default interval for daily/monthly-only subscribers', () => {
-    const subs = [{ scheduleType: 'daily' }, { scheduleType: 'monthly' }];
-    assert.equal(computePollIntervalMinutes(subs), DEFAULT_POLL_INTERVAL_MINUTES);
-  });
-
-  it('polls at the minimum floor when at least one subscription is "immediate"', () => {
-    const subs = [{ scheduleType: 'daily' }, { scheduleType: 'immediate' }, { scheduleType: 'paused' }];
-    assert.equal(computePollIntervalMinutes(subs), MIN_POLL_INTERVAL_MINUTES);
-  });
-
-  it('ignores paused subscriptions when deciding whether anything is active', () => {
-    const subs = [{ scheduleType: 'paused' }, { scheduleType: 'daily' }];
-    assert.equal(computePollIntervalMinutes(subs), DEFAULT_POLL_INTERVAL_MINUTES);
-  });
-
-  it('polls at the minimum floor when hasPush is true, even with no email subscriptions at all', () => {
-    assert.equal(computePollIntervalMinutes([], true), MIN_POLL_INTERVAL_MINUTES);
-  });
-
-  it('polls at the minimum floor when hasPush is true, even if every email subscription is paused', () => {
-    const subs = [{ scheduleType: 'paused' }];
-    assert.equal(computePollIntervalMinutes(subs, true), MIN_POLL_INTERVAL_MINUTES);
-  });
-
-  it('defaults hasPush to false, keeping existing callers unaffected', () => {
-    assert.equal(computePollIntervalMinutes([]), DEFAULT_POLL_INTERVAL_MINUTES);
-  });
-});
-
 describe('runDueDigests', () => {
   function makeStore(subscriptions) {
     let rows = subscriptions.map((s) => ({ ...s }));
@@ -121,6 +82,19 @@ describe('runDueDigests', () => {
     };
   }
   const noopLog = () => {};
+
+  it('immediate: true runs only "as they occur" subscriptions, false only the scheduled ones (ADR-032)', async () => {
+    const store = makeStore([
+      { id: 1, email: 'a@x', scheduleType: 'immediate', lastSentAt: null },
+      { id: 2, email: 'b@x', scheduleType: 'daily', sendTimeUtc: '00:00', lastSentAt: null },
+    ]);
+    const sentTo = [];
+    const send = async (s) => { sentTo.push(s.id); return { sent: true, count: 1 }; };
+    await runDueDigests({ subscriptionStore: store, sendDigestForSubscription: send, immediate: true, log: noopLog });
+    assert.deepEqual(sentTo, [1]);
+    await runDueDigests({ subscriptionStore: store, sendDigestForSubscription: send, immediate: false, log: noopLog });
+    assert.deepEqual(sentTo, [1, 2]);
+  });
 
   it('does nothing when the store is disabled', async () => {
     const store = makeStore([{ id: '1', email: 'a@b.com', scheduleType: 'daily', sendTimeUtc: '08:00', lastSentAt: null }]);

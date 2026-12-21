@@ -26,7 +26,6 @@ describe('server hardening', () => {
   before(async () => {
     process.env.PORT = String(PORT);
     process.env.APP_PASSWORD = PASSWORD;
-    process.env.NSM_CACHE_TTL_MINUTES = '0'; // every request reaches the fake NSM
     delete process.env.DATABASE_URL;
     delete process.env.APP_URL;
 

@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Scheduled FCA refresh with splash (ADR-031) built and verified on main; awaiting deploy
+**Phase:** Optimisation review fixes (ADR-032) built and verified locally; held, not pushed
 **Last updated:** 2026-12-21
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -156,3 +156,8 @@ Bug: filings list had zero height on history pages with a long key-figures table
 - [x] build_log table, MCP get_build_log, failures not retried
 - [ ] Deploy
 - [x] Builder version, Retry failed, Rebuild with newer builder (ADR-030)
+
+## Optimisation review fixes (2026-12-21, ADR-032)
+- [x] All nine audit findings fixed (see `decisions/sde/optimisation-review.md`); tests and a live local run pass
+- [ ] Held locally with 8567146 and 402ab4b: not pushed until the user says
+- [ ] After deploy: user drops the old `nsm_cache` table once the feed looks right

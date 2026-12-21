@@ -87,7 +87,6 @@ const SHORT_TYPE_LABELS = {
   'geographical distribution': 'Portfolio',
 };
 
-let autoRefreshTimer = null;
 
 
 // Where the watchlist actually lives: 'server' once DATABASE_URL is set on
@@ -219,13 +218,10 @@ function loadSettings() {
     const parsed = raw ? JSON.parse(raw) : {};
     const days = parseInt(parsed.days, 10);
     const categories = Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : DEFAULT_CATEGORIES;
-    const autoRefreshMinutes = [0, 5, 15, 30].includes(parseInt(parsed.autoRefreshMinutes, 10))
-      ? parseInt(parsed.autoRefreshMinutes, 10)
-      : 0;
     const keyword = typeof parsed.keyword === 'string' ? parsed.keyword.trim() : '';
-    return { days: parseDays(days, DEFAULT_DAYS), categories, autoRefreshMinutes, keyword };
+    return { days: parseDays(days, DEFAULT_DAYS), categories, keyword };
   } catch {
-    return { days: DEFAULT_DAYS, categories: DEFAULT_CATEGORIES, autoRefreshMinutes: 0, keyword: '' };
+    return { days: DEFAULT_DAYS, categories: DEFAULT_CATEGORIES, keyword: '' };
   }
 }
 
@@ -709,29 +705,8 @@ function bulkAddCompanies(text, kind = state.kind) {
   return added;
 }
 
-// Shows an OS notification for reports that appeared since the last load,
-// but only when it'd actually add information: the on-screen "NEW" badge
-// already covers a visible tab, so this only fires while the tab is
-// backgrounded, and only if the user opted into auto-refresh (which is what
-// requests notification permission in the first place).
-function notifyNewReports(newReports, settings) {
-  if (!settings.autoRefreshMinutes) return;
-  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-  if (!document.hidden) return;
-
-  const maxIndividual = 3;
-  newReports.slice(0, maxIndividual).forEach((r) => {
-    new Notification(`RNS Update: ${r.company}`, { body: r.title, tag: reportKey(r) });
-  });
-  if (newReports.length > maxIndividual) {
-    new Notification('RNS Update', { body: `+${newReports.length - maxIndividual} more new report(s)` });
-  }
-}
-
 // Real Web Push notifications (lib/webPush.js, lib/pushStore.js,
-// lib/sendPush.js, sw.js) - unlike notifyNewReports() above (which only
-// ever fires while this tab is open, via the plain Notification API), this
-// keeps working with the tab or even the whole browser closed, since
+// lib/sendPush.js, sw.js): this keeps working with the tab or even the whole browser closed, since
 // delivery goes through the browser vendor's own push service and a
 // service worker rather than this page's own JS. One subscription per
 // browser, mirroring whatever companies (loadWatchlist()'s enabled
@@ -1079,7 +1054,6 @@ async function adoptUrlParams() {
       days: Number.isNaN(daysParam) ? settings.days : daysParam,
       categories: categoriesParam.length ? categoriesParam : settings.categories,
       keyword: keywordValue != null ? keywordValue.trim() : settings.keyword,
-      autoRefreshMinutes: settings.autoRefreshMinutes,
     });
   }
 }
@@ -1381,9 +1355,6 @@ const state = { kind: 'trust', trust: null, type: 'all', days: DEFAULT_DAYS, q: 
 const feedData = { filings: [], meta: null, loaded: false, error: null, loading: false };
 const historyData = { lei: null, filings: [], meta: null, loaded: false, error: null, loading: false };
 let seenSet = new Set();
-// Keys that were already unseen at the previous load, so an auto-refresh
-// only raises a browser notification for filings that are genuinely new.
-let previouslyUnseen = null;
 
 function chipFor(category) {
   const c = (category || '').toLowerCase();
@@ -1548,13 +1519,6 @@ async function loadFeed() {
     await refreshSeen();
     Object.assign(feedData, { filings, meta, loaded: true });
     document.getElementById('last-updated').textContent = `Updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-
-    const unseen = filings.filter((f) => isUnseen(f) && !isHiddenRoutine(f));
-    if (previouslyUnseen) {
-      const arrived = unseen.filter((f) => !previouslyUnseen.has(f.key));
-      if (arrived.length) notifyNewReports(arrived, loadSettings());
-    }
-    previouslyUnseen = new Set(unseen.map((f) => f.key));
   } catch (err) {
     if (kind === state.kind) feedData.error = err.message || String(err);
   } finally {
@@ -1580,7 +1544,6 @@ function selectKind(kind) {
 function applyKind() {
   const kind = currentKind();
   Object.assign(feedData, { filings: [], meta: null, loaded: false, error: null });
-  previouslyUnseen = null; // no notification burst for the other kind's backlog
   document.querySelectorAll('#kind-switch button').forEach((btn) => {
     btn.setAttribute('aria-pressed', String(btn.dataset.kind === state.kind));
   });
@@ -2284,36 +2247,6 @@ document.getElementById('watchlist-import-file').addEventListener('change', (e) 
   e.target.value = ''; // allow re-importing the same file again later
 });
 
-function setupAutoRefresh(settings) {
-  if (autoRefreshTimer) {
-    clearInterval(autoRefreshTimer);
-    autoRefreshTimer = null;
-  }
-  if (!settings.autoRefreshMinutes) return;
-  autoRefreshTimer = setInterval(reloadCurrent, settings.autoRefreshMinutes * 60 * 1000);
-}
-
-// Small icon dropdown in the header (top-right) instead of a labelled
-// field inside Search settings - applies immediately on change instead of
-// waiting for that form's Apply button, matching Theme/Diagnostics right
-// next to it.
-function initAutoRefreshControl() {
-  const select = document.getElementById('auto-refresh-select');
-  const settings = loadSettings();
-  select.value = String(settings.autoRefreshMinutes);
-  setupAutoRefresh(settings);
-
-  select.addEventListener('change', () => {
-    const autoRefreshMinutes = parseInt(select.value, 10) || 0;
-    if (autoRefreshMinutes > 0 && typeof Notification !== 'undefined' && Notification.permission === 'default') {
-      Notification.requestPermission();
-    }
-    const newSettings = { ...loadSettings(), autoRefreshMinutes };
-    saveSettings(newSettings);
-    setupAutoRefresh(newSettings);
-  });
-}
-
 // Automatic email digests: unlike the ad-hoc "Send Notification" flow above
 // (one report, typed-in-the-moment email, sent immediately), these are
 // server-side subscriptions - one row per email address, each with its own
@@ -2887,7 +2820,6 @@ setInterval(async () => {
   renderGroupFilterOptions();
   initFeedControls();
   applyKind();
-  initAutoRefreshControl();
   renderAll();
   if (state.trust) loadHistory(state.trust);
   await loadFeed();

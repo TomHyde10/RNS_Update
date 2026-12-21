@@ -624,11 +624,6 @@ async function handleRequest(req, res) {
         const subscription = await pushStore.upsertPushSubscription({ endpoint: sub.endpoint, keys: sub.keys, leis, categories, keyword });
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ subscription }));
-        // Not awaited - see the same call after /api/subscriptions writes
-        // below. A newly-enabled (or newly re-synced) push subscription
-        // should tighten the scheduler's poll cadence right away, not wait
-        // for the next tick to notice it exists.
-        scheduleNextDigestCheck();
       } catch (err) {
         res.writeHead(502, { 'Content-Type': 'application/json' });
         console.error('Failed to save push subscription:', err);
@@ -659,7 +654,6 @@ async function handleRequest(req, res) {
         await pushStore.deletePushSubscription(endpoint);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true }));
-        scheduleNextDigestCheck();
       } catch (err) {
         res.writeHead(502, { 'Content-Type': 'application/json' });
         console.error('Failed to remove push subscription:', err);
@@ -733,11 +727,6 @@ async function handleRequest(req, res) {
         });
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ subscription }));
-        // Not awaited - the response above shouldn't wait on this. Picks
-        // up a newly-created subscription's own schedule immediately
-        // rather than leaving the scheduler on whatever interval it had
-        // computed before this subscription existed.
-        scheduleNextDigestCheck();
       } catch (err) {
         res.writeHead(502, { 'Content-Type': 'application/json' });
         console.error('Failed to save subscription:', err);
@@ -769,10 +758,6 @@ async function handleRequest(req, res) {
         }
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ subscription }));
-        // Not awaited - see the same call in the POST route above. A
-        // schedule change (a new type, a new time, or pausing) should be
-        // reflected in the scheduler's own check cadence right away.
-        scheduleNextDigestCheck();
       } catch (err) {
         res.writeHead(502, { 'Content-Type': 'application/json' });
         console.error('Failed to save subscription:', err);
@@ -856,10 +841,6 @@ async function handleRequest(req, res) {
       await subscriptionStore.deleteSubscription(id);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
-      // Not awaited - see the same call in the POST route above. Removing
-      // the fastest subscriber should let the scheduler relax its cadence
-      // right away too, not just next time it happens to fire.
-      scheduleNextDigestCheck();
     } catch (err) {
       res.writeHead(502, { 'Content-Type': 'application/json' });
       console.error('Failed to delete subscription:', err);
@@ -903,67 +884,28 @@ async function handleRequest(req, res) {
 // send logic lives in
 // lib/digestScheduler.js (unit-tested there against a fake store and
 // sender) - this just supplies the real ones.
-function runDueDigests() {
-  return digestScheduler.runDueDigests({ subscriptionStore, sendDigestForSubscription });
+function runDueDigests(opts) {
+  return digestScheduler.runDueDigests({ subscriptionStore, sendDigestForSubscription, ...opts });
 }
 
-// Same idea as runDueDigests() above, but for Web Push (lib/pushStore.js/
-// lib/sendPush.js) - every push subscription is checked on every tick
-// (there's no per-subscription schedule to be "due" against), so this is
-// unconditional rather than filtered by isDue() the way email's is. See
-// lib/digestScheduler.js's runDuePush().
+// Web Push (lib/pushStore.js/lib/sendPush.js): every push subscription is
+// checked, since there's no per-subscription schedule to be "due" against.
 function runDuePush() {
   return digestScheduler.runDuePush({ pushStore, sendPushForSubscription });
 }
 
-let digestCheckTimer = null;
-
-// The check cadence itself isn't fixed - it's derived from the fastest
-// active subscription (see digestScheduler.computePollIntervalMinutes), so
-// re-run this any time the subscription set might have changed (after
-// create/update/delete, not just once at startup) rather than only ever
-// scheduling the next check from the previous one, which would keep using
-// a since-stale interval until the next tick happens to notice.
-async function scheduleNextDigestCheck() {
-  if (!subscriptionStore.enabled && !pushStore.enabled) return;
-  if (digestCheckTimer) clearTimeout(digestCheckTimer);
-
-  // Independent per-store lookups, run concurrently rather than one after
-  // the other - neither depends on the other's result. Push only needs a
-  // yes/no (hasSubscriptions(), not a full row listing - see
-  // lib/pushStore.js) since computePollIntervalMinutes() below only cares
-  // whether any push subscription exists at all, not what's in them.
-  const [subscriptions, hasPush] = await Promise.all([
-    subscriptionStore.enabled
-      ? subscriptionStore.listSubscriptions().catch((err) => {
-          console.error('Failed to load subscriptions for digest scheduling:', err.message || err);
-          return [];
-        })
-      : Promise.resolve([]),
-    pushStore.enabled
-      ? pushStore.hasSubscriptions().catch((err) => {
-          console.error('Failed to load push subscriptions for digest scheduling:', err.message || err);
-          return false;
-        })
-      : Promise.resolve(false),
-  ]);
-  const intervalMs = digestScheduler.computePollIntervalMinutes(subscriptions, hasPush) * 60 * 1000;
-
-  // unref() so this timer alone can't keep the process alive - in normal
-  // operation the still-listening HTTP server already does that; this
-  // just stops it from being a second, redundant reason to stay up (and
-  // from blocking a clean exit in test/subscriptionsApi.test.js, which
-  // closes the server between test files but has no handle on this timer
-  // to clear otherwise).
-  digestCheckTimer = setTimeout(async () => {
-    await runDueDigests();
-    await runDuePush();
-    scheduleNextDigestCheck();
-  }, intervalMs).unref();
+// ADR-032: new filings only arrive with a refresh, so push and "as they occur" digests run once at the end of
+// each one (refreshFilings). This timer only sends the daily and monthly digests at their times.
+const DIGEST_CHECK_MS = 5 * 60 * 1000;
+function startDigestTimer() {
+  if (!subscriptionStore.enabled) return;
+  runDueDigests({ immediate: false }); // catch up on anything due right after a cold start
+  // unref() so this timer alone can't keep the process alive (or block a test's clean exit).
+  setInterval(() => runDueDigests({ immediate: false }), DIGEST_CHECK_MS).unref();
 }
 
-// ADR-026: cache warm-up at 07:15 and 13:15 UK on weekdays; ESEF statements built at startup and 02:30 UK.
-// BACKGROUND_JOBS=0 turns both off; they never run under node --test (NODE_TEST_CONTEXT).
+// ADR-031: the FCA filing refresh at startup and 07:15 and 13:15 UK on weekdays; ESEF statements built at startup
+// and 02:30 UK. BACKGROUND_JOBS=0 turns both off; they never run under node --test (NODE_TEST_CONTEXT).
 let esefSchedule = null;
 let refreshSchedule = null;
 const allCompanies = async () => (watchlistStore.enabled ? watchlistStore.listCompanies() : watchlist);
@@ -971,7 +913,10 @@ async function refreshFilings(trigger) {
   const leis = (await allCompanies()).map((c) => c.lei);
   const t = Date.now();
   const r = await backgroundJobs.refreshAll({ leis, refreshCompany, trigger });
-  if (r) console.log(`FCA refresh (${trigger}): ${r.companies} companies, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
+  if (!r) return;
+  console.log(`FCA refresh (${trigger}): ${r.companies} companies, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
+  await runDueDigests({ immediate: true });
+  await runDuePush();
 }
 const refreshState = () => ({ ...backgroundJobs.refreshStatus, next: refreshSchedule ? refreshSchedule.next : null });
 let buildNight = null; // set by startBackgroundJobs when builds are on
@@ -1023,11 +968,7 @@ server.listen(PORT, () => {
   // MCP_ALLOW_WRITES (ADR-012): says whether Claude is offered save_figures.
   console.log(`MCP figure saving: ${mcpServer.writesAllowed() ? 'on' : 'off'}${mcpServer.writesAllowed() && !figuresStore.enabled ? ' (but no DATABASE_URL)' : ''}`);
   startBackgroundJobs();
-  if (subscriptionStore.enabled || pushStore.enabled) {
-    runDueDigests(); // catch up on anything due right after a cold start
-    runDuePush();
-    scheduleNextDigestCheck();
-  }
+  startDigestTimer();
 });
 
 // Not used by the app itself (nothing else requires this file) - only so

@@ -185,10 +185,6 @@ encrypted `v` token still open: their companies are added to your watchlist
 
 - **Notifications**: [automatic email digests](#automatic-email-digests).
 - **Push notifications: on/off**: see [Push notifications](#push-notifications).
-- **Auto-refresh**: reload every 5, 15 or 30 minutes while the tab is open.
-  If the browser allows notifications, a newly arrived filing raises one
-  while the tab is in the background. This is the plain browser
-  `Notification`, so it stops when the tab closes.
 - **Theme**: Auto, Light or Dark.
 - **RSS feed**: `/api/feed` for the current view (trusts, period and chip;
   All and Other both give every type). Paste it into a feed reader
@@ -224,8 +220,7 @@ own requirements:
 | | Fires | Needs | Works with the tab/browser closed? |
 |---|---|---|---|
 | [Automatic email digests](#automatic-email-digests) | On a schedule you set | `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM`, `DATABASE_URL` | Yes — `server.js` only |
-| [Push notifications](#push-notifications) | The moment something new matches | `DATABASE_URL`, VAPID keys | Yes — `server.js` only |
-| Auto-refresh (see [the menu](#the-menu)) | While polling | Nothing | No — stops when the tab closes |
+| [Push notifications](#push-notifications) | After each FCA refresh that finds something new | `DATABASE_URL`, VAPID keys | Yes — `server.js` only |
 
 ### Automatic email digests
 
@@ -252,11 +247,11 @@ backlog.
 This needs `DATABASE_URL` — subscriptions live in Postgres
 (`lib/subscriptionStore.js`), not `localStorage`, because a subscription
 has to survive process restarts and free-tier spin-downs to mean anything
-as "automatic". `server.js` runs a self-rescheduling loop
-(`lib/digestScheduler.js`'s `runDueDigests()`, driven from `server.js`)
-that checks every 5 minutes normally, or every minute while any
-subscription is set to "as they occur" — the same loop also drives [push
-notifications](#push-notifications), so both tighten their cadence together. Without
+as "automatic". New filings only arrive with an FCA refresh (ADR-031), so
+"as they occur" digests and [push notifications](#push-notifications) are
+checked once at the end of each refresh; daily and monthly digests are
+checked every 5 minutes (`lib/digestScheduler.js`'s `runDueDigests()`,
+driven from `server.js`, ADR-032). Without
 `DATABASE_URL`, the Notifications overlay explains that a database is
 needed and `/api/subscriptions` is a no-op.
 
@@ -268,8 +263,7 @@ process is back (it catches up on anything due at startup).
 ### Push notifications
 
 The **Push** button (header, next to Diagnostics) turns on real
-browser/OS push notifications — the actual fix for auto-refresh's
-tab-must-stay-open limitation. It goes through a service worker (`sw.js`)
+browser/OS push notifications. It goes through a service worker (`sw.js`)
 and the browser vendor's own push service, so it keeps working with this
 site closed entirely.
 
@@ -355,7 +349,7 @@ question, and each degrading gracefully with a clear explanation when
 
 | Feature | Table | Falls back to |
 |---|---|---|
-| [NSM cache](#the-persistent-nsm-cache) | `nsm_cache` | An in-memory `Map`, wiped on restart |
+| [NSM cache](#the-persistent-nsm-cache) | `nsm_filings`, `nsm_refresh` | An in-memory `Map`, wiped on restart |
 | [Shared watchlist](#the-shared-watchlist) | `watchlist_companies` | That browser's own `localStorage` |
 | [Key figures](#key-figures) | `filing_figures` | Not available (tools say so; page hides the section) |
 | [Shared "seen" tracking](#shared-seen-tracking) | `seen_reports` | That browser's own `localStorage` |
@@ -377,16 +371,15 @@ and reloads its data afterwards. Everything else (the feed, one company's
 page, digests, push, RSS, MCP) reads the cache as it is. A company added on
 the page or by MCP `add_company` is fetched at once; any company still not
 cached when asked for is fetched then. If the FCA throttles the refresh
-(403, 429 or 5xx after many searches), every FCA request pauses and the page
+(403 or 429 after many searches), every FCA request pauses and the page
 is tried again after 15 s, 30 s, 1 min and 2 min before the company counts
-as failed; the Background jobs panel lists why companies failed. `GET /api/refresh` gives the refresh
+as failed. A timeout or 5xx is an outage, not throttling: that company fails
+at once; the Background jobs panel lists why companies failed. `GET /api/refresh` gives the refresh
 status; the Background jobs panel shows it too. The startup statement build
 waits for the startup refresh.
 
-**Memory**: with `DATABASE_URL`, memory holds only the most recently used
-companies' filings (up to 20,000, about 25 MB); the rest are read back from
-Postgres when asked for. Without a database, memory is the only copy and
-holds everything.
+**Memory**: with `DATABASE_URL`, filings aren't held in memory; each request reads its date window from
+Postgres (ADR-032). Without a database, memory is the only copy and holds everything.
 
 **Background jobs** (`lib/backgroundJobs.js`, UK time):
 - **FCA filing refresh**, at startup and 07:15 and 13:15 on weekdays (above).
@@ -404,27 +397,25 @@ once across the whole server (`NSM_CONCURRENCY` in `lib/fetchReports.js`);
 the rest queue. A large watchlist therefore refreshes in waves instead of
 sending hundreds of searches to the FCA at the same moment.
 
-Each watched company's raw NSM results are cached until the next refresh (`fetchForLeiCached()` in
-`lib/fetchReports.js`) — see [the NSM section](#api-integration-notes-the-nsm-search)
-for exactly how. By default this cache is an in-memory `Map`, which is
-wiped every time the process restarts (every redeploy), so the next
-request would otherwise hit NSM once per watched company all at once.
+Each watched company's NSM filings are cached until the next refresh, one row per filing (ADR-032,
+`lib/cacheStore.js`) — see [the NSM section](#api-integration-notes-the-nsm-search) for how they're fetched.
+Without `DATABASE_URL` the cache is an in-memory `Map`, wiped every time the process restarts (every
+redeploy), so the startup refresh fetches every company's 8 years again.
 
-Setting `DATABASE_URL` makes `lib/cacheStore.js` store the same cache in
-Postgres instead (`nsm_cache`: `lei` primary key, `items` JSONB, `size`,
-`fetched_at`, created automatically). A Postgres outage or bad connection
-string doesn't break report loading — a failed cache read/write is logged
-and treated as a cache miss, falling through to a fresh NSM fetch.
+Setting `DATABASE_URL` keeps it in Postgres instead, created automatically:
+`nsm_filings` (`lei`, `key`, `filed_at`, `item` JSONB; one row per filing) and `nsm_refresh` (`lei`, `size`,
+`fetched_at`: how deep and how recently each company was fetched). A page asks for its companies' filings
+inside its date window in one query, so a week's feed reads a week of rows however long the history.
 
 What reaches the FCA, per company:
-- **Within the TTL:** nothing; answered from memory.
-- **After the TTL, or after a restart:** one small request for the newest
-  filings, merged into the saved history. If nothing new came back, only
-  `fetched_at` is updated, so years of saved filings aren't rewritten every
-  ten minutes.
-- **A longer period than ever fetched for that company:** one full fetch
-  back to the new start, a few pages of 1,000, then saved. MCP searches of
-  up to 5 years fill the same cache, so the page reuses what Claude fetched.
+- **A page, digest, push check or MCP search:** nothing, once the company is cached. A company never
+  cached is fetched (its 8 years) the first time it's asked for.
+- **A refresh:** one small request for the newest filings; only new or changed ones are written. A company
+  never cached (or cached shallower) gets one full fetch, a few pages of 1,000.
+
+The old `nsm_cache` table (one JSON array per company) is copied across, one company at a time, the first
+time each company is asked for after the ADR-032 deploy, then never read again. Once the deploy is confirmed
+it can be dropped by hand: `DROP TABLE IF EXISTS nsm_cache;`.
 
 This is a plain `pg.Pool` connection over TLS with the server's certificate
 verified by default. If your provider's certificate isn't in Node's
@@ -492,7 +483,6 @@ section for full setup steps. Any of these can also be provided as a
 | `VIEW_TOKEN_SECRET` | [Encrypted view links](#encrypted-view-links) | ≥ 32 characters. |
 | `DATABASE_URL` | [Persistent cache, shared watchlist/seen tracking](#sharing-data-across-browsers-and-devices-postgres), [automatic digests](#automatic-email-digests), [push](#push-notifications) | Postgres connection string. |
 | `DATABASE_SSL_CA`, `DATABASE_SSL_VERIFY` | — | Only if your Postgres provider's TLS cert isn't in Node's default trust store. |
-| `NSM_CACHE_TTL_MINUTES` | — | Leave unset (ADR-031: readers never refresh). If set, readers refresh entries older than this many minutes; tests set `0`. |
 | `BACKGROUND_JOBS` | — | `0` turns off the FCA filing refresh and the ESEF statements build (ADR-026, ADR-031). |
 | `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM` | [Automatic email digests](#automatic-email-digests) | Resend account + verified sender. |
 | `NOTIFY_EMAIL_TO` | Email recipient fallback | Required if `APP_PASSWORD` is unset. |
@@ -818,8 +808,8 @@ Backups use the Northflank Postgres addon's own scheduled backups (addon →
 
 What's worth protecting: `watchlist_companies`, `filing_figures`,
 `notification_subscriptions`, `push_subscriptions` and `seen_reports`.
-`filing_figures` can't be rebuilt without re-running Claude's extraction. `nsm_cache` rebuilds itself from
-NSM, so losing it only costs a slower first load.
+`filing_figures` can't be rebuilt without re-running Claude's extraction. `nsm_filings` and `nsm_refresh`
+rebuild themselves from NSM, so losing them only costs a slower first refresh.
 
 To run SQL against the addon by hand, forward it with the Northflank CLI
 (`northflank forward addon --projectId <project> --addonId <addon>`, also
@@ -838,8 +828,8 @@ automatic email digest system end to end, including the push-notification
 scheduler that shares its check loop:
 
 - `test/digestScheduler.test.js` — the due-check/send loop for both email
-  (`runDueDigests`) and push (`runDuePush`), plus the poll-interval logic,
-  against a fake in-memory store and a fake sender. No network, no
+  (`runDueDigests`, including the "as they occur" split) and push
+  (`runDuePush`), against a fake in-memory store and a fake sender. No network, no
   database.
 - `test/sendDigest.test.js` — digest-window calculation, per-company/
   per-category matching (including the keyword-filter OR-relationship),
@@ -904,9 +894,6 @@ Dockerfile, .dockerignore       Fallback build path for Northflank (or anywhere 
 
 ## Known limitations
 
-- **Auto-refresh's own in-tab notifications only run while the tab is
-  open** — see [Notifications](#notifications) for the three alternatives
-  that don't (RSS, email digests and Push).
 - **Push notifications need both a database and a VAPID key pair** —
   without either, the Push button never appears rather than failing when
   clicked. Like automatic digests, the scheduler that checks and sends

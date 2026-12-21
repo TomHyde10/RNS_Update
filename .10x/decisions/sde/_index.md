@@ -35,3 +35,4 @@
 - [esef-memory](esef-memory.md) — stream-inflate ESEF reports; build peak 340 -> 168 MB; queue covers get_document
 - [refresh-memory](refresh-memory.md) — bounded NSM memory cache, refresh progress in panel, interrupted rebuilds finish
 - [scheduled-refresh](scheduled-refresh.md) — one scheduled FCA refresh, splash screen (ADR-031)
+- [optimisation-review](optimisation-review.md) — audit fixes 1-9: filing-row cache, alerts after refresh, retry 403/429 only (ADR-032)

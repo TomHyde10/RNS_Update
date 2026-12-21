@@ -33,6 +33,8 @@ describe('MCP find_company / add_company (ADR-025)', () => {
       const { Pool } = require('pg');
       const pool = new Pool({ connectionString: TEST_DATABASE_URL });
       await pool.query('DELETE FROM watchlist_companies WHERE lei = $1', [TSCO]);
+      await pool.query('DELETE FROM nsm_filings WHERE lei = $1', [TSCO]);
+      await pool.query('DELETE FROM nsm_refresh WHERE lei = $1', [TSCO]);
       await pool.end();
     }
   });
