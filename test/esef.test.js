@@ -87,17 +87,19 @@ describe('lib/esef.js buildStatements (converted-PDF layout, Tesco FY2022/23)', 
 });
 
 // A stored (uncompressed) zip, enough to test readZip.
-function zipOf(files) {
+function zipOf(files, { deflate = false } = {}) {
   const locals = [];
   const central = [];
   let offset = 0;
   for (const [name, text] of Object.entries(files)) {
-    const data = Buffer.from(text);
+    const raw = Buffer.from(text);
+    const data = deflate ? require('zlib').deflateRawSync(raw) : raw;
+    const method = deflate ? 8 : 0;
     const n = Buffer.from(name);
     const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(0, 8); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(data.length, 22); local.writeUInt16LE(n.length, 26);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(method, 8); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(raw.length, 22); local.writeUInt16LE(n.length, 26);
     const dir = Buffer.alloc(46);
-    dir.writeUInt32LE(0x02014b50, 0); dir.writeUInt16LE(0, 10); dir.writeUInt32LE(data.length, 20); dir.writeUInt32LE(data.length, 24); dir.writeUInt16LE(n.length, 28); dir.writeUInt32LE(offset, 42);
+    dir.writeUInt32LE(0x02014b50, 0); dir.writeUInt16LE(method, 10); dir.writeUInt32LE(data.length, 20); dir.writeUInt32LE(raw.length, 24); dir.writeUInt16LE(n.length, 28); dir.writeUInt32LE(offset, 42);
     locals.push(local, n, data);
     central.push(dir, n);
     offset += 30 + n.length + data.length;
@@ -109,15 +111,27 @@ function zipOf(files) {
 }
 
 describe('lib/esef.js readZip', () => {
-  it('returns the report and each kind of linkbase', () => {
-    const z = readZip(zipOf({ 'x/reports/r.xhtml': '<html/>', 'x/a_pre.xml': 'P', 'x/a_cal.xml': 'C', 'x/a_lab-en.xml': 'L', 'x/a_def.xml': 'D' }));
+  it('returns the report and each kind of linkbase', async () => {
+    const z = await readZip(zipOf({ 'x/reports/r.xhtml': '<html/>', 'x/a_pre.xml': 'P', 'x/a_cal.xml': 'C', 'x/a_lab-en.xml': 'L', 'x/a_def.xml': 'D' }));
     assert.equal(z.report, '<html/>');
     assert.deepEqual([z.pre, z.cal, z.lab], [['P'], ['C'], ['L']]);
   });
 
-  it('refuses a zip with no report, and non-zip data', () => {
-    assert.throws(() => readZip(zipOf({ 'a_pre.xml': 'P' })), /No inline XBRL report/);
-    assert.throws(() => readZip(Buffer.from('not a zip at all, just text')), /Not a zip/);
+  it('cuts embedded images out while inflating, across chunk boundaries', async () => {
+    // Many images, so some ";base64," markers and payloads straddle the inflater's chunks.
+    const parts = [];
+    for (let i = 0; i < 400; i++) parts.push(`<p>${i}</p><img src="data:image/png;base64,${'QUJD'.repeat(50 + (i % 97))}=="/>`);
+    const report = `<html>${parts.join('')}</html>`;
+    const want = report.replace(/;base64,[A-Za-z0-9+/=]*/g, ';base64,');
+    for (const deflate of [false, true]) {
+      const z = await readZip(zipOf({ 'x/reports/r.xhtml': report }, { deflate }));
+      assert.equal(z.report, want);
+    }
+  });
+
+  it('refuses a zip with no report, and non-zip data', async () => {
+    await assert.rejects(() => readZip(zipOf({ 'a_pre.xml': 'P' })), /No inline XBRL report/);
+    await assert.rejects(() => readZip(Buffer.from('not a zip at all, just text')), /Not a zip/);
   });
 
   it('only treats FCA .zip links as ESEF', () => {

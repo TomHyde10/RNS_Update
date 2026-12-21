@@ -19,5 +19,5 @@
 - shortcut: trailing 1–2 digit note numbers are stripped from converted-PDF labels (word-spaced, no tag); a real label
   ending in a small number would lose it.
 - shortcut: text inside pdf2htmlEX clip boxes (class `c`) is skipped (box-relative positions).
-- Peak memory per build 120–340 MB (Shell 2025 zip 57 MB is the largest seen). Not optimised.
+- Peak memory per build 120–340 MB (Shell 2025 zip 57 MB is the largest seen). Reduced 2026-12-21 to 86–168 MB (see esef-memory.md).
 - Half-year interims filed under "Miscellaneous" are not in the plan (noted in the tool description).

@@ -3,7 +3,7 @@
 From `/code-review high` over the session's code. Six findings fixed:
 
 1. **One ESEF build at a time.** `mcpServer.buildEsef` goes through a one-slot promise queue, so Claude's
-   `build_statements` and the background runs never hold two ~350 MB builds at once.
+   `build_statements` and the background runs never hold two builds at once. (Lock moved into `readEsef` in esef-memory.md, which also covers get_document.)
 2. **Page saves no longer delete MCP-added companies.** `PUT /api/companies` takes `removed` (LEIs the page
    removed since its last save); `watchlistStore.saveCompanies(companies, removed)` upserts and deletes only those.
    No `removed` keeps the old full replace.
