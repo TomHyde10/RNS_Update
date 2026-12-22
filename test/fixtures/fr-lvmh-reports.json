@@ -1,5 +1,5 @@
 {
- "total_count": 4,
+ "total_count": 5,
  "links": [
   {
    "rel": "self",
@@ -275,6 +275,58 @@
      "type_d_information_nouveau": "Informations réglementées périodiques",
      "type_of_information_ancien": null,
      "type_of_information_nouveau": "Periodic regulated information",
+     "code_isin_nom_sc": "LVMH MOET HENNESSY-LOUIS VUITTON (FR0000121014)"
+    }
+   }
+  },
+  {
+   "record": {
+    "id": "97d49598ecad7e1ce783a888d89808d15cc5610f",
+    "timestamp": "2026-07-10T15:04:00Z",
+    "size": 833,
+    "fields": {
+     "uin_ver_fin": "FI_v1.1_20120515",
+     "uin_ver_lov": "LV_01.09_20180501",
+     "uin_idt_uin": "622038_20260331",
+     "uin_dat_amf": "2026-03-31T14:26:22+00:00",
+     "uin_dat_mar": "8887-12-31T22:00:00+00:00",
+     "filename": "Nouveau",
+     "identificationdiffuseur_idi_cod_dif": "156",
+     "identificationsociete_iso_nom_soc": "LVMH MOET HENNESSY-LOUIS VUITTON",
+     "identificationsociete_iso_cd_amf": null,
+     "identificationsociete_iso_url_irg": null,
+     "identificationsociete_iso_pay_ss": "FR",
+     "identificationsociete_iso_cd_isi": "FR0000121014",
+     "identificationsociete_iso_url_int": null,
+     "identificationsociete_iso_url_log": null,
+     "identificationsociete_iso_cd_lei": "IOG4E947OATN0KJYSD45",
+     "fichierdecontenu_inf_fic_nom": "156/8888/01/FC156622038_20260331.xbri",
+     "informationdeposee_inf_dat_emt": "2026-03-31T14:26:22+00:00",
+     "informationdeposee_inf_tit_inf": "LVMH Document d'enregistrement Universel 2025",
+     "informationdeposee_inf_stp_pri": "300005",
+     "informationdeposee_inf_cod_dif": "OPT",
+     "informationdeposee_inf_stp_inf": "[\"300005\", \"003000\"]",
+     "informationdeposee_inf_lst_dif": [
+      "AMF"
+     ],
+     "informationdeposee_inf_lng_inf": "Français",
+     "identificationsociete_iso_code_tkr_iso_cd_mch": "99",
+     "identificationsociete_iso_code_tkr_iso_cd_tkr": "MC",
+     "informationdeposee_inf_upg_inf_inf_upg_rel": null,
+     "informationdeposee_inf_upg_inf_inf_upg_sts": "NEW",
+     "url_de_recuperation": "https://fr.ftp.opendatasoft.com/datadila/INFOFI/156/8888/01/FC156622038_20260331.xbri",
+     "timezone_uin_dat_amf": "02:00",
+     "cac40": "1",
+     "name_cac40": "LVMH",
+     "type_d_information": "Information sur opération",
+     "sous_type_d_information": "Document de référence",
+     "type_of_information": "Information sur opérationEN",
+     "subtype_of_information": "Registration document",
+     "type_informationn": "Information sur opération>Document de référence",
+     "type_d_information_ancien": null,
+     "type_d_information_nouveau": "Information sur opération",
+     "type_of_information_ancien": null,
+     "type_of_information_nouveau": "Information sur opérationEN",
      "code_isin_nom_sc": "LVMH MOET HENNESSY-LOUIS VUITTON (FR0000121014)"
     }
    }

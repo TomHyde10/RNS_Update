@@ -815,16 +815,17 @@ collected: national filings are likely to start there from about July 2026.
 
 **Adding a company** is done through Claude, not the page: `find_company`
 with `country` `FR` or `NL`, confirm the match, then `add_company` with the
-`lei`, `country` and `source_id`. No company is matched on its name alone.
+`lei`, `country` and `source_id` (France: the share's ISIN, or the AMF's company ID; ADR-047). No company is matched on
+its name alone.
 The page lists European companies and their filings like any other.
 
 | | France: AMF | France: info-financiere | Netherlands: AFM |
 |---|---|---|---|
-| Used for | Universal registration documents (the annual report of most large companies) | Half-year reports, and annual reports filed there | Annual and half-year reports |
+| Used for | Registration documents, for companies added with an AMF ID: it also has them as PDFs | Every annual and half-year report | Annual and half-year reports |
 | Address | `bdif.amf-france.org/back/api/v1/informations` | `www.info-financiere.gouv.fr/api/explore/v2.0`, dataset `flux-amf-new-prod` | `www.afm.nl/export.aspx` (XML), then each filing's page |
 | Status | The site's own search; public but undocumented, so it could change | Official open API | Official export |
 | Documents from | `bdif.amf-france.org` | `fr.ftp.opendatasoft.com` | `www.afm.nl` |
-| Matched on | AMF company ID | LEI | Exact filed name; the LEI is checked against the company's latest ESEF package when it is added |
+| Matched on | AMF company ID | LEI, or the share's ISIN: about 1 report in 11 has no LEI | Exact filed name; the LEI is checked against the company's latest ESEF package when it is added |
 | Period end | Not given | Not given | From an ESEF file's name, else not given |
 | Language | Given | Given | Not given |
 
@@ -850,13 +851,15 @@ The page lists European companies and their filings like any other.
 - One request at a time per site, a second apart, at most 3 attempts, with an
   honest User-Agent (`lib/politeFetch.js`). A document read once is kept in
   the `eu_documents` table and not downloaded again.
+- A scheduled refresh asks info-financiere once for the last few days of all French reports, however many companies are
+  watched. A company's first fetch, and one with an AMF ID, asks on its own.
 - Needs `DATABASE_URL`, like the shared watchlist.
 - LVMH files its audited annual accounts under the half-year code every
   year, so filings called "consolidated financial statements" are given as
   annual, unless the title mentions a half-year.
 - French notices that a report is available elsewhere are left out: they
   carry no report.
-- A registration document is listed twice: its ESEF package (figures) and its
+- A registration document is an ESEF package (figures only). With an AMF ID it is listed twice, the second its
   PDF (text). Amendments to one are not included.
 - The AFM and AMF give no time zone; their times are read as local.
 - Statements, factors, prices and nightly builds stay UK only.

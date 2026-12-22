@@ -6,3 +6,4 @@ Built as ADR-041. Changes from the first plan: the AMF search answers per compan
 - Limits: a company removed on the page and added again there becomes a UK one; add it back through add_company.
 - AFM document links carry a token; unchanged across fetches the same day, not tested over weeks. A dead one gives an error, never a wrong document.
 - 2026-12-22: the Filings page has a UK / EU menu (`market=eu`), UK by default; Companies' New list and company pages still show both.
+- 2026-12-22, ADR-047: France matched on LEI or ISIN, one shared query per refresh. The Data integrity window's "No ticker" list is UK companies only.
