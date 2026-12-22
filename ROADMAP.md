@@ -244,6 +244,9 @@ changing forecasts. That is weaker, and the page must not call it estimate revis
 
 ### Stage 10: Test it, then the top-down scores
 
+- [x] **10.0** Wrong dividends from EODHD put right from the announcements: Antofagasta (all since 2022), British Land (three),
+      Investec (one stored twice) and Lancashire (one). The list is `DIVIDEND_FIXES` in `lib/priceStore.js`. Still by hand: check
+      each held company's new dividend, and Antofagasta's, against its announcement.
 - [ ] **10.1** The owner checks the de-listed list and switches it on. Then the whole process quarter by quarter, after costs,
       against the All-Share fund and an equal-weight portfolio of every eligible company. About 16 quarters, without past
       revisions: enough to find something broken, not to prove an edge.
