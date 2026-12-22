@@ -160,6 +160,8 @@ describe('lib/factors.js helpers', () => {
     assert.equal(columnFor([{ label: '2025 · Before', period_end: '2025' }, { label: '2025', period_end: '2025' }], '2025'), 1);
     assert.equal(columnFor([{ label: '2025 · Total', period_end: '2025' }], '2025'), 0);
     assert.equal(columnFor([{ label: 'a · x', period_end: '2025' }, { label: 'b · y', period_end: '2025' }], '2025'), -1);
+    const both = [{ label: '12 months to 2025', period_start: '2024', period_end: '2025' }, { label: 'At 2025', period_start: null, period_end: '2025' }];
+    assert.deepEqual([columnFor(both, '2025', 'balance'), columnFor(both, '2025', 'income')], [1, 0]);
   });
 
   it('returns null for a return with no earlier close', () => {

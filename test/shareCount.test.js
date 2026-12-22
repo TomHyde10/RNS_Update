@@ -47,6 +47,17 @@ describe('lib/factors.js with a share count', () => {
     assert.deepEqual(epsOf(checkedLines(lines(75), undefined).rows), [75]);
   });
 
+  it('checks continuing EPS against continuing profit (Smiths Group 2026, with a business sold)', () => {
+    const [profit, eps] = lines(0);
+    const at = (row, line) => ({ ...row, line });
+    const share = (concept, v) => at(eps, { concept, values: [v * 100], per_share: { currency: 'GBP', values: [v] } });
+    const smiths = (continuing) => [at(profit, { concept: CONCEPTS.profitTotal, values: [1972] }), at(profit, { concept: CONCEPTS.profitContinuing, values: [157] }), share(CONCEPTS.eps, 6.288), share(CONCEPTS.epsContinuing, continuing)];
+    const of = (rows, count2 = { ...count, shares: 268977294 }) => { const r = checkedLines(rows, count2); return [r.rows.filter((x) => x.line.per_share).map((x) => x.line.per_share.values[0]), r.conflict]; };
+    assert.deepEqual(of(smiths(0.495)), [[6.288, 0.495], false]);
+    assert.deepEqual(of(smiths(49.5)), [[6.288, 0.495], false], 'in pence');
+    assert.deepEqual(of(smiths(0.495).filter((r) => r.line.concept !== CONCEPTS.profitContinuing)), [[6.288, 0.495], false], 'its own profit untagged: left alone');
+  });
+
   it('allows for a split between the report and the count', () => {
     const splits = [{ date: '2026-08-01', ratio: 10 }];
     assert.deepEqual(epsOf(checkedLines(lines(50), count, splits).rows), [50]); // 100m shares then
