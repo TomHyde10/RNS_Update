@@ -7,7 +7,7 @@ def sim(a,b):
 eq=lambda a,b:a==b or (a is not None and b is not None and abs(a-b)<1e-6)
 z=lambda v:0 if v is None else v          # blank and dash count as the same
 def colmap(R,S,nr,ns):
-    # each reader column -> the second_read column sharing most rows' values
+    # each reader column -> the sonnet column sharing most rows' values
     m=[]; 
     for c in range(nr):
         sc=[]
@@ -37,7 +37,7 @@ def align(R,S,m):
 tot=C.Counter(); per={}
 R0=B+'run/'; import sys
 MAP={}
-for m in glob.glob(R0+'blind/a*.map'):
+for m in glob.glob(R0+'blind/[ab]*.map'):
     for s0,i in json.load(open(m)).items():
         p=m[:-4]+'/answers/'+s0+'.json'
         if os.path.exists(p): MAP[i]=p
@@ -50,24 +50,24 @@ for n in sorted(MAP):
         m=colmap(R,S,len(st['columns']),len(a['columns'])); al,cols=align(R,S,m)
         if W.get('scale')!=a['scale']: rows.append((k,'SCALE',W.get('scale'),a['scale']))
         un=[c for c in range(len(a['columns'])) if c not in [d for _,d in cols]]
-        if un: rows.append((k,'COLUMN ONLY SECOND READ',[a['columns'][c] for c in un]))
+        if un: rows.append((k,'COLUMN ONLY SONNET',[a['columns'][c] for c in un]))
         if None in m: rows.append((k,'COLUMN ONLY READER',[st['columns'][i].get('label') for i,x in enumerate(m) if x is None]))
         for r,s in al:
             if r and s:
                 p=[(z(r['values'][c]),z(s['values'][d]) if d<len(s['values']) else 0) for c,d in cols]; t['values']+=len(p); t['rows']+=1
                 bad=[(x,y) for x,y in p if not eq(x,y)]
                 if not bad: t['match']+=1
-                elif all(eq(abs(x),abs(y)) for x,y in bad): t['sign']+=1; rows.append((k,'SIGN',r['label'],'reader',[x for x,_ in p],'second_read',s['label'],[y for _,y in p]))
-                else: t['value']+=1; rows.append((k,'VALUE',r['label'],'reader',[x for x,_ in p],'second_read',s['label'],[y for _,y in p]))
+                elif all(eq(abs(x),abs(y)) for x,y in bad): t['sign']+=1; rows.append((k,'SIGN',r['label'],'reader',[x for x,_ in p],'sonnet',s['label'],[y for _,y in p]))
+                else: t['value']+=1; rows.append((k,'VALUE',r['label'],'reader',[x for x,_ in p],'sonnet',s['label'],[y for _,y in p]))
                 ps=(r.get('per_share') or {}).get('values')
                 if ps and a.get('eps_unit') in UNIT:
                     for c,d in cols:
                         y=s['values'][d] if d<len(s['values']) else None
-                        if ps[c] and y and abs(abs(ps[c])/(abs(y)/UNIT[a['eps_unit']])-1)>.02: t['eps']+=1; rows.append((k,'EPS UNIT',r['label'],'reader',ps[c],'second_read',y,a['eps_unit'])); break
+                        if ps[c] and y and abs(abs(ps[c])/(abs(y)/UNIT[a['eps_unit']])-1)>.02: t['eps']+=1; rows.append((k,'EPS UNIT',r['label'],'reader',ps[c],'sonnet',y,a['eps_unit'])); break
                 if norm(r['label']) and norm(s['label']) and sim(r['label'],s['label'])<.2: t['label']+=1; rows.append((k,'LABEL',r['label'],'|',s['label'],[y for _,y in p]))
                 if s.get('unsure'): t['unsure']+=1
             elif r: t['only_reader']+=1; rows.append((k,'ONLY READER',r['label'],r['values']))
-            else: t['only_second_read']+=1; rows.append((k,'ONLY SECOND READ',s['label'],s['values']))
+            else: t['only_sonnet']+=1; rows.append((k,'ONLY SONNET',s['label'],s['values']))
     per[n]=t; RES[n]=dict(t=t,rows=rows,problem=A.get('problem')); tot+=t
     print('##',n,dict(t))
     for r in rows: print('   ',*r)

@@ -1,10 +1,10 @@
-"""Figures second reader read that appear nowhere in the saved statement (signed), and the reverse. Row splits do not count."""
+"""Figures Sonnet read that appear nowhere in the saved statement (signed), and the reverse. Row splits do not count."""
 import json,glob,collections
 R='/tmp/claude-0/s/367161095277/scratchpad/run/'
 M=json.load(open(R+'progress.json')); out={}
 def cnt(ls,k=1): return collections.Counter(round(v*k,4) for l in ls for v in l['values'] if isinstance(v,(int,float)) and v)
 n=collections.Counter()
-for m in sorted(glob.glob(R+'blind/a*.map')):
+for m in sorted(glob.glob(R+'blind/[ab]*.map')):
     for s,i in json.load(open(m)).items():
         try: A=json.load(open(m[:-4]+f'/answers/{s}.json'))
         except FileNotFoundError: continue

@@ -1,0 +1,7558 @@
+{
+"DLN_2025-2916#1": {
+"id": "DLN_2025_NI-000142916",
+"statement": "income",
+"row": "Net property and other income",
+"app": [
+0,
+198.3
+],
+"sonnet": [
+199.6,
+198.3
+],
+"verdict": "sonnet",
+"printed": [
+199.6,
+198.3
+],
+"note": ""
+},
+"DLN_2025-2916#2": {
+"id": "DLN_2025_NI-000142916",
+"statement": "income",
+"row": "Administrative expenses",
+"app": [
+0,
+-41.1
+],
+"sonnet": [
+-39.1,
+-41.1
+],
+"verdict": "sonnet",
+"printed": [
+-39.1,
+-41.1
+],
+"note": ""
+},
+"DLN_2025-2916#3": {
+"id": "DLN_2025_NI-000142916",
+"statement": "balance",
+"row": "Investment property",
+"app": [
+0,
+4670.1
+],
+"sonnet": [
+4828.6,
+4670.1
+],
+"verdict": "sonnet",
+"printed": [
+4828.6,
+4670.1
+],
+"note": ""
+},
+"DLN_2025-2916#4": {
+"id": "DLN_2025_NI-000142916",
+"statement": "balance",
+"row": "Property, plant and equipment",
+"app": [
+0,
+52
+],
+"sonnet": [
+68.1,
+52.0
+],
+"verdict": "sonnet",
+"printed": [
+68.1,
+52.0
+],
+"note": ""
+},
+"DLN_2025-2916#5": {
+"id": "DLN_2025_NI-000142916",
+"statement": "balance",
+"row": "Pension scheme surplus",
+"app": [
+0,
+1.8
+],
+"sonnet": [
+1.8,
+1.8
+],
+"verdict": "sonnet",
+"printed": [
+1.8,
+1.8
+],
+"note": ""
+},
+"DLN_2025-2916#6": {
+"id": "DLN_2025_NI-000142916",
+"statement": "balance",
+"row": "Provisions",
+"app": [
+0,
+0.4
+],
+"sonnet": [
+0.4,
+0.4
+],
+"verdict": "sonnet",
+"printed": [
+0.4,
+0.4
+],
+"note": ""
+},
+"DLN_2025-2916#7": {
+"id": "DLN_2025_NI-000142916",
+"statement": "cashflow",
+"row": "Cash generated from operations",
+"app": [
+0,
+102.6
+],
+"sonnet": [
+272.5,
+102.6
+],
+"verdict": "sonnet",
+"printed": [
+272.5,
+102.6
+],
+"note": ""
+},
+"DLN_2025-2916#8": {
+"id": "DLN_2025_NI-000142916",
+"statement": "cashflow",
+"row": "Interest received",
+"app": [
+0,
+0.3
+],
+"sonnet": [
+1.3,
+0.3
+],
+"verdict": "sonnet",
+"printed": [
+1.3,
+0.3
+],
+"note": ""
+},
+"FVA_2026-6415#1": {
+"id": "FVA_2026_NI-000156415",
+"statement": "balance",
+"row": "Goodwill",
+"app": [
+0,
+0,
+7123,
+2068
+],
+"sonnet": [
+7123,
+2068,
+7123,
+2068
+],
+"verdict": "sonnet",
+"printed": [
+7123,
+2068,
+0,
+0
+],
+"note": "group columns compared; company columns follow"
+},
+"FVA_2026-6415#2": {
+"id": "FVA_2026_NI-000156415",
+"statement": "balance",
+"row": "Other intangible assets",
+"app": [
+0,
+0,
+1504,
+31
+],
+"sonnet": [
+1504,
+31,
+1504,
+31
+],
+"verdict": "sonnet",
+"printed": [
+1504,
+31,
+0,
+0
+],
+"note": "group columns compared; company columns follow"
+},
+"FVA_2026-6415#3": {
+"id": "FVA_2026_NI-000156415",
+"statement": "balance",
+"row": "At the beginning of the year",
+"app": [
+0,
+0,
+0,
+21916
+],
+"sonnet": [
+21916,
+79513,
+21916,
+79513
+],
+"verdict": "sonnet",
+"printed": [
+21916,
+79513,
+15834,
+60283
+],
+"note": "group columns compared; company columns follow"
+},
+"AZN_2022-8871#1": {
+"id": "AZN_2022_NI-000068871",
+"statement": "income",
+"row": "Basic earnings per $",
+"app": [
+2.12,
+0.08,
+0.25
+],
+"sonnet": [
+2.12,
+0.08,
+2.44
+],
+"verdict": "sonnet",
+"printed": [
+2.12,
+0.08,
+2.44
+],
+"note": ""
+},
+"AZN_2022-8871#2": {
+"id": "AZN_2022_NI-000068871",
+"statement": "income",
+"row": "Diluted earnings per $",
+"app": [
+2.11,
+0.08,
+0.25
+],
+"sonnet": [
+2.11,
+0.08,
+2.44
+],
+"verdict": "sonnet",
+"printed": [
+2.11,
+0.08,
+2.44
+],
+"note": ""
+},
+"DLN_2022-2672#1": {
+"id": "DLN_2022_NI-000072672",
+"statement": "balance",
+"row": "Investment property",
+"app": [
+5002,
+5361.2,
+0,
+0
+],
+"sonnet": [
+5002.0,
+5361.2,
+5002.0,
+5361.2
+],
+"verdict": "both",
+"printed": [
+5002.0,
+5361.2,
+0,
+0
+],
+"note": "group figures agree"
+},
+"DLN_2022-2672#2": {
+"id": "DLN_2022_NI-000072672",
+"statement": "balance",
+"row": "Property, plant and equipment",
+"app": [
+54.3,
+54,
+21,
+22.6
+],
+"sonnet": [
+54.3,
+54.0,
+54.3,
+54.0
+],
+"verdict": "both",
+"printed": [
+54.3,
+54.0,
+21.0,
+22.6
+],
+"note": "group figures agree"
+},
+"HLN_2025-0750#1": {
+"id": "HLN_2025_NI-000140750",
+"statement": "balance",
+"row": "Deferred tax liabilities",
+"app": [
+-3222,
+0
+],
+"sonnet": [
+-3222,
+-3353
+],
+"verdict": "sonnet",
+"printed": [
+-3222,
+-3353
+],
+"note": ""
+},
+"HLN_2025-0750#2": {
+"id": "HLN_2025_NI-000140750",
+"statement": "balance",
+"row": "Other non-current liabilities",
+"app": [
+-30,
+0
+],
+"sonnet": [
+-30,
+-28
+],
+"verdict": "sonnet",
+"printed": [
+-30,
+-28
+],
+"note": ""
+},
+"SSE_2023-7464#1": {
+"id": "SSE_2023_NI-000077464",
+"statement": "cashflow",
+"row": "Profit on disposal of assets and businesses",
+"app": [
+0,
+-48.2
+],
+"sonnet": [
+-89.1,
+-48.2
+],
+"verdict": "sonnet",
+"printed": [
+-89.1,
+-48.2
+],
+"note": ""
+},
+"SSE_2023-7464#2": {
+"id": "SSE_2023_NI-000077464",
+"statement": "cashflow",
+"row": "Purchase of property, plant and equipment",
+"app": [
+0,
+-1273.6
+],
+"sonnet": [
+-1479.7,
+-1273.6
+],
+"verdict": "sonnet",
+"printed": [
+-1479.7,
+-1273.6
+],
+"note": ""
+},
+"COST_2021-6511#1": {
+"id": "COST_2021_NI-000046511",
+"statement": "cashflow",
+"row": "Cash and cash equivalents at end of the year 17 159.4",
+"app": [
+0,
+150.9
+],
+"sonnet": [
+159.4,
+150.9
+],
+"verdict": "sonnet",
+"printed": [
+159.4,
+150.9
+],
+"note": ""
+},
+"GDWN_2026-1070#1": {
+"id": "GDWN_2026_NI-000151070",
+"statement": "cashflow",
+"row": "CASH AND CASH EQUIVALENTS AT END OF YEAR...... 20 18,159",
+"app": [
+0,
+16643
+],
+"sonnet": [
+18159,
+16643
+],
+"verdict": "sonnet",
+"printed": [
+18159,
+16643
+],
+"note": ""
+},
+"RSW_2023-3550#1": {
+"id": "RSW_2023_NI-000083550",
+"statement": "income",
+"row": "Dividend per share arising in respect of the year",
+"app": [
+0,
+72.6
+],
+"sonnet": [
+76.2,
+72.6
+],
+"verdict": "sonnet",
+"printed": [
+76.2,
+72.6
+],
+"note": ""
+},
+"WIX_2023-2363#1": {
+"id": "WIX_2023_NI-000092363",
+"statement": "cashflow",
+"row": "Cash and cash equivalents at the beginning of the period",
+"app": [
+0,
+99.5
+],
+"sonnet": [
+99.5,
+123.4
+],
+"verdict": "sonnet",
+"printed": [
+99.5,
+123.4
+],
+"note": ""
+},
+"GPE_2022-2325#1": {
+"id": "GPE_2022_NI-000052325",
+"statement": "income",
+"row": "Revenue",
+"app": [
+0,
+88.5
+],
+"sonnet": [
+84.2,
+88.5
+],
+"verdict": "sonnet",
+"printed": [
+84.2,
+88.5
+],
+"note": ""
+},
+"GPE_2022-2325#2": {
+"id": "GPE_2022_NI-000052325",
+"statement": "income",
+"row": "Cost of sales",
+"app": [
+0,
+-24.7
+],
+"sonnet": [
+-30.1,
+-24.7
+],
+"verdict": "sonnet",
+"printed": [
+-30.1,
+-24.7
+],
+"note": ""
+},
+"GPE_2022-2325#3": {
+"id": "GPE_2022_NI-000052325",
+"statement": "balance",
+"row": "Investment property",
+"app": [
+0,
+1894.5
+],
+"sonnet": [
+2144.4,
+1894.5
+],
+"verdict": "sonnet",
+"printed": [
+2144.4,
+1894.5
+],
+"note": ""
+},
+"GPE_2022-2325#4": {
+"id": "GPE_2022_NI-000052325",
+"statement": "balance",
+"row": "Investment in joint ventures",
+"app": [
+0,
+626.4
+],
+"sonnet": [
+582.8,
+626.4
+],
+"verdict": "sonnet",
+"printed": [
+582.8,
+626.4
+],
+"note": ""
+},
+"GPE_2022-2325#5": {
+"id": "GPE_2022_NI-000052325",
+"statement": "balance",
+"row": "Share capital",
+"app": [
+0,
+38.7
+],
+"sonnet": [
+38.7,
+38.7
+],
+"verdict": "sonnet",
+"printed": [
+38.7,
+38.7
+],
+"note": ""
+},
+"GPE_2022-2325#6": {
+"id": "GPE_2022_NI-000052325",
+"statement": "balance",
+"row": "Share premium account",
+"app": [
+0,
+46
+],
+"sonnet": [
+46.0,
+46.0
+],
+"verdict": "sonnet",
+"printed": [
+46.0,
+46.0
+],
+"note": ""
+},
+"GPE_2022-2325#7": {
+"id": "GPE_2022_NI-000052325",
+"statement": "cashflow",
+"row": "Increase/(decrease) in payables",
+"app": [
+0,
+-6.3
+],
+"sonnet": [
+3.0,
+-6.3
+],
+"verdict": "sonnet",
+"printed": [
+3.0,
+-6.3
+],
+"note": ""
+},
+"GPE_2022-2325#8": {
+"id": "GPE_2022_NI-000052325",
+"statement": "cashflow",
+"row": "Interest paid",
+"app": [
+0,
+-10.3
+],
+"sonnet": [
+-13.9,
+-10.3
+],
+"verdict": "sonnet",
+"printed": [
+-13.9,
+-10.3
+],
+"note": ""
+},
+"GAW_2025-9748#1": {
+"id": "GAW_2025_NI-000129748",
+"statement": "income",
+"row": "Basic earnings per ordinary share",
+"app": [
+0,
+458.8
+],
+"sonnet": [
+594.9,
+458.8
+],
+"verdict": "sonnet",
+"printed": [
+594.9,
+458.8
+],
+"note": ""
+},
+"GAW_2025-9748#2": {
+"id": "GAW_2025_NI-000129748",
+"statement": "income",
+"row": "Diluted earnings per ordinary share",
+"app": [
+0,
+458.2
+],
+"sonnet": [
+593.5,
+458.2
+],
+"verdict": "sonnet",
+"printed": [
+593.5,
+458.2
+],
+"note": ""
+},
+"GAW_2025-9748#3": {
+"id": "GAW_2025_NI-000129748",
+"statement": "cashflow",
+"row": "Effects of foreign exchange rates on cash and cash equivalents",
+"app": [
+-1.1,
+0
+],
+"sonnet": [
+-1.1,
+-0.2
+],
+"verdict": "sonnet",
+"printed": [
+-1.1,
+-0.2
+],
+"note": ""
+},
+"AZN_2023-0305#1": {
+"id": "AZN_2023_NI-000090305",
+"statement": "income",
+"row": "Basic earnings per $",
+"app": [
+3.84,
+0.25,
+0.08
+],
+"sonnet": [
+3.84,
+2.12,
+0.08
+],
+"verdict": "sonnet",
+"printed": [
+3.84,
+2.12,
+0.08
+],
+"note": ""
+},
+"AZN_2023-0305#2": {
+"id": "AZN_2023_NI-000090305",
+"statement": "income",
+"row": "Diluted earnings per $",
+"app": [
+3.81,
+0.25,
+0.08
+],
+"sonnet": [
+3.81,
+2.11,
+0.08
+],
+"verdict": "sonnet",
+"printed": [
+3.81,
+2.11,
+0.08
+],
+"note": ""
+},
+"DLN_2023-3906#1": {
+"id": "DLN_2023_NI-000093906",
+"statement": "balance",
+"row": "Investment property",
+"app": [
+4551.4,
+5002,
+0,
+0
+],
+"sonnet": [
+4551.4,
+5002.0,
+4551.4,
+5002.0
+],
+"verdict": "both",
+"printed": [
+4551.4,
+5002.0,
+0,
+0
+],
+"note": "group figures agree; company columns are dashes"
+},
+"DLN_2023-3906#2": {
+"id": "DLN_2023_NI-000093906",
+"statement": "balance",
+"row": "Property, plant and equipment",
+"app": [
+49.9,
+54.3,
+19.1,
+21
+],
+"sonnet": [
+49.9,
+54.3,
+49.9,
+54.3
+],
+"verdict": "both",
+"printed": [
+49.9,
+54.3,
+19.1,
+21.0
+],
+"note": "group figures agree"
+},
+"HWDN_2022-1462#1": {
+"id": "HWDN_2022_NI-000071462",
+"statement": "balance",
+"row": "Intangible assets",
+"app": [
+0,
+35.9,
+22.6
+],
+"sonnet": [
+35.9,
+35.9,
+22.6
+],
+"verdict": "both",
+"printed": [
+35.9,
+22.6
+],
+"note": "only two printed columns; A and B differ only in the extra slot"
+},
+"HWDN_2022-1462#2": {
+"id": "HWDN_2022_NI-000071462",
+"statement": "balance",
+"row": "Property, plant and equipment",
+"app": [
+0,
+398.7,
+295.8
+],
+"sonnet": [
+398.7,
+398.7,
+295.8
+],
+"verdict": "both",
+"printed": [
+398.7,
+295.8
+],
+"note": "only two printed columns; A and B differ only in the extra slot"
+},
+"SUPR_2022-2123#1": {
+"id": "SUPR_2022_NI-000062123",
+"statement": "balance",
+"row": "Property, plant and equipment",
+"app": [
+0,
+0,
+129,
+129
+],
+"sonnet": [
+129,
+129,
+129,
+129
+],
+"verdict": "both",
+"printed": [
+129,
+129
+],
+"note": "only two printed columns; extra slots are blank or repeats"
+},
+"SUPR_2022-2123#2": {
+"id": "SUPR_2022_NI-000062123",
+"statement": "balance",
+"row": "Investment properties",
+"app": [
+0,
+0,
+1561590,
+1148380
+],
+"sonnet": [
+1561590,
+1148380,
+1561590,
+1148380
+],
+"verdict": "both",
+"printed": [
+1561590,
+1148380
+],
+"note": "only two printed columns; extra slots are blank or repeats"
+},
+"CRDA_2022-0483#1": {
+"id": "CRDA_2022_NI-000070483",
+"statement": "income",
+"row": "Non-controlling interests",
+"app": [
+4,
+0,
+4,
+0,
+0,
+0
+],
+"sonnet": [
+4.0,
+0,
+4.0,
+2.0,
+0,
+2.0
+],
+"verdict": "sonnet",
+"printed": [
+4.0,
+0,
+4.0,
+2.0,
+0,
+2.0
+],
+"note": ""
+},
+"ITH_2024-7586#1": {
+"id": "ITH_2024_NI-000117586",
+"statement": "cashflow",
+"row": "Cash and cash equivalents at 1 January",
+"app": [
+0,
+153215
+],
+"sonnet": [
+153215,
+253822
+],
+"verdict": "sonnet",
+"printed": [
+153215,
+253822
+],
+"note": ""
+},
+"RSW_2024-4918#1": {
+"id": "RSW_2024_NI-000104918",
+"statement": "income",
+"row": "Dividend per share arising in respect of the year",
+"app": [
+0,
+76.2
+],
+"sonnet": [
+76.2,
+76.2
+],
+"verdict": "sonnet",
+"printed": [
+76.2,
+76.2
+],
+"note": ""
+},
+"WPP_2023-0584#1": {
+"id": "WPP_2023_NI-000100584",
+"statement": "cashflow",
+"row": "Cash consideration received from non-controlling interests",
+"app": [
+46.1,
+0,
+39.5
+],
+"sonnet": [
+46.1,
+0,
+3
+],
+"verdict": "app",
+"printed": [
+46.1,
+0,
+39.5
+],
+"note": "2021 renders garbled; 39.5 confirmed by financing total"
+},
+"JDW_2022-4033#1": {
+"id": "JDW_2022_NI-000064033",
+"statement": "income",
+"row": "Other operating income",
+"app": [
+0,
+15541
+],
+"sonnet": [
+29384,
+15541
+],
+"verdict": "sonnet",
+"printed": [
+0,
+29384,
+29384,
+0,
+15541,
+15541
+],
+"note": ""
+},
+"JDW_2022-4033#2": {
+"id": "JDW_2022_NI-000064033",
+"statement": "income",
+"row": "Operating costs",
+"app": [
+0,
+-897395
+],
+"sonnet": [
+-1714757,
+-897395
+],
+"verdict": "sonnet",
+"printed": [
+-1714757,
+0,
+-1714757,
+-872913,
+-24482,
+-897395
+],
+"note": ""
+},
+"JDW_2022-4033#3": {
+"id": "JDW_2022_NI-000064033",
+"statement": "balance",
+"row": "Inventories",
+"app": [
+0,
+26853
+],
+"sonnet": [
+26402,
+26853
+],
+"verdict": "sonnet",
+"printed": [
+26402,
+26853
+],
+"note": ""
+},
+"JDW_2022-4033#4": {
+"id": "JDW_2022_NI-000064033",
+"statement": "balance",
+"row": "Cash and cash equivalents",
+"app": [
+0,
+45408
+],
+"sonnet": [
+40347,
+45408
+],
+"verdict": "sonnet",
+"printed": [
+40347,
+45408
+],
+"note": ""
+},
+"JDW_2022-4033#5": {
+"id": "JDW_2022_NI-000064033",
+"statement": "balance",
+"row": "Share capital",
+"app": [
+0,
+2575
+],
+"sonnet": [
+2575,
+2575
+],
+"verdict": "sonnet",
+"printed": [
+2575,
+2575
+],
+"note": ""
+},
+"JDW_2022-4033#6": {
+"id": "JDW_2022_NI-000064033",
+"statement": "cashflow",
+"row": "Net cash flow from investing activities",
+"app": [
+-112199,
+0
+],
+"sonnet": [
+-112199,
+-57726
+],
+"verdict": "sonnet",
+"printed": [
+-112199,
+-45890,
+-57726,
+-22312
+],
+"note": "main columns, excl. free cash flow"
+},
+"JDW_2022-4033#7": {
+"id": "JDW_2022_NI-000064033",
+"statement": "cashflow",
+"row": "Loan issue cost",
+"app": [
+0,
+-434
+],
+"sonnet": [
+-192,
+-434
+],
+"verdict": "sonnet",
+"printed": [
+-192,
+-192,
+-434,
+-434
+],
+"note": ""
+},
+"BOOT_2025-6053#1": {
+"id": "BOOT_2025_NI-000146053",
+"statement": "cashflow",
+"row": "Tax paid",
+"app": [
+-7751,
+0
+],
+"sonnet": [
+-7751,
+-9235
+],
+"verdict": "sonnet",
+"printed": [
+-7751,
+-9235
+],
+"note": ""
+},
+"BOOT_2025-6053#2": {
+"id": "BOOT_2025_NI-000146053",
+"statement": "cashflow",
+"row": "– preference shares",
+"app": [
+-21,
+0
+],
+"sonnet": [
+-21,
+-21
+],
+"verdict": "sonnet",
+"printed": [
+-21,
+-21
+],
+"note": ""
+},
+"BOOT_2025-6053#3": {
+"id": "BOOT_2025_NI-000146053",
+"statement": "cashflow",
+"row": "",
+"app": [
+0,
+13034
+],
+"sonnet": [
+16764,
+13034
+],
+"verdict": "sonnet",
+"printed": [
+16764,
+13034
+],
+"note": ""
+},
+"VCT_2022-6479#1": {
+"id": "VCT_2022_NI-000066479",
+"statement": "income",
+"row": "Interim",
+"app": [
+13.42,
+0
+],
+"sonnet": [
+13.42,
+13.42
+],
+"verdict": "sonnet",
+"printed": [
+13.42,
+13.42
+],
+"note": ""
+},
+"VCT_2022-6479#2": {
+"id": "VCT_2022_NI-000066479",
+"statement": "income",
+"row": "Special",
+"app": [
+0,
+0
+],
+"sonnet": [
+0,
+50.0
+],
+"verdict": "sonnet",
+"printed": [
+0,
+50.0
+],
+"note": ""
+},
+"VCT_2022-6479#3": {
+"id": "VCT_2022_NI-000066479",
+"statement": "cashflow",
+"row": "Finance costs",
+"app": [
+0,
+0
+],
+"sonnet": [
+0.3,
+0.2
+],
+"verdict": "sonnet",
+"printed": [
+0.3,
+0.2
+],
+"note": ""
+},
+"ECEL_2021-9426#1": {
+"id": "ECEL_2021_NI-000049426",
+"statement": "income",
+"row": "",
+"app": [
+0.7,
+0.7,
+0,
+0,
+-3.7
+],
+"sonnet": [
+0.7,
+0.7,
+-3.7,
+0,
+-3.7
+],
+"verdict": "sonnet",
+"printed": [
+0.7,
+0,
+0.7,
+-3.7,
+0,
+-3.7
+],
+"note": "A omits the 2021 non-underlying dash"
+},
+"ECEL_2021-9426#2": {
+"id": "ECEL_2021_NI-000049426",
+"statement": "income",
+"row": "Taxation",
+"app": [
+0,
+0,
+-1.5,
+0.8,
+0
+],
+"sonnet": [
+-5.9,
+-5.9,
+-1.5,
+0.8,
+-0.7
+],
+"verdict": "sonnet",
+"printed": [
+-5.9,
+0,
+-5.9,
+-1.5,
+0.8,
+-0.7
+],
+"note": "A omits the 2021 non-underlying dash"
+},
+"LRE_2021-5414#1": {
+"id": "LRE_2021_NI-000045414",
+"statement": "income",
+"row": "Basic",
+"app": [
+0.26,
+0.02
+],
+"sonnet": [
+-0.26,
+0.02
+],
+"verdict": "sonnet",
+"printed": [
+-0.26,
+0.02
+],
+"note": ""
+},
+"LRE_2021-5414#2": {
+"id": "LRE_2021_NI-000045414",
+"statement": "income",
+"row": "Diluted",
+"app": [
+0.26,
+0.02
+],
+"sonnet": [
+-0.26,
+0.02
+],
+"verdict": "sonnet",
+"printed": [
+-0.26,
+0.02
+],
+"note": ""
+},
+"SUPR_2023-4600#1": {
+"id": "SUPR_2023_NI-000084600",
+"statement": "balance",
+"row": "Property, plant and equipment",
+"app": [
+0,
+0,
+0,
+129
+],
+"sonnet": [
+0,
+129,
+0,
+129
+],
+"verdict": "sonnet",
+"printed": [
+0,
+129
+],
+"note": "page has two columns; A repeats them"
+},
+"SUPR_2023-4600#2": {
+"id": "SUPR_2023_NI-000084600",
+"statement": "balance",
+"row": "Investment properties",
+"app": [
+0,
+0,
+1685690,
+1561590
+],
+"sonnet": [
+1685690,
+1561590,
+1685690,
+1561590
+],
+"verdict": "sonnet",
+"printed": [
+1685690,
+1561590
+],
+"note": "page has two columns; A repeats them"
+},
+"CSN_2021-9590#1": {
+"id": "CSN_2021_NI-000049590",
+"statement": "balance",
+"row": "Share capital",
+"app": [
+7496,
+0
+],
+"sonnet": [
+7496,
+43768
+],
+"verdict": "sonnet",
+"printed": [
+7496,
+43768
+],
+"note": ""
+},
+"LSEG_2025-0603#1": {
+"id": "LSEG_2025_NI-000140603",
+"statement": "income",
+"row": "Dividend per share declared for the year",
+"app": [
+0,
+89
+],
+"sonnet": [
+103.0,
+89.0
+],
+"verdict": "sonnet",
+"printed": [
+103.0,
+89.0
+],
+"note": ""
+},
+"RSW_2026-2820#1": {
+"id": "RSW_2026_NI-000152820",
+"statement": "income",
+"row": "Dividend per share arising in respect of the year",
+"app": [
+0,
+0,
+0,
+0,
+0,
+78.1
+],
+"sonnet": [
+0,
+0,
+82.0,
+0,
+0,
+78.1
+],
+"verdict": "sonnet",
+"printed": [
+0,
+0,
+82.0,
+0,
+0,
+78.1
+],
+"note": ""
+},
+"WTB_2023-5492#1": {
+"id": "WTB_2023_NI-000075492",
+"statement": "cashflow",
+"row": "Opening cash and cash equivalents",
+"app": [
+0,
+1132.4
+],
+"sonnet": [
+1132.4,
+1256.0
+],
+"verdict": "sonnet",
+"printed": [
+1132.4,
+1256.0
+],
+"note": ""
+},
+"PHAR_2022-3900#1": {
+"id": "PHAR_2022_NI-000073900",
+"statement": "income",
+"row": "Revenue",
+"app": [
+134.1,
+0
+],
+"sonnet": [
+134.1,
+199.1
+],
+"verdict": "neither",
+"printed": [
+199.1,
+134.1
+],
+"note": "A has both values, order swapped"
+},
+"PHAR_2022-3900#2": {
+"id": "PHAR_2022_NI-000073900",
+"statement": "income",
+"row": "Cost of sales",
+"app": [
+-114.6,
+0
+],
+"sonnet": [
+-114.6,
+-116.8
+],
+"verdict": "neither",
+"printed": [
+-116.8,
+-114.6
+],
+"note": "B has both values, order swapped"
+},
+"PHAR_2022-3900#3": {
+"id": "PHAR_2022_NI-000073900",
+"statement": "balance",
+"row": "Share capital",
+"app": [
+0,
+34.9
+],
+"sonnet": [
+34.3,
+34.9
+],
+"verdict": "sonnet",
+"printed": [
+34.3,
+34.9
+],
+"note": ""
+},
+"PHAR_2022-3900#4": {
+"id": "PHAR_2022_NI-000073900",
+"statement": "balance",
+"row": "Share premium",
+"app": [
+0,
+58
+],
+"sonnet": [
+58.0,
+58.0
+],
+"verdict": "sonnet",
+"printed": [
+58.0,
+58.0
+],
+"note": ""
+},
+"PHAR_2022-3900#5": {
+"id": "PHAR_2022_NI-000073900",
+"statement": "balance",
+"row": "Other reserves",
+"app": [
+0,
+250.5
+],
+"sonnet": [
+253.6,
+250.5
+],
+"verdict": "sonnet",
+"printed": [
+253.6,
+250.5
+],
+"note": ""
+},
+"PHAR_2022-3900#6": {
+"id": "PHAR_2022_NI-000073900",
+"statement": "cashflow",
+"row": "Net cash from (used in) operating activities",
+"app": [
+0,
+53.4
+],
+"sonnet": [
+10.8,
+53.4
+],
+"verdict": "neither",
+"printed": [
+53.4,
+10.8
+],
+"note": "A has both values, order swapped"
+},
+"PHAR_2022-3900#7": {
+"id": "PHAR_2022_NI-000073900",
+"statement": "cashflow",
+"row": "Purchase of intangible assets",
+"app": [
+-15.2,
+0
+],
+"sonnet": [
+-15.2,
+-4.4
+],
+"verdict": "neither",
+"printed": [
+-4.4,
+-15.2
+],
+"note": "B has both values, order swapped"
+},
+"CSN_2023-6074#1": {
+"id": "CSN_2023_NI-000096074",
+"statement": "cashflow",
+"row": "Depreciation on right-of-use assets",
+"app": [
+0,
+0.7
+],
+"sonnet": [
+0.8,
+0.7
+],
+"verdict": "sonnet",
+"printed": [
+0.8,
+0.7
+],
+"note": ""
+},
+"CSN_2023-6074#2": {
+"id": "CSN_2023_NI-000096074",
+"statement": "cashflow",
+"row": "Profit on business combinations and portfolio acquisitions",
+"app": [
+0,
+-15.4
+],
+"sonnet": [
+-6.7,
+-15.4
+],
+"verdict": "sonnet",
+"printed": [
+-6.7,
+-15.4
+],
+"note": ""
+},
+"CSN_2023-6074#3": {
+"id": "CSN_2023_NI-000096074",
+"statement": "cashflow",
+"row": "Net cash and cash equivalents at beginning of period",
+"app": [
+69.8,
+0
+],
+"sonnet": [
+204.6,
+69.8
+],
+"verdict": "sonnet",
+"printed": [
+204.6,
+69.8
+],
+"note": ""
+},
+"VP_2023-7693#1": {
+"id": "VP_2023_NI-000077693",
+"statement": "balance",
+"row": "Total assets",
+"app": [
+469374,
+0
+],
+"sonnet": [
+469374,
+464467
+],
+"verdict": "sonnet",
+"printed": [
+469374,
+464467
+],
+"note": ""
+},
+"VP_2023-7693#2": {
+"id": "VP_2023_NI-000077693",
+"statement": "cashflow",
+"row": "Profit",
+"app": [
+35644,
+0
+],
+"sonnet": [
+35644,
+30706
+],
+"verdict": "neither",
+"printed": [
+30706,
+35644
+],
+"note": "B has both values, order swapped"
+},
+"VP_2023-7693#3": {
+"id": "VP_2023_NI-000077693",
+"statement": "cashflow",
+"row": "Share",
+"app": [
+1249,
+0
+],
+"sonnet": [
+1249,
+580
+],
+"verdict": "neither",
+"printed": [
+580,
+1249
+],
+"note": "B has both values, order swapped"
+},
+"ENOG_2021-1393#1": {
+"id": "ENOG_2021_NI-000051393",
+"statement": "income",
+"row": "Basic",
+"app": [
+0.54,
+0.52
+],
+"sonnet": [
+-0.54,
+-0.52
+],
+"verdict": "sonnet",
+"printed": [
+-0.54,
+-0.52
+],
+"note": "heading says cents, values show $"
+},
+"ENOG_2021-1393#2": {
+"id": "ENOG_2021_NI-000051393",
+"statement": "income",
+"row": "Diluted",
+"app": [
+0.54,
+0.52
+],
+"sonnet": [
+-0.54,
+-0.52
+],
+"verdict": "sonnet",
+"printed": [
+-0.54,
+-0.52
+],
+"note": "heading says cents, values show $"
+},
+"MARS_2023-7709#1": {
+"id": "MARS_2023_NI-000087709",
+"statement": "income",
+"row": "Basic underlying earnings per share",
+"app": [
+5.1,
+0,
+0,
+4.3,
+0,
+0
+],
+"sonnet": [
+0,
+0,
+5.1,
+0,
+0,
+4.3
+],
+"verdict": "app",
+"printed": [
+5.1,
+4.3
+],
+"note": "two-column EPS table; A places them in Underlying columns"
+},
+"MARS_2023-7709#2": {
+"id": "MARS_2023_NI-000087709",
+"statement": "income",
+"row": "Diluted underlying earnings per share",
+"app": [
+5.1,
+0,
+0,
+4.3,
+0,
+0
+],
+"sonnet": [
+0,
+0,
+5.1,
+0,
+0,
+4.3
+],
+"verdict": "app",
+"printed": [
+5.1,
+4.3
+],
+"note": "two-column EPS table; A places them in Underlying columns"
+},
+"SVT_2022-6229#1": {
+"id": "SVT_2022_NI-000056229",
+"statement": "income",
+"row": "Basic",
+"app": [
+0,
+0,
+0,
+0,
+0,
+89.1
+],
+"sonnet": [
+0,
+0,
+-35.2,
+0,
+0,
+89.1
+],
+"verdict": "sonnet",
+"printed": [
+-35.2,
+89.1
+],
+"note": "two-column EPS table"
+},
+"SVT_2022-6229#2": {
+"id": "SVT_2022_NI-000056229",
+"statement": "income",
+"row": "Diluted",
+"app": [
+0,
+0,
+0,
+0,
+0,
+88.6
+],
+"sonnet": [
+0,
+0,
+-35.2,
+0,
+0,
+88.6
+],
+"verdict": "sonnet",
+"printed": [
+-35.2,
+88.6
+],
+"note": "two-column EPS table"
+},
+"CTEC_2021-6538#1": {
+"id": "CTEC_2021_NI-000046538",
+"statement": "cashflow",
+"row": "Cash and cash equivalents at beginning of the year",
+"app": [
+0,
+565.4
+],
+"sonnet": [
+565.4,
+385.8
+],
+"verdict": "sonnet",
+"printed": [
+565.4,
+385.8
+],
+"note": ""
+},
+"LSL_2022-3779#1": {
+"id": "LSL_2022_NI-000073779",
+"statement": "income",
+"row": "Non-controlling interest",
+"app": [
+-93,
+0
+],
+"sonnet": [
+-93,
+-37
+],
+"verdict": "sonnet",
+"printed": [
+-93,
+-37
+],
+"note": ""
+},
+"RWA_2021-5988#1": {
+"id": "RWA_2021_NI-000045988",
+"statement": "balance",
+"row": "Lease liabilities",
+"app": [
+-51.2,
+0
+],
+"sonnet": [
+-51.2,
+-48.1
+],
+"verdict": "sonnet",
+"printed": [
+-51.2,
+-48.1
+],
+"note": ""
+},
+"RWA_2020-3193#1": {
+"id": "RWA_2020_NI-000023193",
+"statement": "income",
+"row": "Cost of sales",
+"app": [
+636,
+810.6
+],
+"sonnet": [
+-636.0,
+-810.6
+],
+"verdict": "sonnet",
+"printed": [
+-636.0,
+-810.6
+],
+"note": ""
+},
+"RWA_2020-3193#2": {
+"id": "RWA_2020_NI-000023193",
+"statement": "income",
+"row": "Administrative expenses",
+"app": [
+287.6,
+354.3
+],
+"sonnet": [
+-287.6,
+-354.3
+],
+"verdict": "sonnet",
+"printed": [
+-287.6,
+-354.3
+],
+"note": ""
+},
+"RWA_2020-3193#3": {
+"id": "RWA_2020_NI-000023193",
+"statement": "balance",
+"row": "Trade and other payables",
+"app": [
+170.5,
+-161.9
+],
+"sonnet": [
+-170.5,
+-161.9
+],
+"verdict": "sonnet",
+"printed": [
+-170.5,
+-161.9
+],
+"note": ""
+},
+"RWA_2020-3193#4": {
+"id": "RWA_2020_NI-000023193",
+"statement": "balance",
+"row": "Lease liability",
+"app": [
+15.7,
+17.4
+],
+"sonnet": [
+-15.7,
+-17.4
+],
+"verdict": "sonnet",
+"printed": [
+-15.7,
+-17.4
+],
+"note": ""
+},
+"RWA_2020-3193#5": {
+"id": "RWA_2020_NI-000023193",
+"statement": "balance",
+"row": "Lease liability",
+"app": [
+48.1,
+0
+],
+"sonnet": [
+-48.1,
+-58.1
+],
+"verdict": "sonnet",
+"printed": [
+-48.1,
+-58.1
+],
+"note": ""
+},
+"RWA_2020-3193#6": {
+"id": "RWA_2020_NI-000023193",
+"statement": "cashflow",
+"row": "Increase (decrease) in payables",
+"app": [
+5.7,
+20.4
+],
+"sonnet": [
+5.7,
+-20.4
+],
+"verdict": "sonnet",
+"printed": [
+5.7,
+-20.4
+],
+"note": ""
+},
+"RWA_2020-3193#7": {
+"id": "RWA_2020_NI-000023193",
+"statement": "cashflow",
+"row": "Income taxes paid",
+"app": [
+14.7,
+-12.6
+],
+"sonnet": [
+-14.7,
+-12.6
+],
+"verdict": "sonnet",
+"printed": [
+-14.7,
+-12.6
+],
+"note": ""
+},
+"FVA_2024-0067#1": {
+"id": "FVA_2024_NI-000110067",
+"statement": "balance",
+"row": "Goodwill",
+"app": [
+0,
+0,
+0,
+2068,
+19161,
+23609
+],
+"sonnet": [
+2068,
+19161,
+23609,
+2068,
+19161,
+23609
+],
+"verdict": "sonnet",
+"printed": [
+2068,
+19161,
+23609,
+0,
+0
+],
+"note": "group columns read as the first ones; company is dash"
+},
+"FVA_2024-0067#2": {
+"id": "FVA_2024_NI-000110067",
+"statement": "balance",
+"row": "Other intangible assets",
+"app": [
+0,
+0,
+0,
+32,
+3318,
+4635
+],
+"sonnet": [
+32,
+3318,
+4635,
+32,
+3318,
+4635
+],
+"verdict": "sonnet",
+"printed": [
+32,
+3318,
+4635,
+0,
+0
+],
+"note": "group columns read as the first ones; company is dash"
+},
+"FVA_2024-0067#3": {
+"id": "FVA_2024_NI-000110067",
+"statement": "balance",
+"row": "At the beginning of the year",
+"app": [
+0,
+0,
+0,
+0,
+91276,
+98295
+],
+"sonnet": [
+91276,
+98295,
+102295,
+91276,
+98295,
+102295
+],
+"verdict": "sonnet",
+"printed": [
+91276,
+98295,
+102295,
+73876,
+51296
+],
+"note": "group figures compared"
+},
+"ZIG_2022-8428#1": {
+"id": "ZIG_2022_NI-000058428",
+"statement": "balance",
+"row": "Goodwill",
+"app": [
+0,
+0,
+114926,
+114503
+],
+"sonnet": [
+114926,
+114503,
+114926,
+114503
+],
+"verdict": "sonnet",
+"printed": [
+114926,
+114503,
+0,
+0
+],
+"note": "group columns read as the first ones; company is dash"
+},
+"ZIG_2022-8428#2": {
+"id": "ZIG_2022_NI-000058428",
+"statement": "balance",
+"row": "Other intangible assets",
+"app": [
+0,
+0,
+151312,
+170830
+],
+"sonnet": [
+151312,
+170830,
+151312,
+170830
+],
+"verdict": "sonnet",
+"printed": [
+151312,
+170830,
+0,
+10
+],
+"note": "group figures compared"
+},
+"ZIG_2022-8428#3": {
+"id": "ZIG_2022_NI-000058428",
+"statement": "balance",
+"row": "At 1 May",
+"app": [
+0,
+0,
+0,
+351747
+],
+"sonnet": [
+351747,
+310282,
+351747,
+310282
+],
+"verdict": "sonnet",
+"printed": [
+351747,
+310282,
+141185,
+105555
+],
+"note": "group figures compared"
+},
+"ENOG_2022-3776#1": {
+"id": "ENOG_2022_NI-000073776",
+"statement": "income",
+"row": "Basic",
+"app": [
+0.1,
+0.54
+],
+"sonnet": [
+0.1,
+-0.54
+],
+"verdict": "sonnet",
+"printed": [
+0.1,
+-0.54
+],
+"note": ""
+},
+"ENOG_2022-3776#2": {
+"id": "ENOG_2022_NI-000073776",
+"statement": "income",
+"row": "Diluted",
+"app": [
+0.12,
+0.54
+],
+"sonnet": [
+0.12,
+-0.54
+],
+"verdict": "sonnet",
+"printed": [
+0.12,
+-0.54
+],
+"note": ""
+},
+"MOON_2022-5965#1": {
+"id": "MOON_2022_NI-000055965",
+"statement": "income",
+"row": "Basic",
+"app": [
+9.3,
+0
+],
+"sonnet": [
+9.3,
+6.1
+],
+"verdict": "sonnet",
+"printed": [
+9.3,
+6.1
+],
+"note": ""
+},
+"MOON_2022-5965#2": {
+"id": "MOON_2022_NI-000055965",
+"statement": "income",
+"row": "Diluted",
+"app": [
+9.1,
+0
+],
+"sonnet": [
+9.1,
+6.0
+],
+"verdict": "sonnet",
+"printed": [
+9.1,
+6.0
+],
+"note": ""
+},
+"TTG_2023-4351#1": {
+"id": "TTG_2023_NI-000094351",
+"statement": "balance",
+"row": "Right-of-use assets",
+"app": [
+0,
+0,
+15.8,
+19.6
+],
+"sonnet": [
+19.6,
+15.8,
+15.8,
+19.6
+],
+"verdict": "app",
+"printed": [
+15.8,
+19.6
+],
+"note": "only two columns printed; zeros taken as padding"
+},
+"TTG_2023-4351#2": {
+"id": "TTG_2023_NI-000094351",
+"statement": "balance",
+"row": "Property, plant and equipment",
+"app": [
+0,
+0,
+61.3,
+54.8
+],
+"sonnet": [
+54.8,
+61.3,
+61.3,
+54.8
+],
+"verdict": "app",
+"printed": [
+61.3,
+54.8
+],
+"note": "only two columns printed; zeros taken as padding"
+},
+"DIA_2025-4808#1": {
+"id": "DIA_2025_NI-000124808",
+"statement": "cashflow",
+"row": "Cash and cash equivalents at beginning of period",
+"app": [
+0,
+11.5
+],
+"sonnet": [
+11.5,
+2.0
+],
+"verdict": "sonnet",
+"printed": [
+11.5,
+2.0
+],
+"note": ""
+},
+"MNG_2023-2337#1": {
+"id": "MNG_2023_NI-000092337",
+"statement": "income",
+"row": "Diluted (pence per share)",
+"app": [
+12.4,
+0
+],
+"sonnet": [
+12.4,
+-83.6
+],
+"verdict": "sonnet",
+"printed": [
+12.4,
+-83.6
+],
+"note": ""
+},
+"SAFE_2022-8289#1": {
+"id": "SAFE_2022_NI-000068289",
+"statement": "income",
+"row": "Share of loss in associate",
+"app": [
+0,
+0
+],
+"sonnet": [
+-0.3,
+0
+],
+"verdict": "sonnet",
+"printed": [
+-0.3,
+0
+],
+"note": ""
+},
+"UTG_2025-4997#1": {
+"id": "UTG_2025_NI-000144997",
+"statement": "income",
+"row": "Rental income",
+"app": [
+307.7,
+0
+],
+"sonnet": [
+307.7,
+282.0
+],
+"verdict": "sonnet",
+"printed": [
+307.7,
+282.0
+],
+"note": ""
+},
+"UTG_2025-4997#2": {
+"id": "UTG_2025_NI-000144997",
+"statement": "income",
+"row": "Other income",
+"app": [
+25.1,
+0
+],
+"sonnet": [
+25.1,
+17.3
+],
+"verdict": "sonnet",
+"printed": [
+25.1,
+17.3
+],
+"note": ""
+},
+"UTG_2025-4997#3": {
+"id": "UTG_2025_NI-000144997",
+"statement": "balance",
+"row": "Investment property (owned)",
+"app": [
+4220.4,
+0
+],
+"sonnet": [
+4220.4,
+4025.5
+],
+"verdict": "sonnet",
+"printed": [
+4220.4,
+4025.5
+],
+"note": ""
+},
+"UTG_2025-4997#4": {
+"id": "UTG_2025_NI-000144997",
+"statement": "balance",
+"row": "Investment property (leased)",
+"app": [
+60.3,
+0
+],
+"sonnet": [
+60.3,
+71.8
+],
+"verdict": "sonnet",
+"printed": [
+60.3,
+71.8
+],
+"note": ""
+},
+"UTG_2025-4997#5": {
+"id": "UTG_2025_NI-000144997",
+"statement": "balance",
+"row": "Merger reserve",
+"app": [
+40.2,
+0
+],
+"sonnet": [
+40.2,
+40.2
+],
+"verdict": "sonnet",
+"printed": [
+40.2,
+40.2
+],
+"note": ""
+},
+"UTG_2025-4997#6": {
+"id": "UTG_2025_NI-000144997",
+"statement": "cashflow",
+"row": "Acquisition of plant and equipment",
+"app": [
+-4.2,
+0
+],
+"sonnet": [
+-4.2,
+-2.5
+],
+"verdict": "sonnet",
+"printed": [
+-4.2,
+-2.5
+],
+"note": ""
+},
+"UTG_2025-4997#7": {
+"id": "UTG_2025_NI-000144997",
+"statement": "cashflow",
+"row": "Proceeds from sale of investment property",
+"app": [
+91,
+0
+],
+"sonnet": [
+91.0,
+123.1
+],
+"verdict": "sonnet",
+"printed": [
+91.0,
+123.1
+],
+"note": ""
+},
+"FVA_2025-6339#1": {
+"id": "FVA_2025_NI-000136339",
+"statement": "balance",
+"row": "Goodwill",
+"app": [
+0,
+0,
+2068,
+2068
+],
+"sonnet": [
+2068,
+2068,
+2068,
+2068
+],
+"verdict": "sonnet",
+"printed": [
+2068,
+2068,
+0,
+0
+],
+"note": "B's group columns right; company columns wrong"
+},
+"FVA_2025-6339#2": {
+"id": "FVA_2025_NI-000136339",
+"statement": "balance",
+"row": "Other intangible assets",
+"app": [
+0,
+0,
+31,
+32
+],
+"sonnet": [
+31,
+32,
+31,
+32
+],
+"verdict": "sonnet",
+"printed": [
+31,
+32,
+0,
+0
+],
+"note": "B's group columns right; company columns wrong"
+},
+"FVA_2025-6339#3": {
+"id": "FVA_2025_NI-000136339",
+"statement": "balance",
+"row": "At the beginning of the year",
+"app": [
+0,
+0,
+0,
+79513
+],
+"sonnet": [
+79513,
+91276,
+79513,
+91276
+],
+"verdict": "sonnet",
+"printed": [
+79513,
+91276,
+60283,
+73876
+],
+"note": "B's group columns right; company columns wrong"
+},
+"ZIG_2024-3426#1": {
+"id": "ZIG_2024_NI-000103426",
+"statement": "balance",
+"row": "Goodwill",
+"app": [
+0,
+0,
+115918,
+113873
+],
+"sonnet": [
+115918,
+113873,
+115918,
+113873
+],
+"verdict": "sonnet",
+"printed": [
+115918,
+113873
+],
+"note": "only two columns printed"
+},
+"ZIG_2024-3426#2": {
+"id": "ZIG_2024_NI-000103426",
+"statement": "balance",
+"row": "Other intangible assets",
+"app": [
+0,
+0,
+111054,
+127828
+],
+"sonnet": [
+111054,
+127828,
+111054,
+127828
+],
+"verdict": "sonnet",
+"printed": [
+111054,
+127828
+],
+"note": "only two columns printed"
+},
+"ZIG_2024-3426#3": {
+"id": "ZIG_2024_NI-000103426",
+"statement": "balance",
+"row": "At 1 May",
+"app": [
+0,
+0,
+0,
+500270
+],
+"sonnet": [
+500270,
+412335,
+500270,
+412335
+],
+"verdict": "sonnet",
+"printed": [
+500270,
+412335
+],
+"note": "only two columns printed"
+},
+"ENOG_2025-4244#1": {
+"id": "ENOG_2025_NI-000144244",
+"statement": "income",
+"row": "Basic",
+"app": [
+1.4,
+0.69
+],
+"sonnet": [
+-1.4,
+0.69
+],
+"verdict": "sonnet",
+"printed": [
+-1.4,
+0.69
+],
+"note": "heading says cents, values printed in $"
+},
+"ENOG_2025-4244#2": {
+"id": "ENOG_2025_NI-000144244",
+"statement": "income",
+"row": "Diluted",
+"app": [
+1.4,
+0.69
+],
+"sonnet": [
+-1.4,
+0.69
+],
+"verdict": "sonnet",
+"printed": [
+-1.4,
+0.69
+],
+"note": "heading says cents, values printed in $"
+},
+"MOON_2023-9101#1": {
+"id": "MOON_2023_NI-000079101",
+"statement": "income",
+"row": "Basic",
+"app": [
+7.8,
+0
+],
+"sonnet": [
+7.8,
+9.3
+],
+"verdict": "sonnet",
+"printed": [
+7.8,
+9.3
+],
+"note": ""
+},
+"MOON_2023-9101#2": {
+"id": "MOON_2023_NI-000079101",
+"statement": "income",
+"row": "Diluted",
+"app": [
+7.7,
+0
+],
+"sonnet": [
+7.7,
+9.1
+],
+"verdict": "sonnet",
+"printed": [
+7.7,
+9.1
+],
+"note": ""
+},
+"VIP_2024-0936#1": {
+"id": "VIP_2024_NI-000100936",
+"statement": "balance",
+"row": "",
+"app": [
+143132,
+156743,
+0
+],
+"sonnet": [
+143132,
+156743,
+187724
+],
+"verdict": "sonnet",
+"printed": [
+143132,
+156743,
+187724
+],
+"note": ""
+},
+"VIP_2024-0936#2": {
+"id": "VIP_2024_NI-000100936",
+"statement": "balance",
+"row": "",
+"app": [
+3382,
+2610,
+0
+],
+"sonnet": [
+3382,
+2610,
+9674
+],
+"verdict": "sonnet",
+"printed": [
+3382,
+2610,
+9674
+],
+"note": ""
+},
+"DRX_2022-4057#1": {
+"id": "DRX_2022_NI-000074057",
+"statement": "income",
+"row": "Non-controlling interests",
+"app": [
+-2.6,
+0,
+-2.6,
+0,
+0,
+-0.5
+],
+"sonnet": [
+-2.6,
+0,
+-2.6,
+-0.5,
+0,
+-0.5
+],
+"verdict": "sonnet",
+"printed": [
+-2.6,
+0,
+-2.6,
+-0.5,
+0,
+-0.5
+],
+"note": ""
+},
+"MRO_2025-1456#1": {
+"id": "MRO_2025_NI-000141456",
+"statement": "cashflow",
+"row": "Payment of principal under lease obligations",
+"app": [
+-31,
+0
+],
+"sonnet": [
+-31,
+-32
+],
+"verdict": "sonnet",
+"printed": [
+-31,
+-32
+],
+"note": ""
+},
+"SBRY_2022-4206#1": {
+"id": "SBRY_2022_NI-000054206",
+"statement": "cashflow",
+"row": "Net cash used in investing activities",
+"app": [
+-649,
+0
+],
+"sonnet": [
+-649,
+-553
+],
+"verdict": "sonnet",
+"printed": [
+-649,
+-553
+],
+"note": ""
+},
+"EDV_2021-9200#1": {
+"id": "EDV_2021_NI-000049200",
+"statement": "income",
+"row": "Depreciation and depletion",
+"app": [
+0,
+-261.2
+],
+"sonnet": [
+-648.7,
+-261.2
+],
+"verdict": "sonnet",
+"printed": [
+-648.7,
+-261.2
+],
+"note": ""
+},
+"EDV_2021-9200#2": {
+"id": "EDV_2021_NI-000049200",
+"statement": "income",
+"row": "Exploration costs",
+"app": [
+0,
+-4.9
+],
+"sonnet": [
+-23.6,
+-4.9
+],
+"verdict": "sonnet",
+"printed": [
+-23.6,
+-4.9
+],
+"note": ""
+},
+"EDV_2021-9200#3": {
+"id": "EDV_2021_NI-000049200",
+"statement": "balance",
+"row": "Current assets excluding assets held for sale",
+"app": [
+0,
+917
+],
+"sonnet": [
+1366.0,
+917.0
+],
+"verdict": "sonnet",
+"printed": [
+1366.0,
+917.0
+],
+"note": ""
+},
+"EDV_2021-9200#4": {
+"id": "EDV_2021_NI-000049200",
+"statement": "balance",
+"row": "Other financial assets",
+"app": [
+0,
+25.2
+],
+"sonnet": [
+95.0,
+25.2
+],
+"verdict": "sonnet",
+"printed": [
+95.0,
+25.2
+],
+"note": ""
+},
+"EDV_2021-9200#5": {
+"id": "EDV_2021_NI-000049200",
+"statement": "cashflow",
+"row": "Non-cash items",
+"app": [
+0,
+484.4
+],
+"sonnet": [
+990.3,
+484.4
+],
+"verdict": "sonnet",
+"printed": [
+990.3,
+484.4
+],
+"note": ""
+},
+"EDV_2021-9200#6": {
+"id": "EDV_2021_NI-000049200",
+"statement": "cashflow",
+"row": "Cash received/(paid) for other financial assets and liabilities",
+"app": [
+0,
+-24.8
+],
+"sonnet": [
+1.5,
+-24.8
+],
+"verdict": "sonnet",
+"printed": [
+1.5,
+-24.8
+],
+"note": ""
+},
+"NWG_2022-0143#1": {
+"id": "NWG_2022_NI-000070143",
+"statement": "income",
+"row": "",
+"app": [
+0,
+2894,
+3014
+],
+"sonnet": [
+3314,
+2894,
+3014
+],
+"verdict": "sonnet",
+"printed": [
+3314,
+2894,
+3014
+],
+"note": ""
+},
+"NWG_2022-0143#2": {
+"id": "NWG_2022_NI-000070143",
+"statement": "income",
+"row": "",
+"app": [
+0,
+10429,
+10403
+],
+"sonnet": [
+13156,
+10429,
+10403
+],
+"verdict": "sonnet",
+"printed": [
+13156,
+10429,
+10403
+],
+"note": ""
+},
+"NWG_2022-0143#3": {
+"id": "NWG_2022_NI-000070143",
+"statement": "balance",
+"row": "Cash and balances at central banks",
+"app": [
+0,
+144832
+],
+"sonnet": [
+177757,
+144832
+],
+"verdict": "neither",
+"printed": [
+144832,
+177757
+],
+"note": "page order 2022, 2021"
+},
+"NWG_2022-0143#4": {
+"id": "NWG_2022_NI-000070143",
+"statement": "balance",
+"row": "Trading assets",
+"app": [
+0,
+45577
+],
+"sonnet": [
+59158,
+45577
+],
+"verdict": "neither",
+"printed": [
+45577,
+59158
+],
+"note": "page order 2022, 2021"
+},
+"ZIG_2025-7438#1": {
+"id": "ZIG_2025_NI-000127438",
+"statement": "balance",
+"row": "Goodwill",
+"app": [
+0,
+0,
+111906,
+115918
+],
+"sonnet": [
+111906,
+115918,
+111906,
+115918
+],
+"verdict": "neither",
+"printed": [
+111906,
+115918
+],
+"note": "page has only two columns; A and B have extra ones"
+},
+"ZIG_2025-7438#2": {
+"id": "ZIG_2025_NI-000127438",
+"statement": "balance",
+"row": "Other intangible assets",
+"app": [
+0,
+0,
+94336,
+111054
+],
+"sonnet": [
+94336,
+111054,
+94336,
+111054
+],
+"verdict": "neither",
+"printed": [
+94336,
+111054
+],
+"note": "page has only two columns; A and B have extra ones"
+},
+"ZIG_2025-7438#3": {
+"id": "ZIG_2025_NI-000127438",
+"statement": "balance",
+"row": "At 1 May",
+"app": [
+0,
+0,
+0,
+560248
+],
+"sonnet": [
+560248,
+500270,
+560248,
+500270
+],
+"verdict": "neither",
+"printed": [
+560248,
+500270
+],
+"note": "page has only two columns; A and B have extra ones"
+},
+"FGP_2023-8231#1": {
+"id": "FGP_2023_NI-000078231",
+"statement": "balance",
+"row": "Goodwill",
+"app": [
+0,
+99.6,
+93.5
+],
+"sonnet": [
+99.6,
+99.6,
+93.5
+],
+"verdict": "neither",
+"printed": [
+99.6,
+93.5
+],
+"note": "page has only two columns; A and B have extra ones"
+},
+"FGP_2023-8231#2": {
+"id": "FGP_2023_NI-000078231",
+"statement": "balance",
+"row": "Other intangible assets",
+"app": [
+0,
+10.8,
+12.4
+],
+"sonnet": [
+10.8,
+10.8,
+12.4
+],
+"verdict": "neither",
+"printed": [
+10.8,
+12.4
+],
+"note": "page has only two columns; A and B have extra ones"
+},
+"MOON_2024-0480#1": {
+"id": "MOON_2024_NI-000100480",
+"statement": "income",
+"row": "Basic",
+"app": [
+10,
+0
+],
+"sonnet": [
+10.0,
+7.8
+],
+"verdict": "sonnet",
+"printed": [
+10.0,
+7.8
+],
+"note": ""
+},
+"MOON_2024-0480#2": {
+"id": "MOON_2024_NI-000100480",
+"statement": "income",
+"row": "Diluted",
+"app": [
+9.6,
+0
+],
+"sonnet": [
+9.6,
+7.7
+],
+"verdict": "sonnet",
+"printed": [
+9.6,
+7.7
+],
+"note": ""
+},
+"WIX_2022-0569#1": {
+"id": "WIX_2022_NI-000050569",
+"statement": "cashflow",
+"row": "Purchases of property, plant and equipment",
+"app": [
+-20.4,
+0
+],
+"sonnet": [
+-20.4,
+-17.2
+],
+"verdict": "sonnet",
+"printed": [
+-20.4,
+-17.2
+],
+"note": ""
+},
+"WIX_2022-0569#2": {
+"id": "WIX_2022_NI-000050569",
+"statement": "cashflow",
+"row": "Development costs of computer software",
+"app": [
+-6.1,
+0
+],
+"sonnet": [
+-6.1,
+-2.9
+],
+"verdict": "sonnet",
+"printed": [
+-6.1,
+-2.9
+],
+"note": ""
+},
+"EDV_2022-4469#1": {
+"id": "EDV_2022_NI-000074469",
+"statement": "income",
+"row": "Diluted (loss)/earnings per share",
+"app": [
+0,
+0.89
+],
+"sonnet": [
+-0.23,
+0.89
+],
+"verdict": "sonnet",
+"printed": [
+-0.23,
+0.89
+],
+"note": ""
+},
+"NCC_2024-0675#1": {
+"id": "NCC_2024_NI-000110675",
+"statement": "cashflow",
+"row": "Cash and cash equivalents (inc. bank overdraft) at end of period/year",
+"app": [
+16.2,
+0
+],
+"sonnet": [
+16.2,
+32.3
+],
+"verdict": "sonnet",
+"printed": [
+16.2,
+32.3
+],
+"note": ""
+},
+"SDLF_2022-0916#1": {
+"id": "SDLF_2022_NI-000070916",
+"statement": "cashflow",
+"row": "A6.1",
+"app": [
+-33,
+0
+],
+"sonnet": [
+-33,
+-76
+],
+"verdict": "sonnet",
+"printed": [
+-33,
+-76
+],
+"note": ""
+},
+"IMI_2020-2225#1": {
+"id": "IMI_2020_NI-000022225",
+"statement": "income",
+"row": "Cost of sales",
+"app": [
+1008.8,
+1008.8,
+1058.6,
+1059.7,
+1.1,
+0
+],
+"sonnet": [
+-1008.8,
+-1008.8,
+-1058.6,
+-1059.7,
+-1.1,
+0
+],
+"verdict": "sonnet",
+"printed": [
+-1008.8,
+0,
+-1008.8,
+-1058.6,
+-1.1,
+-1059.7
+],
+"note": ""
+},
+"IMI_2020-2225#2": {
+"id": "IMI_2020_NI-000022225",
+"statement": "income",
+"row": "Gross profit",
+"app": [
+816.2,
+816.2,
+814.4,
+813.3,
+1.1,
+0
+],
+"sonnet": [
+816.2,
+816.2,
+814.4,
+813.3,
+-1.1,
+0
+],
+"verdict": "sonnet",
+"printed": [
+816.2,
+0,
+816.2,
+814.4,
+-1.1,
+813.3
+],
+"note": ""
+},
+"IMI_2020-2225#3": {
+"id": "IMI_2020_NI-000022225",
+"statement": "balance",
+"row": "Trade and other payables",
+"app": [
+371.9,
+359.4
+],
+"sonnet": [
+-371.9,
+-359.4
+],
+"verdict": "sonnet",
+"printed": [
+-371.9,
+-359.4
+],
+"note": ""
+},
+"IMI_2020-2225#4": {
+"id": "IMI_2020_NI-000022225",
+"statement": "balance",
+"row": "Bank overdraft",
+"app": [
+73.5,
+60.1
+],
+"sonnet": [
+-73.5,
+-60.1
+],
+"verdict": "sonnet",
+"printed": [
+-73.5,
+-60.1
+],
+"note": ""
+},
+"IMI_2020-2225#5": {
+"id": "IMI_2020_NI-000022225",
+"statement": "cashflow",
+"row": "Gain on special pension events",
+"app": [
+0,
+8.6
+],
+"sonnet": [
+0,
+-8.6
+],
+"verdict": "sonnet",
+"printed": [
+0,
+-8.6
+],
+"note": ""
+},
+"IMI_2020-2225#6": {
+"id": "IMI_2020_NI-000022225",
+"statement": "cashflow",
+"row": "Loss/(profit) on sale of property, plant and equipment",
+"app": [
+2.3,
+0.7
+],
+"sonnet": [
+2.3,
+-0.7
+],
+"verdict": "sonnet",
+"printed": [
+2.3,
+-0.7
+],
+"note": ""
+},
+"SREI_2022-6698#1": {
+"id": "SREI_2022_NI-000056698",
+"statement": "income",
+"row": "Rental income",
+"app": [
+23859,
+0
+],
+"sonnet": [
+23859,
+21458
+],
+"verdict": "sonnet",
+"printed": [
+23859,
+21458
+],
+"note": ""
+},
+"SREI_2022-6698#2": {
+"id": "SREI_2022_NI-000056698",
+"statement": "income",
+"row": "Profit on the disposal of investment property",
+"app": [
+3165,
+0
+],
+"sonnet": [
+3165,
+121
+],
+"verdict": "sonnet",
+"printed": [
+3165,
+121
+],
+"note": ""
+},
+"SREI_2022-6698#3": {
+"id": "SREI_2022_NI-000056698",
+"statement": "cashflow",
+"row": "Net income distributed from joint ventures",
+"app": [
+2598,
+0
+],
+"sonnet": [
+2598,
+2452
+],
+"verdict": "sonnet",
+"printed": [
+2598,
+2452
+],
+"note": ""
+},
+"SREI_2022-6698#4": {
+"id": "SREI_2022_NI-000056698",
+"statement": "cashflow",
+"row": "Additions to debt",
+"app": [
+21200,
+0
+],
+"sonnet": [
+21200,
+24500
+],
+"verdict": "sonnet",
+"printed": [
+21200,
+24500
+],
+"note": ""
+},
+"ZIG_2026-0378#1": {
+"id": "ZIG_2026_NI-000150378",
+"statement": "balance",
+"row": "Goodwill",
+"app": [
+0,
+0,
+111906,
+111906
+],
+"sonnet": [
+111906,
+111906,
+111906,
+111906
+],
+"verdict": "sonnet",
+"printed": [
+111906,
+111906
+],
+"note": "page has only two columns; A and B give four"
+},
+"ZIG_2026-0378#2": {
+"id": "ZIG_2026_NI-000150378",
+"statement": "balance",
+"row": "Other intangible assets",
+"app": [
+0,
+0,
+77254,
+94336
+],
+"sonnet": [
+77254,
+94336,
+77254,
+94336
+],
+"verdict": "sonnet",
+"printed": [
+77254,
+94336
+],
+"note": "page has only two columns; A and B give four"
+},
+"ZIG_2026-0378#3": {
+"id": "ZIG_2026_NI-000150378",
+"statement": "balance",
+"row": "At 1 May",
+"app": [
+0,
+0,
+0,
+579912
+],
+"sonnet": [
+579912,
+560248,
+579912,
+560248
+],
+"verdict": "sonnet",
+"printed": [
+579912,
+560248
+],
+"note": "page has only two columns; A and B give four"
+},
+"FGP_2024-9674#1": {
+"id": "FGP_2024_NI-000099674",
+"statement": "cashflow",
+"row": "Net cash (used in)/generated from investing activities",
+"app": [
+0,
+79.4
+],
+"sonnet": [
+-10.2,
+79.4
+],
+"verdict": "sonnet",
+"printed": [
+-10.2,
+79.4
+],
+"note": ""
+},
+"FGP_2024-9674#2": {
+"id": "FGP_2024_NI-000099674",
+"statement": "cashflow",
+"row": "Foreign exchange movements",
+"app": [
+0,
+-4
+],
+"sonnet": [
+3.4,
+-4.0
+],
+"verdict": "sonnet",
+"printed": [
+3.4,
+-4.0
+],
+"note": ""
+},
+"MRO_2021-4803#1": {
+"id": "MRO_2021_NI-000064803",
+"statement": "balance",
+"row": "Goodwill and other intangible assets",
+"app": [
+0,
+0,
+9198,
+7390
+],
+"sonnet": [
+7390,
+9198,
+9198,
+7390
+],
+"verdict": "sonnet",
+"printed": [
+7390,
+9198
+],
+"note": "page has only two columns; A and B give four"
+},
+"MRO_2021-4803#2": {
+"id": "MRO_2021_NI-000064803",
+"statement": "balance",
+"row": "Property, plant and equipment",
+"app": [
+0,
+0,
+3133,
+2528
+],
+"sonnet": [
+2528,
+3133,
+3133,
+2528
+],
+"verdict": "sonnet",
+"printed": [
+2528,
+3133
+],
+"note": "page has only two columns; A and B give four"
+},
+"WOSG_2023-0246#1": {
+"id": "WOSG_2023_NI-000080246",
+"statement": "cashflow",
+"row": "Gain on lease modifications",
+"app": [
+0,
+-0.8
+],
+"sonnet": [
+-1.3,
+-0.8
+],
+"verdict": "sonnet",
+"printed": [
+-1.3,
+-0.8
+],
+"note": ""
+},
+"WOSG_2023-0246#2": {
+"id": "WOSG_2023_NI-000080246",
+"statement": "cashflow",
+"row": "Payment of capital element of leases",
+"app": [
+0,
+-40.8
+],
+"sonnet": [
+-42.0,
+-40.8
+],
+"verdict": "sonnet",
+"printed": [
+-42.0,
+-40.8
+],
+"note": ""
+},
+"ENOG_2023-5470#1": {
+"id": "ENOG_2023_NI-000095470",
+"statement": "income",
+"row": "Operating profit",
+"app": [
+0,
+232158
+],
+"sonnet": [
+598253,
+232158
+],
+"verdict": "sonnet",
+"printed": [
+598253,
+232158
+],
+"note": ""
+},
+"ONT_2022-3634#1": {
+"id": "ONT_2022_NI-000073634",
+"statement": "cashflow",
+"row": "Purchase of other financial assets (",
+"app": [
+-129962,
+-130.375
+],
+"sonnet": [
+-129962,
+-130375
+],
+"verdict": "sonnet",
+"printed": [
+-129962,
+"(130.375)"
+],
+"note": "dot is a misprint for comma; column total confirms 130,375"
+},
+"SERE_2022-8003#1": {
+"id": "SERE_2022_NI-000068003",
+"statement": "balance",
+"row": "Current liabilities",
+"app": [
+34233,
+0
+],
+"sonnet": [
+34233,
+8135
+],
+"verdict": "sonnet",
+"printed": [
+34233,
+8135
+],
+"note": ""
+},
+"JDW_2023-6527#1": {
+"id": "JDW_2023_NI-000086527",
+"statement": "income",
+"row": "Interest-rate swaps: loss reclassification to the income statement",
+"app": [
+0,
+-4332
+],
+"sonnet": [
+-13310,
+-4332
+],
+"verdict": "sonnet",
+"printed": [
+-13310,
+-4332
+],
+"note": ""
+},
+"JDW_2023-6527#2": {
+"id": "JDW_2023_NI-000086527",
+"statement": "income",
+"row": "Profit for the period",
+"app": [
+0,
+19267
+],
+"sonnet": [
+59587,
+19267
+],
+"verdict": "sonnet",
+"printed": [
+59587,
+19267
+],
+"note": ""
+},
+"JDW_2023-6527#3": {
+"id": "JDW_2023_NI-000086527",
+"statement": "balance",
+"row": "Investment property",
+"app": [
+0,
+23364
+],
+"sonnet": [
+18740,
+23364
+],
+"verdict": "sonnet",
+"printed": [
+18740,
+23364
+],
+"note": ""
+},
+"JDW_2023-6527#4": {
+"id": "JDW_2023_NI-000086527",
+"statement": "balance",
+"row": "Other loan receivable",
+"app": [
+0,
+2739
+],
+"sonnet": [
+1986,
+2739
+],
+"verdict": "sonnet",
+"printed": [
+1986,
+2739
+],
+"note": ""
+},
+"JDW_2023-6527#5": {
+"id": "JDW_2023_NI-000086527",
+"statement": "cashflow",
+"row": "Interest paid",
+"app": [
+0,
+-41044
+],
+"sonnet": [
+-50545,
+-41044
+],
+"verdict": "sonnet",
+"printed": [
+-50545,
+-41044
+],
+"note": ""
+},
+"JDW_2023-6527#6": {
+"id": "JDW_2023_NI-000086527",
+"statement": "cashflow",
+"row": "Freehold reversions and investment properties",
+"app": [
+0,
+-25773
+],
+"sonnet": [
+-11202,
+-25773
+],
+"verdict": "sonnet",
+"printed": [
+-11202,
+-25773
+],
+"note": ""
+},
+"SVS_2020-3286#1": {
+"id": "SVS_2020_NI-000023286",
+"statement": "income",
+"row": "Employee beneﬁts expense",
+"app": [
+1153.7,
+1240.5
+],
+"sonnet": [
+-1153.7,
+-1240.5
+],
+"verdict": "sonnet",
+"printed": [
+-1153.7,
+-1240.5
+],
+"note": ""
+},
+"SVS_2020-3286#2": {
+"id": "SVS_2020_NI-000023286",
+"statement": "income",
+"row": "Depreciation",
+"app": [
+64.3,
+60.6
+],
+"sonnet": [
+-64.3,
+-60.6
+],
+"verdict": "sonnet",
+"printed": [
+-64.3,
+-60.6
+],
+"note": ""
+},
+"SVS_2020-3286#3": {
+"id": "SVS_2020_NI-000023286",
+"statement": "cashflow",
+"row": "Interest paid",
+"app": [
+15,
+17.8
+],
+"sonnet": [
+-15.0,
+-17.8
+],
+"verdict": "sonnet",
+"printed": [
+-15.0,
+-17.8
+],
+"note": ""
+},
+"SVS_2020-3286#4": {
+"id": "SVS_2020_NI-000023286",
+"statement": "cashflow",
+"row": "Income tax (paid)/received",
+"app": [
+29.6,
+25.8
+],
+"sonnet": [
+-29.6,
+-25.8
+],
+"verdict": "sonnet",
+"printed": [
+-29.6,
+-25.8
+],
+"note": ""
+},
+"ASC_2024-7700#1": {
+"id": "ASC_2024_NI-000107700",
+"statement": "cashflow",
+"row": "Opening cash and cash equivalents",
+"app": [
+0,
+353.3
+],
+"sonnet": [
+353.3,
+323.0
+],
+"verdict": "sonnet",
+"printed": [
+353.3,
+323.0
+],
+"note": ""
+},
+"ASC_2024-7700#2": {
+"id": "ASC_2024_NI-000107700",
+"statement": "cashflow",
+"row": "Effect of exchange rates on cash and cash equivalents",
+"app": [
+0,
+0.5
+],
+"sonnet": [
+0.5,
+-1.8
+],
+"verdict": "sonnet",
+"printed": [
+0.5,
+-1.8
+],
+"note": ""
+},
+"AZN_2024-3034#1": {
+"id": "AZN_2024_NI-000113034",
+"statement": "income",
+"row": "Basic earnings per $",
+"app": [
+4.54,
+0.25,
+2.12
+],
+"sonnet": [
+4.54,
+3.84,
+2.12
+],
+"verdict": "sonnet",
+"printed": [
+4.54,
+3.84,
+2.12
+],
+"note": ""
+},
+"AZN_2024-3034#2": {
+"id": "AZN_2024_NI-000113034",
+"statement": "income",
+"row": "Diluted earnings per $",
+"app": [
+4.5,
+0.25,
+2.11
+],
+"sonnet": [
+4.5,
+3.81,
+2.11
+],
+"verdict": "sonnet",
+"printed": [
+4.5,
+3.81,
+2.11
+],
+"note": ""
+},
+"FOXT_2022-9213#1": {
+"id": "FOXT_2022_NI-000079213",
+"statement": "balance",
+"row": "Net current (liabilities)/assets",
+"app": [
+-4177,
+0
+],
+"sonnet": [
+-4177,
+7462
+],
+"verdict": "sonnet",
+"printed": [
+-4177,
+7462
+],
+"note": ""
+},
+"FOXT_2022-9213#2": {
+"id": "FOXT_2022_NI-000079213",
+"statement": "cashflow",
+"row": "Operating loss from discontinued operations",
+"app": [
+-414,
+0
+],
+"sonnet": [
+-414,
+-5051
+],
+"verdict": "sonnet",
+"printed": [
+-414,
+-5051
+],
+"note": ""
+},
+"MRO_2022-3608#1": {
+"id": "MRO_2022_NI-000073608",
+"statement": "balance",
+"row": "Goodwill and other intangible assets",
+"app": [
+0,
+7390
+],
+"sonnet": [
+6846,
+7390
+],
+"verdict": "sonnet",
+"printed": [
+6846,
+7390
+],
+"note": ""
+},
+"MRO_2022-3608#2": {
+"id": "MRO_2022_NI-000073608",
+"statement": "balance",
+"row": "Investments",
+"app": [
+0,
+87
+],
+"sonnet": [
+62,
+87
+],
+"verdict": "sonnet",
+"printed": [
+62,
+87
+],
+"note": ""
+},
+"AML_2022-4356#1": {
+"id": "AML_2022_NI-000074356",
+"statement": "cashflow",
+"row": "Cash and cash equivalents at the beginning of the year",
+"app": [
+0,
+418.9
+],
+"sonnet": [
+418.9,
+489.4
+],
+"verdict": "sonnet",
+"printed": [
+418.9,
+489.4
+],
+"note": ""
+},
+"ENQ_2022-3535#1": {
+"id": "ENQ_2022_NI-000073535",
+"statement": "cashflow",
+"row": "Shares purchased by Employee Beneﬁt Trust",
+"app": [
+-576,
+0
+],
+"sonnet": [
+0,
+-576
+],
+"verdict": "sonnet",
+"printed": [
+0,
+-576
+],
+"note": ""
+},
+"ONT_2024-9287#1": {
+"id": "ONT_2024_NI-000119287",
+"statement": "cashflow",
+"row": "Net cash outflow from operating activities",
+"app": [
+-109885,
+-137160302
+],
+"sonnet": [
+-109885,
+-137302
+],
+"verdict": "sonnet",
+"printed": [
+-109885,
+-137302
+],
+"note": ""
+},
+"STEM_2021-6147#1": {
+"id": "STEM_2021_NI-000046147",
+"statement": "income",
+"row": "Income tax expense",
+"app": [
+-17872,
+-35,
+-17907,
+0,
+-89,
+-11833
+],
+"sonnet": [
+-17872,
+-35,
+-17907,
+-11744,
+-89,
+-11833
+],
+"verdict": "sonnet",
+"printed": [
+-17872,
+-35,
+-17907,
+-11744,
+-89,
+-11833
+],
+"note": ""
+},
+"LLOY_2021-3248#1": {
+"id": "LLOY_2021_NI-000043248",
+"statement": "income",
+"row": "Interest expense",
+"app": [
+-3892,
+0,
+0
+],
+"sonnet": [
+-3892,
+-3557,
+-6681
+],
+"verdict": "sonnet",
+"printed": [
+-3892,
+-3557,
+-6681
+],
+"note": ""
+},
+"LLOY_2021-3248#2": {
+"id": "LLOY_2021_NI-000043248",
+"statement": "income",
+"row": "Tax (expense) credit 14 (1,017)",
+"app": [
+0,
+161,
+0
+],
+"sonnet": [
+-1017,
+161,
+-1387
+],
+"verdict": "sonnet",
+"printed": [
+-1017,
+161,
+-1387
+],
+"note": ""
+},
+"LLOY_2021-3248#3": {
+"id": "LLOY_2021_NI-000043248",
+"statement": "balance",
+"row": "Loans and advances to banks",
+"app": [
+0,
+8060
+],
+"sonnet": [
+7001,
+8060
+],
+"verdict": "sonnet",
+"printed": [
+7001,
+8060
+],
+"note": ""
+},
+"LLOY_2021-3248#4": {
+"id": "LLOY_2021_NI-000043248",
+"statement": "balance",
+"row": "Investments in joint ventures and associates",
+"app": [
+352,
+0
+],
+"sonnet": [
+352,
+296
+],
+"verdict": "sonnet",
+"printed": [
+352,
+296
+],
+"note": ""
+},
+"LLOY_2021-3248#5": {
+"id": "LLOY_2021_NI-000043248",
+"statement": "cashflow",
+"row": "Acquisition of businesses, net of cash acquired 52(D)",
+"app": [
+-57,
+-3,
+0
+],
+"sonnet": [
+-57,
+-3,
+-21
+],
+"verdict": "sonnet",
+"printed": [
+-57,
+-3,
+-21
+],
+"note": ""
+},
+"LLOY_2021-3248#6": {
+"id": "LLOY_2021_NI-000043248",
+"statement": "cashflow",
+"row": "Dividends paid to ordinary shareholders",
+"app": [
+0,
+0,
+0
+],
+"sonnet": [
+-877,
+0,
+-2312
+],
+"verdict": "sonnet",
+"printed": [
+-877,
+0,
+-2312
+],
+"note": ""
+},
+"VP_2022-4224#1": {
+"id": "VP_2022_NI-000054224",
+"statement": "balance",
+"row": "Total assets",
+"app": [
+464467,
+0
+],
+"sonnet": [
+464467,
+447796
+],
+"verdict": "sonnet",
+"printed": [
+464467,
+447796
+],
+"note": ""
+},
+"VP_2022-4224#2": {
+"id": "VP_2022_NI-000054224",
+"statement": "balance",
+"row": "Net assets",
+"app": [
+0,
+153117
+],
+"sonnet": [
+166585,
+153117
+],
+"verdict": "sonnet",
+"printed": [
+166585,
+153117
+],
+"note": ""
+},
+"VP_2022-4224#3": {
+"id": "VP_2022_NI-000054224",
+"statement": "cashflow",
+"row": "Profit/(loss) before taxation",
+"app": [
+-2269,
+0
+],
+"sonnet": [
+-2269,
+35644
+],
+"verdict": "neither",
+"printed": [
+35644,
+-2269
+],
+"note": "A has columns reversed"
+},
+"VP_2022-4224#4": {
+"id": "VP_2022_NI-000054224",
+"statement": "cashflow",
+"row": "Share based payment charges",
+"app": [
+1098,
+0
+],
+"sonnet": [
+1098,
+1249
+],
+"verdict": "neither",
+"printed": [
+1249,
+1098
+],
+"note": "A has columns reversed"
+},
+"AZN_2021-3065#1": {
+"id": "AZN_2021_NI-000043065",
+"statement": "income",
+"row": "Basic earnings per $",
+"app": [
+0.08,
+0.25,
+1.03
+],
+"sonnet": [
+0.08,
+2.44,
+1.03
+],
+"verdict": "sonnet",
+"printed": [
+0.08,
+2.44,
+1.03
+],
+"note": ""
+},
+"AZN_2021-3065#2": {
+"id": "AZN_2021_NI-000043065",
+"statement": "income",
+"row": "Diluted earnings per $",
+"app": [
+0.08,
+0.25,
+1.03
+],
+"sonnet": [
+0.08,
+2.44,
+1.03
+],
+"verdict": "sonnet",
+"printed": [
+0.08,
+2.44,
+1.03
+],
+"note": ""
+},
+"AZN_2025-9622#1": {
+"id": "AZN_2025_NI-000139622",
+"statement": "income",
+"row": "Basic earnings per $",
+"app": [
+0.25,
+4.54,
+3.84
+],
+"sonnet": [
+6.6,
+4.54,
+3.84
+],
+"verdict": "sonnet",
+"printed": [
+6.6,
+4.54,
+3.84
+],
+"note": ""
+},
+"AZN_2025-9622#2": {
+"id": "AZN_2025_NI-000139622",
+"statement": "income",
+"row": "Diluted earnings per $",
+"app": [
+0.25,
+4.5,
+3.81
+],
+"sonnet": [
+6.54,
+4.5,
+3.81
+],
+"verdict": "sonnet",
+"printed": [
+6.54,
+4.5,
+3.81
+],
+"note": ""
+},
+"FSJ_2024-7072#1": {
+"id": "FSJ_2024_NI-000117072",
+"statement": "cashflow",
+"row": "Cash and cash equivalents at 1 January",
+"app": [
+0,
+26.4
+],
+"sonnet": [
+26.4,
+22.8
+],
+"verdict": "sonnet",
+"printed": [
+26.4,
+22.8
+],
+"note": ""
+},
+"FSJ_2024-7072#2": {
+"id": "FSJ_2024_NI-000117072",
+"statement": "cashflow",
+"row": "Cash transferred from assets held for sale at 1 January",
+"app": [
+0,
+0.4
+],
+"sonnet": [
+0.4,
+0
+],
+"verdict": "sonnet",
+"printed": [
+0.4,
+0
+],
+"note": ""
+},
+"NWG_2024-7573#1": {
+"id": "NWG_2024_NI-000117573",
+"statement": "income",
+"row": "Non-interest income",
+"app": [
+0,
+3703,
+3314
+],
+"sonnet": [
+3428,
+3703,
+3314
+],
+"verdict": "sonnet",
+"printed": [
+3428,
+3703,
+3314
+],
+"note": ""
+},
+"NWG_2024-7573#2": {
+"id": "NWG_2024_NI-000117573",
+"statement": "income",
+"row": "Operating profit before tax",
+"app": [
+0,
+6178,
+5132
+],
+"sonnet": [
+6195,
+6178,
+5132
+],
+"verdict": "sonnet",
+"printed": [
+6195,
+6178,
+5132
+],
+"note": ""
+},
+"BAB_2022-7790#1": {
+"id": "BAB_2022_NI-000057790",
+"statement": "income",
+"row": "Diluted",
+"app": [
+0,
+-357
+],
+"sonnet": [
+32.1,
+-357.0
+],
+"verdict": "sonnet",
+"printed": [
+32.1,
+-357.0
+],
+"note": ""
+},
+"ENT_2022-0803#1": {
+"id": "ENT_2022_NI-000070803",
+"statement": "income",
+"row": "Equity holders of the parent",
+"app": [
+0,
+-201.4,
+0,
+420.2,
+-170.9,
+249.3
+],
+"sonnet": [
+225.6,
+-201.4,
+24.2,
+420.2,
+-170.9,
+249.3
+],
+"verdict": "sonnet",
+"printed": [
+225.6,
+-201.4,
+24.2,
+420.2,
+-170.9,
+249.3
+],
+"note": ""
+},
+"OXB_2021-4864#1": {
+"id": "OXB_2021_NI-000064864",
+"statement": "income",
+"row": "Revenue",
+"app": [
+142797,
+87728
+],
+"sonnet": [
+142.797,
+87728
+],
+"verdict": "app",
+"printed": [
+142.797,
+87728
+],
+"note": "page prints '142.797', a typo for 142,797 (totals confirm)"
+},
+"STJ_2020-5447#1": {
+"id": "STJ_2020_NI-000035447",
+"statement": "cashflow",
+"row": "Interest expense",
+"app": [
+0
+],
+"sonnet": [
+11.6
+],
+"verdict": "neither",
+"printed": [
+11.6,
+12.6
+],
+"note": "A omits 2019 value 12.6"
+},
+"NWG_2021-4610#1": {
+"id": "NWG_2021_NI-000044610",
+"statement": "income",
+"row": "Profit/(loss) from continuing operations",
+"app": [
+0,
+-555,
+3544
+],
+"sonnet": [
+3036,
+-555,
+3544
+],
+"verdict": "sonnet",
+"printed": [
+"3,036",
+"(555)",
+"3,544"
+],
+"note": ""
+},
+"NWG_2021-4610#2": {
+"id": "NWG_2021_NI-000044610",
+"statement": "income",
+"row": "Paid-in equity holders",
+"app": [
+0,
+355,
+367
+],
+"sonnet": [
+299,
+355,
+367
+],
+"verdict": "sonnet",
+"printed": [
+"299",
+"355",
+"367"
+],
+"note": ""
+},
+"NWG_2021-4610#3": {
+"id": "NWG_2021_NI-000044610",
+"statement": "balance",
+"row": "Other financial assets excluding securities subject to repurchase agreements",
+"app": [
+34399,
+0
+],
+"sonnet": [
+34399,
+43606
+],
+"verdict": "sonnet",
+"printed": [
+"34,399",
+"43,606"
+],
+"note": ""
+},
+"NWG_2021-4610#4": {
+"id": "NWG_2021_NI-000044610",
+"statement": "balance",
+"row": "Other assets",
+"app": [
+8242,
+0
+],
+"sonnet": [
+8242,
+7890
+],
+"verdict": "sonnet",
+"printed": [
+"8,242",
+"7,890"
+],
+"note": ""
+},
+"NWG_2021-4610#5": {
+"id": "NWG_2021_NI-000044610",
+"statement": "cashflow",
+"row": "Cash flows from operating activities",
+"app": [
+-481,
+3983,
+0
+],
+"sonnet": [
+-481,
+3983,
+4032
+],
+"verdict": "neither",
+"printed": [
+"4,032",
+"(481)",
+"3,983"
+],
+"note": "both drop/misplace 2021"
+},
+"NWG_2021-4610#6": {
+"id": "NWG_2021_NI-000044610",
+"statement": "cashflow",
+"row": "",
+"app": [
+296,
+1243,
+0
+],
+"sonnet": [
+296,
+1243,
+478
+],
+"verdict": "neither",
+"printed": [
+"478",
+"296",
+"1,243"
+],
+"note": "columns rotated"
+},
+"ANTO_2021-9220#1": {
+"id": "ANTO_2021_NI-000049220",
+"statement": "income",
+"row": "Total continuing and discontinued operations",
+"app": [
+142.5,
+-11.6,
+130.9,
+55.4,
+-4.1,
+0
+],
+"sonnet": [
+142.5,
+-11.6,
+130.9,
+55.4,
+-4.1,
+51.3
+],
+"verdict": "sonnet",
+"printed": [
+"142.5",
+"(11.6)",
+"130.9",
+"55.4",
+"(4.1)",
+"51.3"
+],
+"note": ""
+},
+"ANTO_2021-9220#2": {
+"id": "ANTO_2021_NI-000049220",
+"statement": "balance",
+"row": "Equity investments",
+"app": [
+8.7,
+0
+],
+"sonnet": [
+8.7,
+11.1
+],
+"verdict": "sonnet",
+"printed": [
+"8.7",
+"11.1"
+],
+"note": ""
+},
+"ANTO_2021-9220#3": {
+"id": "ANTO_2021_NI-000049220",
+"statement": "balance",
+"row": "Deferred tax assets",
+"app": [
+96.8,
+0
+],
+"sonnet": [
+96.8,
+6.4
+],
+"verdict": "sonnet",
+"printed": [
+"96.8",
+"6.4"
+],
+"note": ""
+},
+"GNC_2022-4253#1": {
+"id": "GNC_2022_NI-000064253",
+"statement": "cashflow",
+"row": "Translation adjustment",
+"app": [
+-0.4,
+0
+],
+"sonnet": [
+-0.4,
+-0.4
+],
+"verdict": "sonnet",
+"printed": [
+"(0.4)",
+"(0.4)"
+],
+"note": ""
+},
+"GNC_2022-4253#2": {
+"id": "GNC_2022_NI-000064253",
+"statement": "cashflow",
+"row": "Net (decrease)/increase in cash and cash equivalents and bank overdrafts",
+"app": [
+-26.5,
+0
+],
+"sonnet": [
+-26.5,
+27.0
+],
+"verdict": "sonnet",
+"printed": [
+"(26.5)",
+"27.0"
+],
+"note": ""
+},
+"GNC_2022-4253#3": {
+"id": "GNC_2022_NI-000064253",
+"statement": "cashflow",
+"row": "Cash and cash equivalents and bank overdrafts at end of year",
+"app": [
+46.7,
+0
+],
+"sonnet": [
+46.7,
+73.6
+],
+"verdict": "sonnet",
+"printed": [
+"46.7",
+"73.6"
+],
+"note": ""
+},
+"BLND_2024-9058#1": {
+"id": "BLND_2024_NI-000099058",
+"statement": "income",
+"row": "Attributable to non -controlling interests",
+"app": [
+0,
+1,
+2,
+1,
+-2,
+-1
+],
+"sonnet": [
+1,
+1,
+2,
+1,
+-2,
+-1
+],
+"verdict": "sonnet",
+"printed": [
+"1",
+"1",
+"2",
+"1",
+"(2)",
+"(1)"
+],
+"note": ""
+},
+"BLND_2024-9058#2": {
+"id": "BLND_2024_NI-000099058",
+"statement": "balance",
+"row": "EPRA Net Tangible Assets per share 1",
+"app": [
+562,
+0
+],
+"sonnet": [
+562,
+588
+],
+"verdict": "sonnet",
+"printed": [
+"562p",
+"588p"
+],
+"note": ""
+},
+"GAW_2023-3377#1": {
+"id": "GAW_2023_NI-000083377",
+"statement": "income",
+"row": "Earnings per share for profit attributable to the owners of the parent during the period (expressed in pence per share):",
+"app": [
+409.7,
+0
+],
+"sonnet": [
+409.7,
+391.3
+],
+"verdict": "sonnet",
+"printed": [
+"409.7p",
+"391.3p"
+],
+"note": ""
+},
+"GAW_2023-3377#2": {
+"id": "GAW_2023_NI-000083377",
+"statement": "income",
+"row": "Diluted earnings per ordinary share",
+"app": [
+409.4,
+0
+],
+"sonnet": [
+409.4,
+390.6
+],
+"verdict": "sonnet",
+"printed": [
+"409.4p",
+"390.6p"
+],
+"note": ""
+},
+"ONT_2023-8479#1": {
+"id": "ONT_2023_NI-000098479",
+"statement": "balance",
+"row": "Property, plant and equipment",
+"app": [
+0,
+0,
+49890,
+37294
+],
+"sonnet": [
+49890,
+37294,
+49890,
+37294
+],
+"verdict": "both",
+"printed": [
+"49,890",
+"37,294"
+],
+"note": "page has group columns only; A and B agree on the last pair, extra leading pair ignored"
+},
+"ONT_2023-8479#2": {
+"id": "ONT_2023_NI-000098479",
+"statement": "balance",
+"row": "Intangible assets",
+"app": [
+0,
+0,
+32910,
+30039
+],
+"sonnet": [
+32910,
+30039,
+32910,
+30039
+],
+"verdict": "both",
+"printed": [
+"32,910",
+"30,039"
+],
+"note": "page has group columns only; A and B agree on the last pair, extra leading pair ignored"
+},
+"BKG_2022-7095#1": {
+"id": "BKG_2022_NI-000057095",
+"statement": "cashflow",
+"row": "Cash and cash equivalents at the start of the financial year",
+"app": [
+1.428,
+1638.9
+],
+"sonnet": [
+1428.2,
+1638.9
+],
+"verdict": "sonnet",
+"printed": [
+"1.428.2",
+"1,638.9"
+],
+"note": "printed typo for 1,428.2"
+},
+"EWG_2025-2938#1": {
+"id": "EWG_2025_NI-000142938",
+"statement": "income",
+"row": "Non-controlling interests",
+"app": [
+159,
+0,
+155,
+160,
+0,
+160
+],
+"sonnet": [
+159,
+-4,
+155,
+160,
+0,
+160
+],
+"verdict": "sonnet",
+"printed": [
+"159",
+"(4)",
+"155",
+"160",
+"—",
+"160"
+],
+"note": ""
+},
+"OXIG_2024-9515#1": {
+"id": "OXIG_2024_NI-000099515",
+"statement": "cashflow",
+"row": "Cash and cash equivalents at beginning of the year",
+"app": [
+0,
+101.5
+],
+"sonnet": [
+101.5,
+87.7
+],
+"verdict": "sonnet",
+"printed": [
+"101.5",
+"87.7"
+],
+"note": ""
+},
+"SVT_2024-0598#1": {
+"id": "SVT_2024_NI-000100598",
+"statement": "cashflow",
+"row": "Short-term deposits",
+"app": [
+0,
+0
+],
+"sonnet": [
+909.1,
+0
+],
+"verdict": "sonnet",
+"printed": [
+"909.1",
+"–"
+],
+"note": ""
+},
+"NWG_2025-3479#1": {
+"id": "NWG_2025_NI-000143479",
+"statement": "income",
+"row": "Interest receivable",
+"app": [
+0,
+25187,
+21026
+],
+"sonnet": [
+25698,
+25187,
+21026
+],
+"verdict": "sonnet",
+"printed": [
+25698,
+25187,
+21026
+],
+"note": ""
+},
+"NWG_2025-3479#2": {
+"id": "NWG_2025_NI-000143479",
+"statement": "income",
+"row": "Total income",
+"app": [
+0,
+14703,
+14752
+],
+"sonnet": [
+16641,
+14703,
+14752
+],
+"verdict": "sonnet",
+"printed": [
+16641,
+14703,
+14752
+],
+"note": ""
+},
+"NWG_2025-3479#3": {
+"id": "NWG_2025_NI-000143479",
+"statement": "balance",
+"row": "Securities subject to repurchase agreements",
+"app": [
+0,
+13555
+],
+"sonnet": [
+19854,
+13555
+],
+"verdict": "sonnet",
+"printed": [
+19854,
+13555
+],
+"note": ""
+},
+"NWG_2025-3479#4": {
+"id": "NWG_2025_NI-000143479",
+"statement": "balance",
+"row": "Other financial assets",
+"app": [
+0,
+63243
+],
+"sonnet": [
+79770,
+63243
+],
+"verdict": "sonnet",
+"printed": [
+79770,
+63243
+],
+"note": ""
+},
+"NWG_2025-3479#5": {
+"id": "NWG_2025_NI-000143479",
+"statement": "cashflow",
+"row": "Operating profit before tax from continuing operations",
+"app": [
+0,
+6195,
+6178
+],
+"sonnet": [
+7708,
+6195,
+6178
+],
+"verdict": "sonnet",
+"printed": [
+7708,
+6195,
+6178
+],
+"note": ""
+},
+"NWG_2025-3479#6": {
+"id": "NWG_2025_NI-000143479",
+"statement": "cashflow",
+"row": "Non-cash and other items",
+"app": [
+0,
+4365,
+3208
+],
+"sonnet": [
+184,
+4365,
+3208
+],
+"verdict": "sonnet",
+"printed": [
+184,
+4365,
+3208
+],
+"note": ""
+},
+"BLND_2022-3073#1": {
+"id": "BLND_2022_NI-000053073",
+"statement": "income",
+"row": "Joint ventures (see also below)",
+"app": [
+86,
+0,
+0,
+52,
+-409,
+-357
+],
+"sonnet": [
+86,
+158,
+244,
+52,
+-409,
+-357
+],
+"verdict": "sonnet",
+"printed": [
+86,
+158,
+244,
+52,
+-409,
+-357
+],
+"note": ""
+},
+"BLND_2022-3073#2": {
+"id": "BLND_2022_NI-000053073",
+"statement": "income",
+"row": "Attributable to non-controlling interests",
+"app": [
+2,
+0,
+0,
+3,
+-55,
+-52
+],
+"sonnet": [
+2,
+0,
+2,
+3,
+-55,
+-52
+],
+"verdict": "sonnet",
+"printed": [
+2,
+0,
+2,
+3,
+-55,
+-52
+],
+"note": ""
+},
+"BLND_2022-3073#3": {
+"id": "BLND_2022_NI-000053073",
+"statement": "income",
+"row": "Attributable to shareholders of the Company",
+"app": [
+255,
+703,
+0,
+175,
+-1206,
+-1031
+],
+"sonnet": [
+255,
+703,
+958,
+175,
+-1206,
+-1031
+],
+"verdict": "sonnet",
+"printed": [
+255,
+703,
+958,
+175,
+-1206,
+-1031
+],
+"note": ""
+},
+"GROW_2022-3160#1": {
+"id": "GROW_2022_NI-000053160",
+"statement": "balance",
+"row": "Intangible assets",
+"app": [
+0,
+0,
+10.7,
+10.9
+],
+"sonnet": [
+10.9,
+10.7,
+10.7,
+10.9
+],
+"verdict": "app",
+"printed": [
+10.7,
+10.9
+],
+"note": "page has two columns; extra columns treated as blank"
+},
+"GROW_2022-3160#2": {
+"id": "GROW_2022_NI-000053160",
+"statement": "balance",
+"row": "Financial assets held at fair value through profit or loss",
+"app": [
+0,
+0,
+1410.8,
+867.1
+],
+"sonnet": [
+867.1,
+1410.8,
+1410.8,
+867.1
+],
+"verdict": "app",
+"printed": [
+1410.8,
+867.1
+],
+"note": "page has two columns; extra columns treated as blank"
+},
+"GROW_2022-3160#3": {
+"id": "GROW_2022_NI-000053160",
+"statement": "balance",
+"row": "Net assets per share (pence)",
+"app": [
+0,
+743,
+0,
+0
+],
+"sonnet": [
+743,
+937,
+937,
+743
+],
+"verdict": "neither",
+"printed": [
+937,
+743
+],
+"note": "A wrong; B adds two spurious columns"
+},
+"BMS_2023-5911#1": {
+"id": "BMS_2023_NI-000085911",
+"statement": "income",
+"row": "Revenue",
+"app": [
+152911,
+0,
+152911,
+101310,
+0,
+101310,
+0
+],
+"sonnet": [
+152911,
+0,
+152911,
+101310,
+0,
+101310,
+101310
+],
+"verdict": "app",
+"printed": [
+152911,
+0,
+152911,
+101310,
+0,
+101310
+],
+"note": "page has six columns; 7th is spurious"
+},
+"BMS_2023-5911#2": {
+"id": "BMS_2023_NI-000085911",
+"statement": "income",
+"row": "Operating costs",
+"app": [
+-132598,
+-355,
+-132953,
+-90503,
+-392,
+-90895,
+0
+],
+"sonnet": [
+-132598,
+-355,
+-132953,
+-90503,
+-392,
+-90895,
+-90503
+],
+"verdict": "app",
+"printed": [
+-132598,
+-355,
+-132953,
+-90503,
+-392,
+-90895
+],
+"note": "page has six columns; 7th is spurious"
+},
+"GAW_2026-2761#1": {
+"id": "GAW_2026_NI-000152761",
+"statement": "income",
+"row": "Basic earnings per ordinary share",
+"app": [
+624,
+0
+],
+"sonnet": [
+624.0,
+594.9
+],
+"verdict": "sonnet",
+"printed": [
+624.0,
+594.9
+],
+"note": ""
+},
+"GAW_2026-2761#2": {
+"id": "GAW_2026_NI-000152761",
+"statement": "income",
+"row": "Diluted earnings per ordinary share",
+"app": [
+622.5,
+0
+],
+"sonnet": [
+622.5,
+593.5
+],
+"verdict": "sonnet",
+"printed": [
+622.5,
+593.5
+],
+"note": ""
+},
+"RS1_2022-3266#1": {
+"id": "RS1_2022_NI-000053266",
+"statement": "balance",
+"row": "Intangible assets",
+"app": [
+0,
+473.3,
+466.4
+],
+"sonnet": [
+473.3,
+473.3,
+466.4
+],
+"verdict": "app",
+"printed": [
+473.3,
+466.4
+],
+"note": "page has two columns; leading column blank"
+},
+"RS1_2022-3266#2": {
+"id": "RS1_2022_NI-000053266",
+"statement": "balance",
+"row": "Property, plant and equipment",
+"app": [
+0,
+177.3,
+170.2
+],
+"sonnet": [
+177.3,
+177.3,
+170.2
+],
+"verdict": "app",
+"printed": [
+177.3,
+170.2
+],
+"note": "page has two columns; leading column blank"
+},
+"BRBY_2023-6755#1": {
+"id": "BRBY_2023_NI-000076755",
+"statement": "cashflow",
+"row": "Cash net of overdrafts at be",
+"app": [
+0,
+1177
+],
+"sonnet": [
+1177,
+1216
+],
+"verdict": "sonnet",
+"printed": [
+1177,
+1216
+],
+"note": ""
+},
+"EXPN_2023-6999#1": {
+"id": "EXPN_2023_NI-000076999",
+"statement": "income",
+"row": "Full-year dividend per share",
+"app": [
+54.75,
+0,
+0,
+51.75,
+0,
+0
+],
+"sonnet": [
+0,
+0,
+54.75,
+0,
+0,
+51.75
+],
+"verdict": "sonnet",
+"printed": [
+0,
+0,
+54.75,
+0,
+0,
+51.75
+],
+"note": ""
+},
+"PETS_2025-2837#1": {
+"id": "PETS_2025_NI-000122837",
+"statement": "balance",
+"row": "Derivative financial liabilities",
+"app": [
+0,
+0
+],
+"sonnet": [
+-1.7,
+-1.0
+],
+"verdict": "sonnet",
+"printed": [
+-1.7,
+-1.0
+],
+"note": ""
+},
+"TCAP_2023-4312#1": {
+"id": "TCAP_2023_NI-000094312",
+"statement": "cashflow",
+"row": "Effect of foreign exchange rate changes",
+"app": [
+0,
+38
+],
+"sonnet": [
+-40,
+38
+],
+"verdict": "sonnet",
+"printed": [
+-40,
+38
+],
+"note": ""
+},
+"ABDN_2022-1320#1": {
+"id": "ABDN_2022_NI-000071320",
+"statement": "income",
+"row": "Total administrative and other expenses",
+"app": [
+0,
+-1556
+],
+"sonnet": [
+-1919,
+-1556
+],
+"verdict": "sonnet",
+"printed": [
+-1919,
+-1556
+],
+"note": ""
+},
+"ABDN_2022-1320#2": {
+"id": "ABDN_2022_NI-000071320",
+"statement": "income",
+"row": "Other equity holders",
+"app": [
+0,
+0
+],
+"sonnet": [
+11,
+0
+],
+"verdict": "sonnet",
+"printed": [
+11,
+0
+],
+"note": ""
+},
+"ABDN_2022-1320#3": {
+"id": "ABDN_2022_NI-000071320",
+"statement": "balance",
+"row": "Shares held b",
+"app": [
+-149,
+0
+],
+"sonnet": [
+-149,
+-171
+],
+"verdict": "sonnet",
+"printed": [
+-149,
+-171
+],
+"note": ""
+},
+"ABDN_2022-1320#4": {
+"id": "ABDN_2022_NI-000071320",
+"statement": "balance",
+"row": "Other reserves",
+"app": [
+0,
+1094
+],
+"sonnet": [
+-129,
+1094
+],
+"verdict": "sonnet",
+"printed": [
+-129,
+1094
+],
+"note": ""
+},
+"ABDN_2022-1320#5": {
+"id": "ABDN_2022_NI-000071320",
+"statement": "cashflow",
+"row": "Net cash flows from operating activities",
+"app": [
+0,
+14
+],
+"sonnet": [
+110,
+14
+],
+"verdict": "sonnet",
+"printed": [
+110,
+14
+],
+"note": ""
+},
+"DLN_2021-8131#1": {
+"id": "DLN_2021_NI-000048131",
+"statement": "balance",
+"row": "Investment property",
+"app": [
+0,
+5359.9,
+5029.1,
+0,
+0
+],
+"sonnet": [
+5359.9,
+5359.9,
+5029.1,
+5359.9,
+5029.1
+],
+"verdict": "app",
+"printed": [
+5359.9,
+5029.1,
+0,
+0
+],
+"note": "Group then Company (dashes); B has an extra leading 0"
+},
+"DLN_2021-8131#2": {
+"id": "DLN_2021_NI-000048131",
+"statement": "balance",
+"row": "Property, plant and equipment",
+"app": [
+0,
+54,
+50.2,
+22.6,
+23.7
+],
+"sonnet": [
+54.0,
+54.0,
+50.2,
+54.0,
+50.2
+],
+"verdict": "app",
+"printed": [
+54.0,
+50.2,
+22.6,
+23.7
+],
+"note": "B has an extra leading 0"
+},
+"DLN_2021-8131#3": {
+"id": "DLN_2021_NI-000048131",
+"statement": "cashflow",
+"row": "Rents received",
+"app": [
+187,
+161.9,
+0
+],
+"sonnet": [
+187.0,
+161.9,
+161.9
+],
+"verdict": "app",
+"printed": [
+187.0,
+161.9,
+0,
+0
+],
+"note": ""
+},
+"DLN_2021-8131#4": {
+"id": "DLN_2021_NI-000048131",
+"statement": "cashflow",
+"row": "Surrender premiums and other property income",
+"app": [
+5.7,
+2.7,
+0
+],
+"sonnet": [
+5.7,
+2.7,
+2.7
+],
+"verdict": "app",
+"printed": [
+5.7,
+2.7,
+0,
+0
+],
+"note": ""
+},
+"NG_2022-5579#1": {
+"id": "NG_2022_NI-000055579",
+"statement": "income",
+"row": "Net (losses)/gains in respect of cash flow hedges",
+"app": [
+0,
+0,
+-57,
+0,
+0,
+0,
+0,
+0,
+0
+],
+"sonnet": [
+0,
+0,
+-57,
+0,
+0,
+67,
+0,
+0,
+-121
+],
+"verdict": "sonnet",
+"printed": [
+-57,
+67,
+-121
+],
+"note": "years 2022, 2021, 2020; A places them in 9 slots"
+},
+"NG_2022-5579#2": {
+"id": "NG_2022_NI-000055579",
+"statement": "cashflow",
+"row": "Adjustments for:",
+"app": [
+0,
+26,
+525
+],
+"sonnet": [
+-558,
+26,
+525
+],
+"verdict": "sonnet",
+"printed": [
+-558,
+26,
+525
+],
+"note": ""
+},
+"NG_2022-5579#3": {
+"id": "NG_2022_NI-000055579",
+"statement": "cashflow",
+"row": "Cash generated from operations – continuing operations",
+"app": [
+0,
+3967,
+4240
+],
+"sonnet": [
+5788,
+3967,
+4240
+],
+"verdict": "sonnet",
+"printed": [
+5788,
+3967,
+4240
+],
+"note": ""
+},
+"CAPD_2021-5280#1": {
+"id": "CAPD_2021_NI-000045280",
+"statement": "income",
+"row": "Revenue",
+"app": [
+134961874,
+0
+],
+"sonnet": [
+134961874,
+226793266
+],
+"verdict": "neither",
+"printed": [
+226793266,
+134961874
+],
+"note": "printed 2021 then 2020; A and B put 2020 first; A has both figures"
+},
+"CAPD_2021-5280#2": {
+"id": "CAPD_2021_NI-000045280",
+"statement": "income",
+"row": "Cost of sales",
+"app": [
+-80065718,
+0
+],
+"sonnet": [
+-80065718,
+-120491246
+],
+"verdict": "neither",
+"printed": [
+-120491246,
+-80065718
+],
+"note": "printed 2021 then 2020; A and B put 2020 first; B has both figures"
+},
+"GEN_2024-8783#1": {
+"id": "GEN_2024_NI-000118783",
+"statement": "cashflow",
+"row": "– Settlement of restructuring costs",
+"app": [
+-2.2,
+0
+],
+"sonnet": [
+-2.2,
+-10.9
+],
+"verdict": "sonnet",
+"printed": [
+-2.2,
+-10.9
+],
+"note": ""
+},
+"GEN_2024-8783#2": {
+"id": "GEN_2024_NI-000118783",
+"statement": "cashflow",
+"row": "Net change in cash and cash equivalents",
+"app": [
+26.6,
+0
+],
+"sonnet": [
+26.6,
+-33.0
+],
+"verdict": "sonnet",
+"printed": [
+26.6,
+-33.0
+],
+"note": ""
+},
+"RSW_2025-0281#1": {
+"id": "RSW_2025_NI-000130281",
+"statement": "income",
+"row": "Dividend per share arising in respect of the year",
+"app": [
+0,
+0,
+0,
+0,
+0
+],
+"sonnet": [
+0,
+0,
+78.1,
+0,
+76.2
+],
+"verdict": "sonnet",
+"printed": [
+0,
+0,
+78.1,
+0,
+0,
+76.2
+],
+"note": "A is one slot short but has both figures"
+},
+"RSW_2025-0281#2": {
+"id": "RSW_2025_NI-000130281",
+"statement": "income",
+"row": "Dividend per share paid in the year",
+"app": [
+0,
+0,
+0,
+0,
+76.2
+],
+"sonnet": [
+0,
+0,
+76.2,
+0,
+76.2
+],
+"verdict": "sonnet",
+"printed": [
+0,
+0,
+76.2,
+0,
+0,
+76.2
+],
+"note": "A is one slot short but has both figures"
+},
+"BTRW_2025-0520#1": {
+"id": "BTRW_2025_NI-000130520",
+"statement": "income",
+"row": "Total comprehensive income for the period all of which is attributable to the owners of the Company",
+"app": [
+185.9,
+0
+],
+"sonnet": [
+185.9,
+114.1
+],
+"verdict": "sonnet",
+"printed": [
+185.9,
+114.1
+],
+"note": ""
+},
+"EXPN_2024-8475#1": {
+"id": "EXPN_2024_NI-000098475",
+"statement": "income",
+"row": "Full-year dividend per share",
+"app": [
+58.5,
+0,
+0,
+54.75,
+0,
+0
+],
+"sonnet": [
+0,
+0,
+58.5,
+0,
+0,
+54.75
+],
+"verdict": "sonnet",
+"printed": [
+0,
+0,
+58.5,
+0,
+0,
+54.75
+],
+"note": ""
+},
+"PSDL_2023-8288#1": {
+"id": "PSDL_2023_NI-000098288",
+"statement": "income",
+"row": "Basic (€)",
+"app": [
+-1.07,
+0
+],
+"sonnet": [
+-1.07,
+-0.17
+],
+"verdict": "sonnet",
+"printed": [
+-1.07,
+-0.17
+],
+"note": ""
+},
+"TLW_2021-5273#1": {
+"id": "TLW_2021_NI-000065273",
+"statement": "income",
+"row": "Cost of sales",
+"app": [
+0,
+-993.6
+],
+"sonnet": [
+-638.9,
+-993.6
+],
+"verdict": "sonnet",
+"printed": [
+-638.9,
+-993.6
+],
+"note": ""
+},
+"AVON_2025-5703#1": {
+"id": "AVON_2025_NI-000135703",
+"statement": "income",
+"row": "Cost of sales",
+"app": [
+-185.2,
+0
+],
+"sonnet": [
+-185.2,
+-169.2
+],
+"verdict": "sonnet",
+"printed": [
+-185.2,
+-169.2
+],
+"note": ""
+},
+"AVON_2025-5703#2": {
+"id": "AVON_2025_NI-000135703",
+"statement": "income",
+"row": "Sales and marketing expenses",
+"app": [
+-18.2,
+0
+],
+"sonnet": [
+-18.2,
+-16.1
+],
+"verdict": "sonnet",
+"printed": [
+-18.2,
+-16.1
+],
+"note": ""
+},
+"AVON_2025-5703#3": {
+"id": "AVON_2025_NI-000135703",
+"statement": "balance",
+"row": "Other reserves",
+"app": [
+-15.2,
+0
+],
+"sonnet": [
+-15.2,
+-15.7
+],
+"verdict": "sonnet",
+"printed": [
+-15.2,
+-15.7
+],
+"note": ""
+},
+"AVON_2025-5703#4": {
+"id": "AVON_2025_NI-000135703",
+"statement": "cashflow",
+"row": "Purchase of property, plant and equipment",
+"app": [
+-8.1,
+0
+],
+"sonnet": [
+-8.1,
+-10.6
+],
+"verdict": "sonnet",
+"printed": [
+-8.1,
+-10.6
+],
+"note": ""
+},
+"AVON_2025-5703#5": {
+"id": "AVON_2025_NI-000135703",
+"statement": "cashflow",
+"row": "Finance costs paid in respect of bank loans and overdrafts",
+"app": [
+-4.6,
+0
+],
+"sonnet": [
+-4.6,
+-6.5
+],
+"verdict": "sonnet",
+"printed": [
+-4.6,
+-6.5
+],
+"note": ""
+},
+"EXPN_2022-3062#1": {
+"id": "EXPN_2022_NI-000053062",
+"statement": "income",
+"row": "Revenue",
+"app": [
+6288,
+5372,
+0,
+0,
+0,
+0
+],
+"sonnet": [
+6288,
+5372,
+6288,
+0,
+5372,
+0
+],
+"verdict": "sonnet",
+"printed": [
+6288,
+0,
+6288,
+5372,
+0,
+5372
+],
+"note": ""
+},
+"EXPN_2022-3062#2": {
+"id": "EXPN_2022_NI-000053062",
+"statement": "income",
+"row": "Labour costs",
+"app": [
+-2313,
+-1995,
+0,
+0,
+0,
+0
+],
+"sonnet": [
+-2313,
+-1995,
+-2302,
+-11,
+-1965,
+-30
+],
+"verdict": "sonnet",
+"printed": [
+-2302,
+-11,
+-2313,
+-1965,
+-30,
+-1995
+],
+"note": ""
+},
+"EXPN_2022-3062#3": {
+"id": "EXPN_2022_NI-000053062",
+"statement": "income",
+"row": "Data and information technology costs",
+"app": [
+-1000,
+-861,
+0,
+0,
+0,
+0
+],
+"sonnet": [
+-1000,
+-861,
+-1000,
+0,
+-861,
+0
+],
+"verdict": "sonnet",
+"printed": [
+-1000,
+0,
+-1000,
+-861,
+0,
+-861
+],
+"note": ""
+},
+"EXPN_2022-3062#4": {
+"id": "EXPN_2022_NI-000053062",
+"statement": "income",
+"row": "Amortisation and depreciation charges",
+"app": [
+-658,
+-591,
+0,
+0,
+0,
+0
+],
+"sonnet": [
+-658,
+-591,
+-484,
+-174,
+-453,
+-138
+],
+"verdict": "sonnet",
+"printed": [
+-484,
+-174,
+-658,
+-453,
+-138,
+-591
+],
+"note": ""
+},
+"RGL_2023-5295#1": {
+"id": "RGL_2023_NI-000095295",
+"statement": "cashflow",
+"row": "Finance expense",
+"app": [
+16210,
+0
+],
+"sonnet": [
+16210,
+17285
+],
+"verdict": "sonnet",
+"printed": [
+16210,
+17285
+],
+"note": ""
+},
+"RGL_2023-5295#2": {
+"id": "RGL_2023_NI-000095295",
+"statement": "cashflow",
+"row": "Sale of investment properties",
+"app": [
+0,
+84087
+],
+"sonnet": [
+24969,
+84087
+],
+"verdict": "sonnet",
+"printed": [
+24969,
+84087
+],
+"note": ""
+},
+"RGL_2023-5295#3": {
+"id": "RGL_2023_NI-000095295",
+"statement": "cashflow",
+"row": "Cash and cash equivalents at the start of the year",
+"app": [
+56128,
+0
+],
+"sonnet": [
+50148,
+56128
+],
+"verdict": "sonnet",
+"printed": [
+50148,
+56128
+],
+"note": ""
+},
+"CPI_2025-2152#1": {
+"id": "CPI_2025_NI-000142152",
+"statement": "cashflow",
+"row": "Cash generated from operations excluding business exits",
+"app": [
+0,
+0
+],
+"sonnet": [
+72.9,
+27.0
+],
+"verdict": "sonnet",
+"printed": [
+72.9,
+27.0
+],
+"note": ""
+},
+"CPI_2025-2152#2": {
+"id": "CPI_2025_NI-000142152",
+"statement": "cashflow",
+"row": "Free cash flow excluding business exits",
+"app": [
+0,
+0
+],
+"sonnet": [
+-54.0,
+-110.9
+],
+"verdict": "sonnet",
+"printed": [
+-54.0,
+-110.9
+],
+"note": ""
+},
+"GROW_2024-8744#1": {
+"id": "GROW_2024_NI-000098744",
+"statement": "balance",
+"row": "Int",
+"app": [
+0,
+0,
+10.4,
+10.5
+],
+"sonnet": [
+10.4,
+10.5,
+10.4,
+10.5
+],
+"verdict": "sonnet",
+"printed": [
+10.4,
+10.5
+],
+"note": "two printed columns"
+},
+"GROW_2024-8744#2": {
+"id": "GROW_2024_NI-000098744",
+"statement": "balance",
+"row": "Financial assets held a",
+"app": [
+0,
+0,
+1292.1,
+1277
+],
+"sonnet": [
+1292.1,
+1277.0,
+1292.1,
+1277.0
+],
+"verdict": "sonnet",
+"printed": [
+1292.1,
+1277.0
+],
+"note": "two printed columns"
+},
+"SBRE_2023-4398#1": {
+"id": "SBRE_2023_NI-000094398",
+"statement": "balance",
+"row": "Cash and cash equivalents",
+"app": [
+0,
+0,
+35079,
+18502
+],
+"sonnet": [
+35079,
+18502,
+35079,
+18502
+],
+"verdict": "sonnet",
+"printed": [
+35079,
+18502,
+30611
+],
+"note": "page also has 1 Jan 2022 column, absent from both"
+},
+"SBRE_2023-4398#2": {
+"id": "SBRE_2023_NI-000094398",
+"statement": "balance",
+"row": "Financial investments",
+"app": [
+0,
+0,
+264679,
+229158
+],
+"sonnet": [
+264679,
+229158,
+264679,
+229158
+],
+"verdict": "sonnet",
+"printed": [
+264679,
+229158,
+234667
+],
+"note": "page also has 1 Jan 2022 column, absent from both"
+},
+"CLIG_2024-6263#1": {
+"id": "CLIG_2024_NI-000106263",
+"statement": "income",
+"row": "Other expenses",
+"app": [
+8177,
+8382
+],
+"sonnet": [
+8177.0,
+8.382
+],
+"verdict": "app",
+"printed": [
+8177,
+"8.382"
+],
+"note": "8.382 is a print typo for 8,382"
+},
+"EXPN_2025-1931#1": {
+"id": "EXPN_2025_NI-000121931",
+"statement": "income",
+"row": "Full-year dividend per share",
+"app": [
+62.5,
+0,
+0,
+58.5,
+0,
+0
+],
+"sonnet": [
+0,
+0,
+62.5,
+0,
+0,
+58.5
+],
+"verdict": "sonnet",
+"printed": [
+0,
+0,
+62.5,
+0,
+0,
+58.5
+],
+"note": ""
+},
+"RCH_2022-2377#1": {
+"id": "RCH_2022_NI-000072377",
+"statement": "income",
+"row": "Share of results of associates",
+"app": [
+2.8,
+-1.4,
+0,
+3.2,
+-1.6,
+0
+],
+"sonnet": [
+2.8,
+-1.4,
+1.4,
+3.2,
+-1.6,
+1.6
+],
+"verdict": "sonnet",
+"printed": [
+2.8,
+-1.4,
+1.4,
+3.2,
+-1.6,
+1.6
+],
+"note": ""
+},
+"TMIP_2023-0005#1": {
+"id": "TMIP_2023_NI-000080005",
+"statement": "cashflow",
+"row": "Cash and cash equivalents at beginning of year/period",
+"app": [
+0,
+3382410
+],
+"sonnet": [
+3382410,
+0
+],
+"verdict": "sonnet",
+"printed": [
+3382410,
+0
+],
+"note": ""
+},
+"ESNT_2021-7290#1": {
+"id": "ESNT_2021_NI-000047290",
+"statement": "income",
+"row": "Revenue",
+"app": [
+0,
+959.7
+],
+"sonnet": [
+896.5,
+959.7
+],
+"verdict": "neither",
+"printed": [
+959.7,
+896.5
+],
+"note": "page prints 2021 first; neither matches"
+},
+"ESNT_2021-7290#2": {
+"id": "ESNT_2021_NI-000047290",
+"statement": "income",
+"row": "Operatin",
+"app": [
+0,
+49.7
+],
+"sonnet": [
+11.6,
+49.7
+],
+"verdict": "neither",
+"printed": [
+49.7,
+11.6
+],
+"note": "page prints 2021 first; neither matches"
+},
+"ESNT_2021-7290#3": {
+"id": "ESNT_2021_NI-000047290",
+"statement": "cashflow",
+"row": "Income tax expense/(credit)",
+"app": [
+0,
+-2.6
+],
+"sonnet": [
+4.9,
+-2.6
+],
+"verdict": "sonnet",
+"printed": [
+4.9,
+-2.6
+],
+"note": ""
+},
+"ESNT_2021-7290#4": {
+"id": "ESNT_2021_NI-000047290",
+"statement": "cashflow",
+"row": "Net finance expense",
+"app": [
+0,
+15.7
+],
+"sonnet": [
+16.5,
+15.7
+],
+"verdict": "sonnet",
+"printed": [
+16.5,
+15.7
+],
+"note": ""
+},
+"ESNT_2021-7290#5": {
+"id": "ESNT_2021_NI-000047290",
+"statement": "cashflow",
+"row": "Lease ri",
+"app": [
+0,
+12
+],
+"sonnet": [
+12.0,
+12.0
+],
+"verdict": "sonnet",
+"printed": [
+12.0,
+12.0
+],
+"note": ""
+},
+"GLE_2023-4831#1": {
+"id": "GLE_2023_NI-000084831",
+"statement": "income",
+"row": "Profit for the year",
+"app": [
+0,
+0,
+24169,
+0,
+0,
+35089
+],
+"sonnet": [
+24981,
+-812,
+24169,
+45511,
+-10422,
+35089
+],
+"verdict": "sonnet",
+"printed": [
+24981,
+-812,
+24169,
+45511,
+-10422,
+35089
+],
+"note": ""
+},
+"GLE_2023-4831#2": {
+"id": "GLE_2023_NI-000084831",
+"statement": "income",
+"row": "Change in value of shared equity receivables at fair value",
+"app": [
+0,
+0,
+-148,
+0,
+0,
+120
+],
+"sonnet": [
+-148,
+0,
+-148,
+120,
+0,
+120
+],
+"verdict": "sonnet",
+"printed": [
+-148,
+0,
+-148,
+120,
+0,
+120
+],
+"note": ""
+},
+"GLE_2023-4831#3": {
+"id": "GLE_2023_NI-000084831",
+"statement": "income",
+"row": "(expense)/income for the year (net of tax)",
+"app": [
+0,
+0,
+-148,
+0,
+0,
+120
+],
+"sonnet": [
+-148,
+0,
+-148,
+120,
+0,
+120
+],
+"verdict": "sonnet",
+"printed": [
+-148,
+0,
+-148,
+120,
+0,
+120
+],
+"note": ""
+},
+"GLE_2023-4831#4": {
+"id": "GLE_2023_NI-000084831",
+"statement": "income",
+"row": "Total comprehensive income/(expense) for the year",
+"app": [
+0,
+0,
+24021,
+0,
+0,
+35209
+],
+"sonnet": [
+24833,
+-812,
+24021,
+45631,
+-10422,
+35209
+],
+"verdict": "sonnet",
+"printed": [
+24833,
+-812,
+24021,
+45631,
+-10422,
+35209
+],
+"note": ""
+},
+"RS1_2023-6718#1": {
+"id": "RS1_2023_NI-000076718",
+"statement": "income",
+"row": "Profit for the year",
+"app": [
+284.8,
+0
+],
+"sonnet": [
+284.8,
+230.0
+],
+"verdict": "sonnet",
+"printed": [
+284.8,
+230.0
+],
+"note": ""
+},
+"RS1_2023-6718#2": {
+"id": "RS1_2023_NI-000076718",
+"statement": "income",
+"row": "Remeasurement of retirement benefit obligations",
+"app": [
+-34.2,
+0
+],
+"sonnet": [
+-34.2,
+21.8
+],
+"verdict": "sonnet",
+"printed": [
+-34.2,
+21.8
+],
+"note": ""
+},
+"RS1_2023-6718#3": {
+"id": "RS1_2023_NI-000076718",
+"statement": "cashflow",
+"row": "Net (decrease) / increase in cash and cash equivalents",
+"app": [
+-43.6,
+0
+],
+"sonnet": [
+-43.6,
+68.1
+],
+"verdict": "sonnet",
+"printed": [
+-43.6,
+68.1
+],
+"note": ""
+},
+"CREI_2026-9423#1": {
+"id": "CREI_2026_NI-000149423",
+"statement": "income",
+"row": "Finance income",
+"app": [
+115,
+0
+],
+"sonnet": [
+115,
+127
+],
+"verdict": "sonnet",
+"printed": [
+115,
+127
+],
+"note": ""
+},
+"CREI_2026-9423#2": {
+"id": "CREI_2026_NI-000149423",
+"statement": "income",
+"row": "Finance costs",
+"app": [
+-7320,
+0
+],
+"sonnet": [
+-7320,
+-7486
+],
+"verdict": "sonnet",
+"printed": [
+-7320,
+-7486
+],
+"note": ""
+},
+"GYM_2022-3960#1": {
+"id": "GYM_2022_NI-000073960",
+"statement": "income",
+"row": "Operating loss (",
+"app": [
+-2.3,
+-26.7
+],
+"sonnet": [
+10.6,
+-26.7
+],
+"verdict": "app",
+"printed": [
+-2.3,
+-26.7
+],
+"note": "total columns"
+},
+"GYM_2022-3960#2": {
+"id": "GYM_2022_NI-000073960",
+"statement": "income",
+"row": "(included in Operating expenses)",
+"app": [
+1.4,
+2.9
+],
+"sonnet": [
+-1.4,
+8.8
+],
+"verdict": "neither",
+"printed": [
+0.1,
+8.8
+],
+"note": "total columns"
+},
+"SPX_2022-1723#1": {
+"id": "SPX_2022_NI-000071723",
+"statement": "balance",
+"row": "Net current assets",
+"app": [
+0,
+422
+],
+"sonnet": [
+416.0,
+422.0
+],
+"verdict": "sonnet",
+"printed": [
+416.0,
+422.0
+],
+"note": ""
+},
+"SPX_2022-1723#2": {
+"id": "SPX_2022_NI-000071723",
+"statement": "balance",
+"row": "Total liabilities",
+"app": [
+0,
+853.2
+],
+"sonnet": [
+1615.1,
+853.2
+],
+"verdict": "sonnet",
+"printed": [
+1615.1,
+853.2
+],
+"note": ""
+},
+"CNA_2022-3683#1": {
+"id": "CNA_2022_NI-000073683",
+"statement": "income",
+"row": "",
+"app": [
+0,
+0,
+207,
+0,
+1218,
+1218
+],
+"sonnet": [
+0,
+207,
+207,
+0,
+1218,
+1218
+],
+"verdict": "sonnet",
+"printed": [
+0,
+207,
+207,
+0,
+1218,
+1218
+],
+"note": ""
+},
+"FAN_2022-2035#1": {
+"id": "FAN_2022_NI-000062035",
+"statement": "balance",
+"row": "Net assets",
+"app": [
+208308,
+0
+],
+"sonnet": [
+208308,
+185290
+],
+"verdict": "sonnet",
+"printed": [
+208308,
+185290
+],
+"note": ""
+},
+"REC_2024-0393#1": {
+"id": "REC_2024_NI-000100393",
+"statement": "cashflow",
+"row": "Cash and cash equivalents at the beginning of the year",
+"app": [
+0,
+9948
+],
+"sonnet": [
+9948,
+3345
+],
+"verdict": "sonnet",
+"printed": [
+9948,
+3345
+],
+"note": ""
+},
+"TRN_2022-2389#1": {
+"id": "TRN_2022_NI-000052389",
+"statement": "income",
+"row": "Finance income",
+"app": [
+0,
+578
+],
+"sonnet": [
+3950,
+578
+],
+"verdict": "sonnet",
+"printed": [
+3950,
+578
+],
+"note": ""
+},
+"HSX_2020-2109#1": {
+"id": "HSX_2020_NI-000022109",
+"statement": "income",
+"row": "Outward reinsurance premiums",
+"app": [
+1282.7,
+1351.9
+],
+"sonnet": [
+-1282.7,
+-1351.9
+],
+"verdict": "sonnet",
+"printed": [
+-1282.7,
+-1351.9
+],
+"note": ""
+},
+"HSX_2020-2109#2": {
+"id": "HSX_2020_NI-000022109",
+"statement": "income",
+"row": "Premiums ceded to reinsurers",
+"app": [
+1319,
+1296.3
+],
+"sonnet": [
+-1319.0,
+-1296.3
+],
+"verdict": "sonnet",
+"printed": [
+-1319.0,
+-1296.3
+],
+"note": ""
+},
+"HSX_2020-2109#3": {
+"id": "HSX_2020_NI-000022109",
+"statement": "balance",
+"row": "Currency translation reserve",
+"app": [
+270.8,
+-326.3
+],
+"sonnet": [
+-270.8,
+-326.3
+],
+"verdict": "sonnet",
+"printed": [
+-270.8,
+-326.3
+],
+"note": ""
+},
+"HSX_2020-2109#4": {
+"id": "HSX_2020_NI-000022109",
+"statement": "cashflow",
+"row": "(Loss)/profit before tax",
+"app": [
+268.5,
+53.1
+],
+"sonnet": [
+-268.5,
+53.1
+],
+"verdict": "sonnet",
+"printed": [
+-268.5,
+53.1
+],
+"note": ""
+},
+"HSX_2020-2109#5": {
+"id": "HSX_2020_NI-000022109",
+"statement": "cashflow",
+"row": "Interest and equity dividend income",
+"app": [
+107.4,
+123.7
+],
+"sonnet": [
+-107.4,
+-123.7
+],
+"verdict": "sonnet",
+"printed": [
+-107.4,
+-123.7
+],
+"note": ""
+},
+"GRG_2022-6630#1": {
+"id": "GRG_2022_NI-000076630",
+"statement": "income",
+"row": "Profit for the financial year",
+"app": [
+0,
+117.5
+],
+"sonnet": [
+120.3,
+117.5
+],
+"verdict": "sonnet",
+"printed": [
+120.3,
+117.5
+],
+"note": ""
+},
+"GRG_2022-6630#2": {
+"id": "GRG_2022_NI-000076630",
+"statement": "income",
+"row": "Remeasurements on defined benefit pension plans",
+"app": [
+0,
+7.1
+],
+"sonnet": [
+0.7,
+7.1
+],
+"verdict": "sonnet",
+"printed": [
+0.7,
+7.1
+],
+"note": ""
+},
+"GRG_2022-6630#3": {
+"id": "GRG_2022_NI-000076630",
+"statement": "cashflow",
+"row": "Cash generated from operations (see below)",
+"app": [
+0,
+312.1
+],
+"sonnet": [
+272.3,
+312.1
+],
+"verdict": "sonnet",
+"printed": [
+272.3,
+312.1
+],
+"note": ""
+},
+"GRG_2022-6630#4": {
+"id": "GRG_2022_NI-000076630",
+"statement": "cashflow",
+"row": "Profit for the financial year",
+"app": [
+0,
+117.5
+],
+"sonnet": [
+120.3,
+117.5
+],
+"verdict": "sonnet",
+"printed": [
+120.3,
+117.5
+],
+"note": ""
+},
+"SGE_2023-6713#1": {
+"id": "SGE_2023_NI-000086713",
+"statement": "income",
+"row": "Revenue",
+"app": [
+2184,
+0,
+2184,
+-2,
+0,
+0
+],
+"sonnet": [
+2184,
+0,
+2184,
+-2,
+1949,
+1947
+],
+"verdict": "neither",
+"printed": [
+2184,
+0,
+2184,
+1949,
+-2,
+1947
+],
+"note": "2022 underlying precedes adjustment"
+},
+"SGE_2023-6713#2": {
+"id": "SGE_2023_NI-000086713",
+"statement": "income",
+"row": "Cost of sales",
+"app": [
+-156,
+0,
+-156,
+0,
+0,
+0
+],
+"sonnet": [
+-156,
+0,
+-156,
+0,
+-138,
+-138
+],
+"verdict": "neither",
+"printed": [
+-156,
+0,
+-156,
+-138,
+0,
+-138
+],
+"note": "2022 underlying precedes adjustment"
+},
+"SGE_2023-6713#3": {
+"id": "SGE_2023_NI-000086713",
+"statement": "balance",
+"row": "Net assets",
+"app": [
+0,
+1397
+],
+"sonnet": [
+1407,
+1397
+],
+"verdict": "sonnet",
+"printed": [
+1407,
+1397
+],
+"note": ""
+},
+"CSN_2025-3726#1": {
+"id": "CSN_2025_NI-000143726",
+"statement": "cashflow",
+"row": "Transaction costs related to rights issue",
+"app": [
+0,
+0
+],
+"sonnet": [
+-4.0,
+0
+],
+"verdict": "sonnet",
+"printed": [
+-4.0,
+0
+],
+"note": ""
+},
+"CSN_2025-3726#2": {
+"id": "CSN_2025_NI-000143726",
+"statement": "cashflow",
+"row": "Net cash and cash equivalents at beginning of period",
+"app": [
+145.9,
+0
+],
+"sonnet": [
+137.2,
+145.9
+],
+"verdict": "sonnet",
+"printed": [
+137.2,
+145.9
+],
+"note": ""
+},
+"HLN_2024-5586#1": {
+"id": "HLN_2024_NI-000115586",
+"statement": "balance",
+"row": "Property, plant and equipment",
+"app": [
+0,
+1809,
+1780
+],
+"sonnet": [
+1780,
+1809,
+1780
+],
+"verdict": "neither",
+"printed": [
+1809,
+1780
+],
+"note": "balance sheet has only 2024 and 2023"
+},
+"HLN_2024-5586#2": {
+"id": "HLN_2024_NI-000115586",
+"statement": "balance",
+"row": "Right of use assets",
+"app": [
+0,
+112,
+122
+],
+"sonnet": [
+122,
+112,
+122
+],
+"verdict": "neither",
+"printed": [
+112,
+122
+],
+"note": "balance sheet has only 2024 and 2023"
+},
+"SPX_2025-2490#1": {
+"id": "SPX_2025_NI-000142490",
+"statement": "income",
+"row": "Dividends per share",
+"app": [
+0,
+165
+],
+"sonnet": [
+170.0,
+165.0
+],
+"verdict": "sonnet",
+"printed": [
+170.0,
+165.0
+],
+"note": ""
+},
+"SPX_2025-2490#2": {
+"id": "SPX_2025_NI-000142490",
+"statement": "income",
+"row": "Dividends paid during the year (per share)",
+"app": [
+0,
+161.5
+],
+"sonnet": [
+166.2,
+161.5
+],
+"verdict": "sonnet",
+"printed": [
+166.2,
+161.5
+],
+"note": ""
+},
+"COA_2021-4647#1": {
+"id": "COA_2021_NI-000044647",
+"statement": "cashflow",
+"row": "Net debt at the start of the year",
+"app": [
+0,
+-246.6
+],
+"sonnet": [
+-246.6,
+-214.9
+],
+"verdict": "sonnet",
+"printed": [
+-246.6,
+-214.9
+],
+"note": ""
+},
+"FSTA_2024-9907#1": {
+"id": "FSTA_2024_NI-000099907",
+"statement": "cashflow",
+"row": "Total cash and cash equivalents at the end of the year",
+"app": [
+12.2,
+0
+],
+"sonnet": [
+12.2,
+14.1
+],
+"verdict": "sonnet",
+"printed": [
+12.2,
+14.1
+],
+"note": ""
+},
+"RMV_2021-6148#1": {
+"id": "RMV_2021_NI-000046148",
+"statement": "income",
+"row": "Basic",
+"app": [
+0,
+12.6
+],
+"sonnet": [
+21.3,
+12.6
+],
+"verdict": "sonnet",
+"printed": [
+21.3,
+12.6
+],
+"note": ""
+},
+"WIL_2023-4134#1": {
+"id": "WIL_2023_NI-000084134",
+"statement": "cashflow",
+"row": "Cash classified as held for sale",
+"app": [
+0,
+758
+],
+"sonnet": [
+758,
+0
+],
+"verdict": "app",
+"printed": [
+0,
+758
+],
+"note": "cash flow line; reconciliation below has same label showing 758, blank"
+}
+}
