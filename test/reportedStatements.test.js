@@ -9,14 +9,19 @@ const income = statement([
   { label: 'Revenue', kind: 'line', values: [1000, 900] },
   { label: 'Cost of sales', kind: 'line', values: [-600, -550] },
   { label: 'Gross profit', kind: 'subtotal', values: [400, 350], sum_of: [0, 1] },
+  { label: 'Profit before tax', kind: 'line', values: [90, 80], concept: 'ifrs-full:ProfitLossBeforeTax' },
+  { label: 'Profit for the period', kind: 'line', values: [70, 60], concept: 'ifrs-full:ProfitLoss' },
 ]);
 const balance = statement([
   { label: 'Assets', kind: 'heading' },
   { label: 'Cash', kind: 'line', values: [50, 40] },
   { label: 'Payables', kind: 'line', values: [20, 15] },
-  { label: 'Net assets', kind: 'total', values: [30, 25], sum_of: [1], minus: [2] },
+  { label: 'Net assets', kind: 'total', values: [30, 25], sum_of: [1], minus: [2], concept: 'ifrs-full:NetAssets' },
 ]);
-const cashflow = statement([{ label: 'Net cash from operations', kind: 'line', values: [70, null] }]);
+const cashflow = statement([
+  { label: 'Net cash from operations', kind: 'line', values: [70, null], concept: 'ifrs-full:CashFlowsFromUsedInOperatingActivities' },
+  { label: 'Net cash used in investing', kind: 'line', values: [-20, null], concept: 'ifrs-full:CashFlowsFromUsedInInvestingActivities' },
+]);
 const base = { filing_url: 'https://data.fca.org.uk/artefacts/NSM/RNS/abc.html', period_end: '2025-08-31', period_type: 'half-year', currency: 'GBP', scale: 1000000, income, balance, cashflow };
 
 describe('lib/reportedStatements.js', () => {
@@ -24,7 +29,7 @@ describe('lib/reportedStatements.js', () => {
     const { row, error } = validateStatements(base);
     assert.equal(error, undefined);
     assert.equal(row.source, 'claude');
-    assert.deepEqual(row.statements.balance.lines[3], { label: 'Net assets', kind: 'total', values: [30, 25], sum_of: [1], minus: [2] });
+    assert.deepEqual(row.statements.balance.lines[3], { label: 'Net assets', kind: 'total', values: [30, 25], sum_of: [1], minus: [2], concept: 'ifrs-full:NetAssets' });
     assert.deepEqual(row.statements.balance.lines[0].values, [null, null]);
   });
 
@@ -34,8 +39,13 @@ describe('lib/reportedStatements.js', () => {
   });
 
   it('allows rounding of half a unit per line', () => {
-    const rounded = statement([...income.lines.slice(0, 2), { ...income.lines[2], values: [401, 350] }]);
+    const rounded = statement([...income.lines.slice(0, 2), { ...income.lines[2], values: [401, 350] }, ...income.lines.slice(3)]);
     assert.equal(validateStatements({ ...base, income: rounded }).error, undefined);
+  });
+
+  it('refuses a half-year the screener could not use, as it does an annual report (ADR-063)', () => {
+    const untagged = { ...balance, lines: balance.lines.map(({ concept, ...l }) => l) };
+    assert.match(validateStatements({ ...base, balance: untagged }).error, /balance: no line has the tag for its equity/);
   });
 
   it('checks the shape', () => {

@@ -80,7 +80,8 @@ being best. A factor is the average of its figures' ranks, ranked again (ADR-057
 - **Eligible**: accounts under 18 months old and readable, a price in the last 10 days, a known share count, no compulsory
   redemption, at least £100m market value and £250,000 traded on a middling day (ADR-048). The page says what failed.
 - **Earnings** are as reported in the tagged annual report, brought up to the latest twelve months from the half-year
-  report where its figures pass their checks (ADR-046). EPS is basic, from continuing operations where tagged.
+  report where its figures pass their checks (ADR-046), Claude's reading of it before the page reader's (ADR-063). EPS is basic, from continuing operations where tagged.
+- **Recalculated** whenever a figure behind the scores or the list of companies changes, past months included (ADR-063).
 - **Shares** come from the latest Total Voting Rights announcement, else from profit / EPS (ADR-048).
 - **Enterprise value** leaves pensions out.
 - **Prices** are closes adjusted for splits. Returns in the ranks count dividends; the 1- and 5-year returns shown don't. A pence price EODHD gives in pounds is put right (ADR-055). Dividends it has wrong are listed with the announced amount in `DIVIDEND_FIXES` in `lib/priceStore.js`; add those the Portfolio page lists under **Dividends to check** (ADR-059).

@@ -3,7 +3,7 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL; // before anything loads lib/db
 const halfYear = require('../lib/halfYear');
-const { CONCEPTS, trailing, compute } = require('../lib/factors');
+const { CONCEPTS, trailing, compute, halfFigures } = require('../lib/factors');
 
 // A half-year announcement as companies lay them out: dates over several rows, a notes column, brackets in cells of
 // their own, a rowspan, and a summary table with "underlying" figures first.
@@ -39,6 +39,18 @@ function annual(pe, prev, { eps, revenue, equity }, extra = {}) {
   } };
 }
 const rowsOf = (lei, a) => Object.entries(a.statements).flatMap(([statement, s]) => s.lines.map((line) => ({ lei, filing_url: a.filing_url, filed: a.filed, period_end: a.period_end, scale: a.scale, currency: a.currency, statement, columns: s.columns, line })));
+// The same half-year as report()'s, as save_statements stores it, with the second quarter printed first.
+function savedHalf() {
+  const flow = [['2026-04-01', '2026-06-30'], ['2025-04-01', '2025-06-30'], ['2026-01-01', '2026-06-30'], ['2025-01-01', '2025-06-30'], ['2025-01-01', '2025-12-31']].map(([period_start, period_end]) => ({ label: period_end, period_start, period_end }));
+  const at = ['2026-06-30', '2025-06-30', '2025-12-31'].map((period_end) => ({ label: period_end, period_start: null, period_end }));
+  const line = (concept, values, more) => ({ concept: concept.includes(':') ? concept : `ifrs-full:${concept}`, label: '', kind: 'line', values, ...more });
+  const eps = [0.09, 0.08, 0.18, 0.15, 0.31];
+  return { period_end: '2026-06-30', scale: 1e6, currency: 'GBP', statements: {
+    income: { columns: flow, lines: [line(CONCEPTS.revenue, [61, 51, 120, 100, 210]), line('ProfitLossFromOperatingActivities', [13, 11, 24, 20, 44]), line(CONCEPTS.profitTotal, [9, 8, 18, 15, 31]), line(CONCEPTS.eps, eps.map((v) => v * 100), { per_share: { currency: 'GBP', values: eps } })] },
+    balance: { columns: at, lines: [line(CONCEPTS.equity, [230, 200, 215]), line('CashAndCashEquivalents', [30, 20, 25]), line('LongtermBorrowings', [-80, -90, -85]), line('NoncurrentLeaseLiabilities', [-10, -10, -10])] },
+    cashflow: { columns: flow, lines: [line('AdjustmentsForDepreciationExpense', [3, 3, 6, 5, 10]), line('AdjustmentsForAmortisationExpense', [1, 1, 2, 2, 4]), line('DividendsPaidClassifiedAsFinancingActivities', [null, null, -5, -4, -10])] },
+  } };
+}
 const FY25 = { eps: [31, 28], revenue: [210, 190], equity: 215 };
 
 describe('lib/halfYear.js', () => {
@@ -73,6 +85,13 @@ describe('lib/factors.js trailing (ADR-046)', () => {
     close(p.equity, 230e6);
     close(p.shares, 100e6);
     assert.deepEqual(p.inputs, { cash: 30e6, debt: 80e6, leases: 10e6, minorities: 0, ebit: 48e6, da: 15e6, amortisation: 4e6, dividends: 11e6 });
+  });
+  it('takes a half-year saved by Claude as it does one read from the page, never its second quarter (ADR-063)', () => {
+    const [page] = trailing(lines, [half()], inputs);
+    const [p] = trailing(lines, [{ ...halfFigures(savedHalf()), filed: '2026-08-01' }], inputs);
+    for (const k of ['revenue', 'eps', 'equity', 'shares']) close(p[k], page[k]);
+    for (const k of ['ebit', 'da', 'amortisation', 'dividends', 'cash', 'debt', 'leases']) close(p.inputs[k], page.inputs[k]);
+    assert.equal(p.kept.size, 0, 'nothing left on the annual report');
   });
   it('leaves out a report whose year end isn’t the annual report’s', () => {
     assert.deepEqual(trailing(lines, [half({ equity: [230, 200, 190] })], inputs), []);
@@ -216,5 +235,18 @@ describe('lib/factorHistory.js', { skip: !process.env.TEST_DATABASE_URL && 'TEST
       [LEI, { period_end: '2026-06-30', currency: 'GBP', scale: 1e6, now: { revenue: 125e6 }, prior: {}, end: {} }]);
     const rows = await h.halfYearFigures([LEI]);
     assert.deepEqual(rows.map((r) => [r.filed, r.now.revenue, r.now.equityTotal]), [['2026-08-04', 120e6, 230e6], ['2026-09-10', 125e6, 230e6]]);
+  });
+
+  it('uses a half-year Claude saves in place of the page reader’s, and works the months out again (ADR-063)', async () => {
+    const companies = [{ lei: LEI, kind: 'company', sector: 'Materials', code: 'FHTEST' }];
+    await h.update(companies, stores);
+    assert.equal(await h.update(companies, stores), 0);
+    const s = savedHalf();
+    s.statements.income.lines[0].values[2] = 130;
+    await stores.statementsStore.saveStatements(LEI, { ...s, filing_url: `https://data.fca.org.uk/artefacts/${LINK}`, period_type: 'half-year', source: 'claude', warnings: [] });
+    assert.deepEqual((await h.halfYearFigures([LEI])).map((r) => [r.filed, r.now.revenue]), [['2026-08-04', 130e6]]);
+    assert.equal((await h.reportCounts([LEI])).get(LEI), 3, 'one report read both ways counts once');
+    assert.equal(await h.update(companies, stores), 60);
+    assert.deepEqual((await h.history(LEI)).find((r) => r.month === '2026-08-31').as_of.half_year, true);
   });
 });

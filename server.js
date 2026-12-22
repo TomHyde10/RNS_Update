@@ -597,6 +597,7 @@ async function handleRequest(req, res) {
         const before = new Set((await watchlistStore.listCompanies()).map((c) => c.lei));
         const companies = await watchlistStore.saveCompanies(valid, body.removed.filter((l) => typeof l === 'string').map((l) => l.toUpperCase()));
         codesCache = null;
+        mcpServer.refreshFactors(); // a new ticker, sector or company changes everyone's ranks
         // ADR-031: a newly added company's filings are fetched at once, not at the next scheduled refresh.
         for (const c of valid.filter((x) => !before.has(x.lei))) {
           refreshCompany(c.lei).catch((err) => console.error(`Fetching ${c.lei} failed:`, err.message || err));

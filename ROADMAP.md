@@ -264,8 +264,7 @@ changing forecasts. That is weaker, and the page must not call it estimate revis
       statements being in a PDF (Glencore; 23 of the 36 filed one with the FCA). About 22 hold them and the reader fails (Shell,
       Weir, SSE, Sabre, Plus500, Lion Finance, TBC). 13 are read but don't tie to the annual equity, some for a good reason
       (Hill & Smith now reports in dollars). 8 have no page. Glencore: $5.4bn over the twelve months to June, a P/E of about 13; it shows 204.
-      Proposed: Claude reads each one's latest half-year report, as for annual ones (ADR-062). Saved half-year statements
-      aren't used by the factors yet: that part needs code.
+      The code to use half-years Claude saves is written (ADR-063, needs a deploy). The owner's other session is reading the reports.
 - [ ] **10.2d** One-off gains count as earnings (Mears: £9.4m on selling its facilities business; without it EPS fell about 4%
       over the year, not up 16%). Reported profit is used everywhere, so others are flattered or hurt the same way.
 - [ ] **10.3** Value's moving weight, by a fixed rule from how far apart cheap and dear shares are.
