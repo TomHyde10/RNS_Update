@@ -89,7 +89,8 @@ Each phase is one branch and one merge, useful by itself. Do them in order.
 Built 22 December 2026 (ADR-048). Changes from the plan: a missing announcement doesn't make a company ineligible if its
 EPS gives a sound share count (about 40 have none), and "grade 3" means the income statement or balance sheet couldn't be read.
 
-**Done when**, on live data (**not checked yet: needs the deploy and one full night's run**):
+**Done when**, on live data (**checked 22 December 2026, 17:19 UTC: 312 value ranks, all six errors fixed. Still to confirm: the last large
+reports, and the fixes for SMIN, NXR, FVA, ENQ and ZIG. VTY's P/B of 0.048 is real, so it is the one exception to the 0.05 test**):
 - the six errors above show a market value within 5% of share count x price, and no eligible company has a P/B under 0.05
 - at least 310 of 343 companies have a value rank, or a stated good reason not to (such as negative equity)
 - genuine extremes are **not** excluded as errors: VTY and CPI really fell about 75% in a day, and PTEC really paid a very
@@ -153,7 +154,7 @@ portfolio is saved.
 ### Later, only if the owner asks
 
 - **Back-test.** Not possible honestly today. Companies that were taken over or went bust are missing, which flatters the
-  past, and tagged accounts only start around 2022. It needs prices and filings for de-listed companies first. Until then,
+  past, and tagged accounts only start around 2022. De-listed companies can now be included (ADR-049), once their prices are checked. Until then,
   don't use the factor history to choose weights.
 - Dividends in returns, forecasts, optimised weights, more UK companies, removing frozen features.
 

@@ -447,6 +447,7 @@ function renderEditCompanyList() {
       || tickerFor(c.lei).toLowerCase().includes(filterText))
     : fullWatchlist;
 
+  document.querySelector('#edit-company-tabs [data-list=active] span').textContent = fullWatchlist.length;
   listEl.innerHTML = '';
   if (fullWatchlist.length === 0) {
     listEl.innerHTML = '<li class="hint">No companies yet. Add one from the Companies page.</li>';
@@ -482,6 +483,7 @@ function renderEditCompanyList() {
       </select>
       <span class="lei">${escapeHtml(company.lei)}</span>
       <button type="button" class="history-company" data-lei="${escapeHtml(company.lei)}" data-name="${escapeHtml(displayName(company.lei, company.name))}" aria-label="Filing history" title="Filing history">&#128337;</button>
+      ${delisted && kindOf(company) === 'company' && (company.country || 'GB') === 'GB' ? `<button type="button" class="delist-company" data-lei="${escapeHtml(company.lei)}" aria-label="Move ${escapeHtml(displayName(company.lei, company.name))} to de-listed" title="Move to de-listed">&#8615;</button>` : ''}
       <button type="button" class="remove-company" data-lei="${escapeHtml(company.lei)}" aria-label="Remove ${escapeHtml(displayName(company.lei, company.name))}" title="Remove">&times;</button>
     `;
     listEl.appendChild(li);
@@ -527,12 +529,103 @@ function renderEditCompanyList() {
     btn.addEventListener('click', () => removeCompany(btn.dataset.lei));
   });
 
+  listEl.querySelectorAll('.delist-company').forEach((btn) => {
+    btn.addEventListener('click', () => delistCompany(btn.dataset.lei));
+  });
+
   listEl.querySelectorAll('.history-company').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.getElementById('edit-company-overlay').hidden = true;
       navigate(pageHref({ trust: btn.dataset.lei, tab: 'filings' }));
     });
   });
+}
+
+// Companies that have left the market (ADR-049), for the factor history only: their own list from /api/delisted, null
+// without a database.
+let delisted = null;
+let delistedShown = false; // which list Edit companies shows
+async function changeDelisted(change) {
+  const statusEl = document.getElementById('delisted-status');
+  statusEl.hidden = true;
+  let saved = false;
+  try {
+    const res = await fetch('/api/delisted', change && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) });
+    const { ok, data } = await parseJsonResponse(res);
+    if (!ok) throw new Error(data.error || "Couldn't save that change.");
+    delisted = data.enabled ? data : null;
+    saved = true;
+  } catch (err) {
+    statusEl.textContent = friendlyError(err.message || String(err));
+    statusEl.hidden = false;
+  }
+  renderDelisted(); // after a failure too, so the controls show what is stored
+  return saved;
+}
+
+// What was found for one: what is missing first, as that is what needs a look.
+function delistedNote(c) {
+  if (loadWatchlist().some((w) => w.lei === c.lei)) return 'Still in the active list, so it counts there';
+  if (!c.last_day) return 'Add its last trading day';
+  if (!c.ticker) return 'Add its ticker';
+  if (!c.prices) return c.included ? 'Prices not looked for yet' : 'Not looked for';
+  if (c.prices.error) return `Not counted: ${c.prices.error}`;
+  return `Prices to ${shortDate(c.prices.last)} · ${c.reports ? `${c.reports} report${c.reports === 1 ? '' : 's'} read` : 'no reports read yet'}`;
+}
+
+function renderDelisted() {
+  document.getElementById('add-kind-delisted').hidden = !delisted;
+  document.getElementById('edit-company-tabs').hidden = !delisted;
+  const showing = Boolean(delisted) && delistedShown;
+  document.getElementById('delisted').hidden = !showing;
+  for (const id of ['edit-company-list', 'watchlist-io']) document.getElementById(id).hidden = showing;
+  for (const b of document.querySelectorAll('#edit-company-tabs button')) b.setAttribute('aria-pressed', String((b.dataset.list === 'delisted') === showing));
+  if (!delisted) return;
+  const q = document.getElementById('edit-company-filter').value.trim().toLowerCase();
+  const shown = delisted.companies.filter((c) => !q || [c.name, c.ticker, c.lei].some((v) => v.toLowerCase().includes(q)));
+  document.getElementById('delisted-count').textContent = delisted.companies.length;
+  document.getElementById('delisted-included').checked = delisted.included;
+  const list = document.getElementById('delisted-list');
+  const focused = list.contains(document.activeElement) && document.activeElement.dataset.field;
+  const focusedLei = focused && document.activeElement.closest('li').dataset.lei;
+  list.innerHTML = shown.map((c) => {
+    const name = escapeHtml(c.name || c.lei);
+    return `<li class="edit-company-row delisted-row${c.included ? '' : ' is-disabled'}" data-lei="${escapeHtml(c.lei)}">
+      <input type="checkbox" class="edit-company-toggle" data-field="included" ${c.included ? 'checked' : ''} aria-label="Include ${name}" title="Include in the factor history" />
+      <span class="delisted-name"><span>${name}</span><span class="hint${c.prices && c.prices.error ? ' delisted-missing' : ''}">${escapeHtml(delistedNote(c))}</span></span>
+      <input type="text" class="edit-company-ticker" data-field="ticker" value="${escapeHtml(c.ticker)}" placeholder="Ticker" aria-label="Ticker of ${name}" title="Its London ticker when it left" maxlength="12" />
+      <select class="edit-company-sector" data-field="sector" aria-label="GICS sector of ${name}">
+        ${c.sector ? '' : '<option value="">Sector…</option>'}${SECTORS.map((s) => `<option${c.sector === s ? ' selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+      </select>
+      <input type="date" class="delisted-day" data-field="last_day" value="${escapeHtml(c.last_day || '')}" aria-label="Last trading day of ${name}" title="Last trading day" />
+      ${c.drafted ? '<span class="delisted-gap"></span>' : `<button type="button" class="remove-company" aria-label="Remove ${name}" title="Remove">&times;</button>`}
+    </li>`;
+  }).join('') || '<li class="hint">No de-listed companies match your filter.</li>';
+  const back = focused && list.querySelector(`li[data-lei="${focusedLei}"] [data-field="${focused}"]`);
+  if (back) back.focus();
+}
+
+document.getElementById('edit-company-tabs').addEventListener('click', (e) => {
+  const button = e.target.closest('button');
+  if (!button) return;
+  delistedShown = button.dataset.list === 'delisted';
+  document.getElementById('watchlist-io-status').hidden = true;
+  renderDelisted();
+});
+document.getElementById('delisted-included').addEventListener('change', (e) => changeDelisted({ included: e.target.checked }));
+document.getElementById('delisted-list').addEventListener('change', (e) => {
+  const { field } = e.target.dataset;
+  changeDelisted({ company: { lei: e.target.closest('li').dataset.lei, [field]: field === 'included' ? e.target.checked : e.target.value } });
+});
+document.getElementById('delisted-list').addEventListener('click', (e) => {
+  if (e.target.closest('.remove-company')) changeDelisted({ remove: e.target.closest('li').dataset.lei });
+});
+
+async function delistCompany(lei) {
+  const company = loadWatchlist().find((c) => c.lei === lei);
+  if (!window.confirm(`Move ${displayName(lei, company.name)} to de-listed companies? It leaves your lists and alerts, and stays in the factor history up to its last trading day.`)) return;
+  if (await changeDelisted({ move: lei })) removeCompany(lei);
+  else window.alert(document.getElementById('delisted-status').textContent);
 }
 
 function removeCompany(lei) {
@@ -542,6 +635,15 @@ function removeCompany(lei) {
   loadFeed();
 }
 
+// Added without a ticker or date: those go in its row in Edit companies. Returns how many were new.
+function addDelisted(companies) {
+  const have = new Set(delisted.companies.map((c) => c.lei));
+  const fresh = companies.filter((c) => !have.has(c.lei));
+  (async () => { for (const c of fresh) await changeDelisted({ company: c }); })();
+  return fresh.length;
+}
+const DELISTED_NEXT = 'give the ticker, sector and last trading day in Edit companies';
+
 function addCompany(lei, name, kind) {
   const errorEl = document.getElementById('lei-error');
   const normalisedLei = lei.trim().toUpperCase();
@@ -550,6 +652,13 @@ function addCompany(lei, name, kind) {
     errorEl.textContent = 'That doesn\'t look like a valid LEI (20 letters/digits, e.g. 549300UC0QPP7Y0W8056).';
     errorEl.hidden = false;
     return false;
+  }
+
+  if (kind === 'delisted') {
+    const added = addDelisted([{ lei: normalisedLei, name: name.trim() }]) > 0;
+    errorEl.textContent = 'That LEI is already in your de-listed companies.';
+    errorEl.hidden = added;
+    return added;
   }
 
   const watchlist = loadWatchlist();
@@ -596,6 +705,11 @@ function bulkAddCompanies(text, kind) {
     return 0;
   }
 
+  if (kind === 'delisted') {
+    const added = addDelisted(found.map((lei) => ({ lei })));
+    statusEl.textContent = added ? `Added ${added} de-listed. Now ${DELISTED_NEXT}.` : 'Already in your de-listed companies.';
+    return added;
+  }
   const watchlist = loadWatchlist();
   const existingLeis = new Set(watchlist.map((c) => c.lei));
   let added = 0;
@@ -2040,7 +2154,7 @@ function renderHistory(company, tab) {
       comps: middles.some((v) => v !== null) ? [{ id: 'median', name: `${groupOf(company)} median`, values: middles }] : [],
       format: show, range: key.startsWith('rank:') ? [0, 100] : null,
       onPick: (i) => { pickedMonth = i === last ? null : months[i].month; renderAll(); },
-      about: `One point for each month end, using only the reports, prices and exchange rates out by then. Dots are results. ${HALF_YEAR_NOTE} Ranks compare the companies on your watchlist today: any taken over or de-listed since are missing, which flatters the past, so don’t use this as a back-test.`,
+      about: `One point for each month end, using only the reports, prices and exchange rates out by then. Dots are results. ${HALF_YEAR_NOTE} ${part.data.delisted ? `Ranks compare the companies on your watchlist today with ${part.data.delisted} since de-listed, each up to its last trading day. Your watchlist was still chosen with hindsight, so treat this with care as a back-test.` : 'Ranks compare the companies on your watchlist today: any taken over or de-listed since are missing, which flatters the past, so don’t use this as a back-test. You can include them in Edit companies.'}`,
     });
   }
   if (el.events !== historyData.filings) {
@@ -2635,7 +2749,7 @@ document.getElementById('jobs-close').addEventListener('click', () => {
 
 function addKind() {
   const checked = document.querySelector('input[name="add-kind"]:checked');
-  return checked && checked.value === 'company' ? 'company' : 'trust';
+  return checked ? checked.value : 'trust';
 }
 
 function openAddCompany() {
@@ -2648,11 +2762,12 @@ function openAddCompany() {
   document.getElementById('lookup-results').innerHTML = '';
   document.getElementById('lookup-status').hidden = true;
   document.getElementById('add-company-overlay').hidden = false;
+  if (!delisted) changeDelisted();
   document.getElementById('lookup-input').focus();
 }
 
 function updateLookupPlaceholder() {
-  document.getElementById('lookup-input').placeholder = addKind() === 'company' ? 'e.g. Tesco' : 'e.g. Merchants Trust';
+  document.getElementById('lookup-input').placeholder = { company: 'e.g. Tesco', delisted: 'e.g. Dechra' }[addKind()] || 'e.g. Merchants Trust';
 }
 document.querySelector('.add-kind').addEventListener('change', updateLookupPlaceholder);
 
@@ -2708,7 +2823,7 @@ document.getElementById('lookup-results').addEventListener('click', (e) => {
   if (addCompany(btn.dataset.lei, btn.dataset.name, kind)) {
     const statusEl = document.getElementById('lookup-status');
     statusEl.hidden = false;
-    statusEl.textContent = `Added ${btn.dataset.name} to ${KINDS[kind].many}.`;
+    statusEl.textContent = kind === 'delisted' ? `Added ${btn.dataset.name}. Now ${DELISTED_NEXT}.` : `Added ${btn.dataset.name} to ${KINDS[kind].many}.`;
     btn.disabled = true;
     loadFeed();
   }
@@ -2740,7 +2855,9 @@ document.getElementById('bulk-add-btn').addEventListener('click', () => {
 });
 
 document.getElementById('edit-company-open').addEventListener('click', () => {
+  delistedShown = false;
   renderEditCompanyList();
+  changeDelisted().then(renderEditCompanyList);
   document.getElementById('watchlist-io-status').hidden = true;
   document.getElementById('edit-company-overlay').hidden = false;
 });
@@ -2749,7 +2866,7 @@ document.getElementById('edit-company-close').addEventListener('click', () => {
   document.getElementById('edit-company-overlay').hidden = true;
 });
 
-document.getElementById('edit-company-filter').addEventListener('input', renderEditCompanyList);
+document.getElementById('edit-company-filter').addEventListener('input', () => { renderEditCompanyList(); renderDelisted(); });
 
 
 document.getElementById('watchlist-export').addEventListener('click', exportWatchlist);

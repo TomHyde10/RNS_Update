@@ -577,6 +577,7 @@ describe('frontend (browser)', () => {
       '/api/statements': { enabled: true, statements: [] },
       '/api/figures': { enabled: true, figures: [] },
       '/api/factor-history': { months: [], reading: null },
+      '/api/delisted': { enabled: false },
       ...answers,
     };
     for (const [path, answer] of Object.entries(all)) {
@@ -589,6 +590,55 @@ describe('frontend (browser)', () => {
     p.on('pageerror', (e) => problems.push(e.message));
     return { p, context };
   }
+
+  it('keeps de-listed companies in their own section, switched on or off together or one by one (ADR-049)', async () => {
+    const gone = (lei, over) => ({ lei, name: 'Dechra Pharmaceuticals', ticker: 'DPH', sector: 'Health Care', last_day: '2024-01-15', included: true, drafted: true, reports: 5, prices: { ticker: 'DPH', closes: 530, first: '2021-12-22', last: '2024-01-15' }, ...over });
+    let list = { enabled: true, included: false, companies: [gone('213800J4UVB5OWG8VX82'), gone('213800J2J3TOOI176M73', { name: 'Cineworld <b>', ticker: 'CINE', drafted: false, prices: { error: 'EODHD has no de-listed share with this ticker or name' } })] };
+    const sent = [];
+    const { p, context } = await storedPage({ '/api/delisted': (req) => {
+      if (req.method() === 'POST') {
+        const body = req.postDataJSON();
+        sent.push(body);
+        if ('included' in body) list = { ...list, included: body.included };
+        if (body.move) list = { ...list, companies: [...list.companies, gone(body.move, { name: 'Greggs', drafted: false })] };
+      }
+      return list;
+    } });
+    try {
+      p.on('dialog', (d) => d.accept());
+      await p.goto(`${BASE}/`);
+      await p.click('#settings-button');
+      await p.click('#edit-company-open');
+      await p.waitForSelector('#edit-company-tabs');
+      assert.equal(await p.textContent('#delisted-count'), '2');
+      assert.equal(await p.isVisible('#delisted-list'), false, 'the active ones first');
+      assert.equal(await p.locator('#edit-company-list li').count(), 3, 'the active list is as it was');
+      assert.ok((await p.locator('#edit-company-tabs').boundingBox()).height >= 30, 'not squashed by a long list');
+      await p.click('#edit-company-tabs [data-list=delisted]');
+      assert.equal(await p.isVisible('#edit-company-list'), false);
+      assert.equal(await p.isChecked('#delisted-included'), false);
+      assert.deepEqual(await p.$$eval('#delisted-list .delisted-name', (els) => els.map((e) => [...e.children].map((x) => x.textContent))), [
+        ['Dechra Pharmaceuticals', `Prices to ${await p.evaluate(() => shortDate('2024-01-15'))} · 5 reports read`],
+        ['Cineworld <b>', 'Not counted: EODHD has no de-listed share with this ticker or name']]);
+      assert.equal(await p.locator('#delisted-list .remove-company').count(), 1, 'a drafted one is only left out');
+      await p.check('#delisted-included');
+      await p.waitForFunction(() => delisted.included);
+      const row = p.locator('#delisted-list li').first();
+      await row.locator('[data-field=included]').uncheck();
+      await row.locator('[data-field=last_day]').fill('2024-01-12');
+      await row.locator('[data-field=last_day]').blur();
+      await p.fill('#edit-company-filter', 'cine');
+      assert.equal(await p.locator('#delisted-list li').count(), 1);
+      await p.fill('#edit-company-filter', '');
+      await p.click('#edit-company-tabs [data-list=active]');
+      await p.click(`.delist-company[data-lei="${ED}"]`);
+      await p.waitForFunction(() => document.querySelectorAll('#delisted-list li').length === 3 && document.querySelectorAll('#edit-company-list li').length === 2);
+      assert.equal(await p.locator('.delist-company').count(), 1, 'companies, not trusts');
+      assert.deepEqual(sent, [{ included: true }, { company: { lei: '213800J4UVB5OWG8VX82', included: false } }, { company: { lei: '213800J4UVB5OWG8VX82', last_day: '2024-01-12' } }, { move: ED }]);
+    } finally {
+      await context.close();
+    }
+  });
 
   it('ranks a sector, sorts by any column, and gives trusts returns in place of ranks (ADR-037, ADR-038)', async () => {
     const { p, context } = await storedPage();
