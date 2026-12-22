@@ -42,6 +42,7 @@ const cacheStore = require('./lib/cacheStore');
 const priceStore = require('./lib/priceStore');
 const prices = require('./lib/prices');
 const factorsLib = require('./lib/factors');
+const factorHistory = require('./lib/factorHistory');
 const market = require('./lib/market');
 const { BUILDER_VERSION, isEsefUrl } = require('./lib/esef');
 
@@ -491,6 +492,23 @@ async function handleRequest(req, res) {
     } catch (err) {
       console.error('Factors failed:', err.message || err);
       sendJson(req, res, 503, { error: "Factors couldn't be calculated just now." });
+    }
+    return;
+  }
+
+  // ADR-046: a company's factors and multiples at each past month end, then today's.
+  if (parsed.pathname === '/api/factor-history' && req.method === 'GET') {
+    const company = await watchedCompany(req, res, parsed);
+    if (!company) return;
+    try {
+      const months = await factorHistory.history(company.lei);
+      const { running, done, total } = factorHistory.reading;
+      const today = months.length && (await mcpServer.factorTable()).rows.find((r) => r.lei === company.lei);
+      if (today && today.as_of.price > months[months.length - 1].month) months.push({ ...today, month: today.as_of.price });
+      sendJson(req, res, 200, { months, reading: running && total ? { done, total } : null });
+    } catch (err) {
+      console.error('Loading the factor history failed:', err.message || err);
+      sendJson(req, res, 500, { error: "Couldn't load the history." });
     }
     return;
   }
@@ -1131,6 +1149,10 @@ function startBackgroundJobs() {
       if (r) built += r.built;
     }
     if (built) mcpServer.refreshFactors(); // once for the night's builds
+    // ADR-046: then the half-year reports, about 2,200 the first time (an hour or so); a restart carries on from there.
+    const halves = await factorHistory.readHalfYears(all, { cacheStore, whilePaused: backgroundJobs.whilePaused });
+    if (halves && (halves.read || halves.unreadable || halves.failed)) console.log(`Half-year reports (${trigger}): ${halves.read} read, ${halves.unreadable} without readable statements, ${halves.failed} not downloaded`);
+    if (halves && halves.read) mcpServer.refreshFactors();
   };
   // After the startup refresh, so the plans read fresh filings from the cache.
   Promise.all([startupRefresh, buildLogStore.getPaused()

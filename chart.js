@@ -1,6 +1,8 @@
 // The price and index chart (ADR-038): 1, 3 or 5 years, zoom, drag, filing dots and comparison lines. No library.
 // createChart(el, cfg) draws into `el`. cfg: { key, title, name, dates, values, format, comps: [{ id, name, values }],
-// about }. Returns { setEvents(events), highlight(day) }; events: [{ day, items: [{ label, title, url, key }] }].
+// about }. Returns { setEvents(events), highlight(day), pick(i) }; events: [{ day, items: [{ label, title, url, key }] }].
+// cfg.onPick(i): a monthly history (ADR-046) instead of prices: every comparison is drawn, all as they are rather than as
+// moves, and a click picks a month. cfg.range fixes the scale.
 // The dates shown are kept per key and the ticked comparisons across pages, for as long as the page is open.
 const chartViews = new Map();
 const chartCompare = new Set();
@@ -9,9 +11,11 @@ const CHART_MIN_DAYS = 14; // the closest view, in trading days
 function createChart(el, cfg) {
   const { dates, values, comps, format } = cfg;
   const N = dates.length - 1;
-  const MIN = Math.min(CHART_MIN_DAYS, N);
+  const monthly = Boolean(cfg.onPick);
+  const MIN = Math.min(monthly ? 6 : CHART_MIN_DAYS, N);
   const esc = escapeHtml;
   let events = [];
+  let picked = N;
   let plot = 1; // the share of the width that is plot; the rest is the value labels
   const dateText = (d, opts) => new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC', ...opts });
   const longDate = (d) => dateText(d, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -25,17 +29,17 @@ function createChart(el, cfg) {
   const percent = (v, dp) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(dp)}%`;
   const move = (v) => (v == null ? '–' : `<span class="${v < 0 ? 'down' : 'up'}">${percent(v, 0)}</span>`);
 
-  if (!chartViews.has(cfg.key)) chartViews.set(cfg.key, { from: yearsBack(1), to: N, last: dates[N] });
+  if (!chartViews.has(cfg.key)) chartViews.set(cfg.key, { from: monthly ? 0 : yearsBack(1), to: N, last: dates[N] });
   const view = chartViews.get(cfg.key);
   // The page reloaded its data (a refresh) and there is a newer close: keep the width, end on it.
   if (view.last !== dates[N] || view.to > N) Object.assign(view, { from: Math.max(0, N - (view.to - view.from)), to: N, last: dates[N] });
 
   el.innerHTML = `<div class="cbar"><h2 class="sec">${esc(cfg.title)}</h2>
     <div class="seg" role="group" aria-label="Period">${[1, 3, 5].map((y) => `<button type="button" data-years="${y}">${y}Y</button>`).join('')}</div>
-    ${comps.length ? `<details class="pop cmp"><summary>Compare</summary><div class="pop-menu">${comps.map((c) => `<label><input type="checkbox" data-compare="${c.id}"${chartCompare.has(c.id) ? ' checked' : ''} /> ${esc(c.name)}</label>`).join('')}</div></details>` : ''}
+    ${comps.length && !monthly ? `<details class="pop cmp"><summary>Compare</summary><div class="pop-menu">${comps.map((c) => `<label><input type="checkbox" data-compare="${c.id}"${chartCompare.has(c.id) ? ' checked' : ''} /> ${esc(c.name)}</label>`).join('')}</div></details>` : ''}
     <div class="seg" role="group" aria-label="Zoom"><button type="button" data-zoom="0.6" aria-label="Zoom in">+</button><button type="button" data-zoom="1.67" aria-label="Zoom out">−</button></div></div>
     <div class="leg"></div>
-    <div class="chart" tabindex="0" role="group" title="Drag to move. Pinch, or Ctrl and scroll, to zoom." aria-label="${esc(cfg.title)}. Arrow keys move, plus and minus zoom."><svg></svg><div class="tip" role="status" hidden></div></div>
+    <div class="chart" tabindex="0" role="group" title="${monthly ? 'Click a month to see its figures below. ' : ''}Drag to move. Pinch, or Ctrl and scroll, to zoom." aria-label="${esc(cfg.title)}. Arrow keys move, plus and minus zoom."><svg></svg><div class="tip" role="status" hidden></div></div>
     <p class="note rng"></p>
     <details class="about"><summary>About this chart</summary><p class="note">${esc(cfg.about)}</p></details>`;
   const $ = (sel) => el.querySelector(sel);
@@ -70,14 +74,16 @@ function createChart(el, cfg) {
     const first = Math.ceil(from - 1e-6);
     const last = Math.floor(to + 1e-6);
     hideTip();
-    const shown = comps.map((c, i) => ({ ...c, cls: i ? 'c2' : 'c1', dash: i ? '2 5' : '8 5' })).filter((c) => chartCompare.has(c.id));
-    const relative = shown.length > 0;
+    const shown = comps.map((c, i) => ({ ...c, cls: i ? 'c2' : 'c1', dash: i ? '2 5' : '8 5' })).filter((c) => monthly || chartCompare.has(c.id));
+    const relative = shown.length > 0 && !monthly;
     const valueAt = (v, i) => (v[i] == null ? null : relative ? (v[first] == null ? null : (v[i] / v[first] - 1) * 100) : v[i]);
     const change = (v) => (v[first] == null || v[last] == null ? null : (v[last] / v[first] - 1) * 100);
     const lines = [{ values, cls: 'line', dash: '' }, ...shown];
     let lo = Infinity;
     let hi = -Infinity;
     for (const l of lines) for (let i = first; i <= last; i++) { const y = valueAt(l.values, i); if (y != null) { lo = Math.min(lo, y); hi = Math.max(hi, y); } }
+    if (cfg.range) [lo, hi] = cfg.range;
+    if (lo > hi) [lo, hi] = [0, 1]; // nothing in view
     const pad = (hi - lo) * 0.04 || Math.abs(hi) * 0.02 || 1;
     lo -= pad;
     hi += pad;
@@ -104,7 +110,7 @@ function createChart(el, cfg) {
     } else {
       const every = [1, 2, 3, 6, 12].find((n) => ticks.length / n <= fits) || 12;
       ticks = ticks.filter((i) => (Number(dates[i].slice(5, 7)) - 1) % every === 0)
-        .map((i) => [i, every === 12 ? dates[i].slice(0, 4) : dateText(dates[i], { month: 'short' }) + (to - from > 300 || dates[i].slice(5, 7) === '01' ? ` ${dates[i].slice(2, 4)}` : '')]);
+        .map((i) => [i, every === 12 ? dates[i].slice(0, 4) : dateText(dates[i], { month: 'short' }) + (monthly || to - from > 300 || dates[i].slice(5, 7) === '01' ? ` ${dates[i].slice(2, 4)}` : '')]);
     }
     const labels = ticks.map(([i, t]) => [X(i), t]).filter(([x]) => x >= 0 && x <= W - right - 24).map(([x, t]) => `<text x="${x.toFixed(1)}" y="${H - 4}">${esc(t)}</text>`).join('');
 
@@ -124,22 +130,25 @@ function createChart(el, cfg) {
       if (ev.day < dates[0]) return '';
       let k = dates.findIndex((d) => d >= ev.day);
       if (k < 0) k = N; // filed since the latest close
-      if (k < first || k > last) return '';
+      if (k < first || k > last || values[k] == null) return '';
       const cx = X(k);
       const cy = Y(valueAt(values, k));
       const href = safeHref(ev.items[0].url);
       return `<a class="ev" data-n="${n}" data-k="${k}" data-x="${((cx / W) * 100).toFixed(2)}" data-y="${((cy / H) * 100).toFixed(2)}"${href ? ` href="${esc(href)}" target="_blank" rel="noopener"` : ''} data-key="${esc(ev.items[0].key)}" aria-label="${esc(`${ev.items.map((x) => x.label).join(' and ')}, ${longDate(ev.day)}`)}"><circle class="hit" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${far ? 8 : 13}"/><circle class="dot" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${far ? 4 : 5}"/></a>`;
     }).join('');
 
+    const mark = monthly && picked >= first && picked <= last ? `<line class="picked" x1="${X(picked).toFixed(1)}" x2="${X(picked).toFixed(1)}" y1="${top}" y2="${H - bottom}"/>` : '';
     const svg = $('svg');
     const focused = svg.contains(document.activeElement) ? document.activeElement.dataset.n : null;
     const clip = `clip-${cfg.key}`;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.innerHTML = `<clipPath id="${esc(clip)}"><rect x="0" y="0" width="${W - right}" height="${H - bottom + 4}"/></clipPath>${grid}${labels}<g clip-path="url(#${esc(clip)})" fill="none" stroke-width="2" stroke-linejoin="round">${
-      lines.slice().reverse().map((l) => `<path class="series" d="${path(l.values)}" stroke="var(--${l.cls})"${l.dash ? ` stroke-dasharray="${l.dash}" stroke-linecap="${l.dash[0] === '2' ? 'round' : 'butt'}"` : ''}/>`).join('')}</g>${dots}`;
+      lines.slice().reverse().map((l) => `<path class="series" d="${path(l.values)}" stroke="var(--${l.cls})"${l.dash ? ` stroke-dasharray="${l.dash}" stroke-linecap="${l.dash[0] === '2' ? 'round' : 'butt'}"` : ''}/>`).join('')}</g>${mark}${dots}`;
     if (focused !== null) svg.querySelector(`[data-n="${focused}"]`)?.focus({ preventScroll: true });
 
-    $('.leg').innerHTML = relative
+    $('.leg').innerHTML = monthly
+      ? [{ name: cfg.name, values, n: 0, cls: 'line' }, ...shown.map((s) => ({ ...s, n: 1 }))].map((l) => `<span><i class="d${l.n}" style="--c:var(--${l.cls})"></i>${esc(l.name)} ${l.values[picked] == null ? '–' : esc(format(l.values[picked]))}</span>`).join('')
+      : relative
       ? [{ name: cfg.name, values, cls: 'line', n: 0 }, ...shown.map((s) => ({ ...s, n: s.cls === 'c1' ? 1 : 2 }))].map((l) => `<span><i class="d${l.n}" style="--c:var(--${l.cls})"></i>${esc(l.name)} ${move(change(l.values))}</span>`).join('')
       : `<span>${move(change(values))} over the dates shown</span>`;
     $('.rng').textContent = `${longDate(dates[first])} to ${longDate(dates[last])}`;
@@ -166,7 +175,7 @@ function createChart(el, cfg) {
     const day = k ? (values[k] / values[k - 1] - 1) * 100 : 0;
     const same = (x) => x.title.toLowerCase() === x.label.toLowerCase();
     tip.innerHTML = ev.items.map((x) => `<strong>${esc(x.label)}</strong>${same(x) ? '' : `<span>${esc(x.title)}</span>`}`).join('')
-      + `<span>${esc(longDate(ev.day))}${ev.day <= dates[k] ? `, closed ${esc(format(values[k]))} (${percent(day, 1)})` : ''}</span>`
+      + `<span>${esc(longDate(ev.day))}${ev.day <= dates[k] && !monthly ? `, closed ${esc(format(values[k]))} (${percent(day, 1)})` : ''}</span>`
       + (links ? ev.items.filter((x) => safeHref(x.url)).map((x) => `<a class="more" href="${esc(safeHref(x.url))}" data-key="${esc(x.key)}" target="_blank" rel="noopener">Open ${esc(x.label.toLowerCase())}</a>`).join('') : '');
     const x = Number(dot.dataset.x);
     const y = Number(dot.dataset.y);
@@ -233,7 +242,10 @@ function createChart(el, cfg) {
   });
   box.addEventListener('click', (e) => {
     const dot = e.target.closest('.ev');
-    if (moved) { e.preventDefault(); moved = false; } else if (dot && touch) { e.preventDefault(); showTip(dot, true); } else if (!dot && !e.target.closest('.tip')) hideTip();
+    if (moved) { e.preventDefault(); moved = false; } else if (dot && touch) { e.preventDefault(); showTip(dot, true); } else if (!dot && !e.target.closest('.tip')) {
+      hideTip();
+      if (monthly) cfg.onPick(Math.min(N, Math.max(0, Math.round(view.from + fraction(e.clientX) * (view.to - view.from)))));
+    }
   });
   box.addEventListener('pointerover', (e) => { if (e.pointerType !== 'touch' && !pointers.size) showTip(e.target.closest('.ev')); });
   box.addEventListener('focusin', (e) => { const dot = e.target.closest('.ev'); if (dot && !touch) showTip(dot); });
@@ -245,6 +257,7 @@ function createChart(el, cfg) {
 
   return {
     setEvents(list) { events = list; draw(); },
+    pick(i) { if (i !== picked) { picked = i; draw(); } },
     highlight(day) { showTip(day && [...el.querySelectorAll('.ev')].find((d) => events[d.dataset.n].day === day)); },
   };
 }

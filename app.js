@@ -1444,7 +1444,7 @@ async function loadPart(part, load) {
 }
 
 // What the open company's page shows besides its filings.
-const companyData = { lei: null, chart: {}, years: {}, statements: {}, figures: {} };
+const companyData = { lei: null, chart: {}, years: {}, statements: {}, figures: {}, 'history-chart': {} };
 let pickedStatement = null; // the filing_url chosen on the Financials tab
 const COMPANY_PARTS = {
   // With the prices, whose currency labels the chart.
@@ -1452,6 +1452,7 @@ const COMPANY_PARTS = {
   years: async (lei) => (await getJson(`/api/years?lei=${lei}`)).years || [],
   statements: async (lei) => (await fetchStatements(lei)).statements || [],
   figures: (lei) => fetchFigures([lei]),
+  'history-chart': (lei) => getJson(`/api/factor-history?lei=${lei}`),
 };
 function loadCompanyPart(name) {
   const { lei } = companyData;
@@ -1459,8 +1460,9 @@ function loadCompanyPart(name) {
 }
 function openCompany(lei) {
   if (companyData.lei !== lei) {
-    Object.assign(companyData, { lei, chart: {}, years: {}, statements: {}, figures: {} });
+    Object.assign(companyData, { lei, chart: {}, years: {}, statements: {}, figures: {}, 'history-chart': {} });
     pickedStatement = null;
+    pickedMonth = null;
   }
   loadHistory(lei);
   const company = watched(lei);
@@ -1468,6 +1470,7 @@ function openCompany(lei) {
   // Charts and five-year tables need the database, and cover only the companies on its watchlist.
   const stored = company && watchlistBackend === 'server';
   if (stored) loadCompanyPart('chart');
+  if (companyData['history-chart'].data) loadCompanyPart('history-chart'); // first loaded by its tabs (renderHistory)
   if (stored && kindOf(company) === 'company') loadCompanyPart('years');
   if (kindOf(company) === 'company') loadCompanyPart('statements');
 }
@@ -1630,8 +1633,7 @@ const moreColumns = () => localStorage.getItem(MORE_KEY) === '1';
 const tableSort = { key: '', dir: 1 };
 const factorRow = (c) => factorData.byLei.get(c.lei) || { metrics: {}, ranks: {} };
 
-function rankCell(c, factor) {
-  const r = factorRow(c);
+function rankCell(c, factor, r = factorRow(c)) {
   const v = r.ranks[factor];
   if (v == null) return DASH;
   const across = r.ranked_across && r.ranked_across[factor];
@@ -1986,19 +1988,78 @@ const MULTIPLES = [['pb', 'P/B', 'book_yield'], ['pe', 'P/E'], ['ev_ebitda', 'EV
 const EV_MULTIPLES = ['ev_ebitda', 'ev_ebita', 'ev_ebit'];
 const plainRank = (v) => (v == null ? DASH : `<div class="rk${v >= 80 ? ' hi' : ''}"><span>${v}</span><i><b style="width:${v}%"></b></i></div>`);
 
-// The middle of a sector's meaningful figures; too few to say anything below five.
-function sectorMedian(sector, metric) {
-  const values = [...factorData.byLei.values()].filter((r) => r.kind !== 'trust' && r.sector === sector && r.metrics[metric] != null).map((r) => r.metrics[metric]).sort((a, b) => a - b);
-  return values.length < 5 ? null : (values[(values.length - 1) >> 1] + values[values.length >> 1]) / 2;
+// ---- History on both tabs (ADR-046)
+
+let pickedMonth = null; // null: today
+const pickedMeasure = { valuation: 'pb', factors: 'rank:value' };
+const multipleText = (metric, v) => (metric === 'dividend_yield' ? `${(v * 100).toFixed(1)}%` : v.toFixed(1));
+const reportLine = (dates) => (dates.statement ? `${dates.half_year ? 'Half-year' : 'Annual'} report to ${escapeHtml(shortDate(dates.statement))}.` : '');
+const HALF_YEAR_NOTE = 'After a half-year report, profits, sales and dividends are for the twelve months to its end, and the balance sheet is its own.';
+
+// The measures each tab can chart: [key, name, value of a month's row, how it is written, the sector's middle].
+function historyMeasures(tab, financial) {
+  if (tab === 'valuation') return MULTIPLES.filter(([k]) => !(financial && EV_MULTIPLES.includes(k))).map(([k, label]) => [k, label, (r) => r.metrics[k], (v) => multipleText(k, v), (r) => (r.medians || {})[k]]);
+  return [...FACTOR_MEASURES.map(([f, label]) => [`rank:${f}`, `${label} rank`, (r) => r.ranks[f], (v) => String(Math.round(v))]),
+    ...FACTOR_MEASURES.flatMap(([, , list]) => list).map(([k, label]) => [k, label, (r) => r.metrics[k], (v) => `${(v * 100).toFixed(1).replace('-', '−')}%`])];
 }
 
+// The chart above a tab's tables. Returns the row the tables show: the picked month's, else today's.
+function renderHistory(company, tab) {
+  const { lei } = company;
+  put('body', `<div class="narrow" data-tab="${tab}" data-lei="${escapeHtml(lei)}"><div id="hist-bar"></div><section id="chart"></section><div id="hist-month"></div><div id="measures"></div></div>`);
+  const today = factorRow(company);
+  const el = document.getElementById('chart');
+  const part = companyData['history-chart'];
+  if (watchlistBackend !== 'server') return today;
+  if (!part.data && !part.loading && !part.error) loadCompanyPart('history-chart');
+  const months = (part.data && part.data.months) || [];
+  const reading = part.data && part.data.reading;
+  const measures = historyMeasures(tab, today.sector === 'Financials').filter(([, , of]) => months.filter((r) => of(r) != null).length > 1);
+  if (!measures.length) {
+    el.drawnFrom = null;
+    el.innerHTML = part.error ? retry('the history', part.error, 'history-chart') : `<p class="note">${part.data ? 'The history appears here once it has been worked out.' : 'Loading the history…'}</p>`;
+    put('hist-bar', '');
+    put('hist-month', '');
+    return today;
+  }
+  const [key, label, of, show, middle] = measures.find(([k]) => k === pickedMeasure[tab]) || measures[0];
+  put('hist-bar', `<select id="measure" data-f="measure" aria-label="Measure to chart">${measures.map(([k, name]) => `<option value="${k}"${k === key ? ' selected' : ''}>${escapeHtml(name)}</option>`).join('')}</select>`);
+  const last = months.length - 1;
+  const found = months.findIndex((r) => r.month === pickedMonth);
+  const at = found < 0 ? last : found;
+  if (el.drawnFrom !== part.data || el.measure !== key) {
+    Object.assign(el, { drawnFrom: part.data, measure: key, events: null });
+    const middles = middle ? months.map((r) => middle(r) ?? null) : [];
+    el.chart = createChart(el, {
+      key: `${lei}-history`, title: label, name: displayName(lei), dates: months.map((r) => r.month), values: months.map((r) => of(r) ?? null),
+      comps: middles.some((v) => v !== null) ? [{ id: 'median', name: `${groupOf(company)} median`, values: middles }] : [],
+      format: show, range: key.startsWith('rank:') ? [0, 100] : null,
+      onPick: (i) => { pickedMonth = i === last ? null : months[i].month; renderAll(); },
+      about: `One point for each month end, using only the reports, prices and exchange rates out by then. Dots are results. ${HALF_YEAR_NOTE} Ranks compare the companies on your watchlist today: any taken over or de-listed since are missing, which flatters the past, so don’t use this as a back-test.`,
+    });
+  }
+  if (el.events !== historyData.filings) {
+    el.events = historyData.filings;
+    el.chart.setEvents(chartEvents(historyData.filings).map((e) => ({ ...e, items: e.items.filter((x) => x.results) })).filter((e) => e.items.length));
+  }
+  el.chart.pick(at);
+  put('hist-month', `<label>Figures at <select id="month" data-f="month">${months.map((r, i) => `<option value="${i === last ? '' : r.month}"${i === at ? ' selected' : ''}>${i === last ? 'the latest close' : escapeHtml(monthYear(r.month))}</option>`).reverse().join('')}</select></label>${reading ? `<p class="note">Half-year reports are still being read (${reading.done.toLocaleString()} of ${reading.total.toLocaleString()}), so more detail will appear.</p>` : ''}`);
+  return at === last ? today : { ...today, ...months[at], ranked_across: months[at].ranked_across || {} };
+}
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'measure') pickedMeasure[state.tab] = e.target.value;
+  else if (e.target.id === 'month') pickedMonth = e.target.value || null;
+  else return;
+  renderAll();
+});
+
 function renderValuation(company) {
-  const r = company && factorRow(company);
-  if (!r || !r.as_of) { put('body', '<p class="note">Loading…</p>'); return; }
+  if (!company || !factorRow(company).as_of) { put('body', '<p class="note">Loading…</p>'); return; }
+  const r = renderHistory(company, 'valuation');
+  const medians = r.medians || {};
   const m = r.metrics;
   const dates = r.as_of;
   const financial = r.sector === 'Financials';
-  const show = (metric, v) => (metric === 'dividend_yield' ? `${(v * 100).toFixed(1)}%` : v.toFixed(1));
   const money = (v) => { const [n, unit] = Math.abs(v) >= 1e9 ? [v / 1e9, 'bn'] : [v / 1e6, 'm']; return `${n < 0 ? '−' : ''}${CURRENCY_SIGNS[dates.currency] || `${escapeHtml(dates.currency)} `}${Math.abs(n).toFixed(unit === 'bn' ? 2 : 0)}${unit}`; };
   const why = m.pb === null ? 'No score: equity is negative.' : 'No score: the report doesn’t give what P/B needs.';
   const rows = MULTIPLES.filter(([k]) => !(financial && EV_MULTIPLES.includes(k)));
@@ -2006,22 +2067,22 @@ function renderValuation(company) {
     'The score is the P/B rank alone. Ranks run from 0 to 100; 100 is the cheapest, or the highest yield.',
     (r.ranked_across || {}).value ? '* Ranked across every company: too few in this group.' : '',
     rows.some(([k]) => m[k] === null) ? 'n/m: not meaningful, because of a loss or negative equity.' : '',
-    rows.some(([k]) => m[k] === undefined || sectorMedian(r.sector, k) === null) ? 'A dash: the report doesn’t give the figures, or too few in the sector do.' : '',
-    dates.statement ? `Annual report to ${escapeHtml(shortDate(dates.statement))}.` : '', dates.price ? `Close on ${escapeHtml(shortDate(dates.price))}.` : '',
+    rows.some(([k]) => m[k] === undefined || medians[k] === undefined) ? 'A dash: the report doesn’t give the figures, or too few in the sector do.' : '',
+    reportLine(dates), dates.price ? `Close on ${escapeHtml(shortDate(dates.price))}.` : '',
   ];
   const method = [
     financial ? 'Enterprise value isn’t used for financial companies: borrowing is their trade.' : 'EV is market value plus borrowings, leases and minority interests, less cash. Pension deficits are left out. Profits are as reported, one-offs included.',
     r.sector === 'Real Estate' ? 'Operating profit can include changes in property values, which distorts the EV multiples.' : '',
     m.dividend_yield != null ? 'Dividend yield uses dividends paid in the year, specials included.' : '',
+    HALF_YEAR_NOTE,
   ];
-  put('body', `<div class="narrow"><dl class="kf" id="valuation-score"><div><dt>Valuation score</dt><dd>${r.ranks.value == null ? '–' : `${r.ranks.value}${(r.ranked_across || {}).value ? '*' : ''}<small>out of 100</small>`}</dd></div>${m.market_value ? `<div><dt>Market value</dt><dd>${money(m.market_value)}</dd></div>` : ''}${m.enterprise_value ? `<div><dt>Enterprise value</dt><dd>${money(m.enterprise_value)}</dd></div>` : ''}</dl>
+  put('measures', `<dl class="kf" id="valuation-score"><div><dt>Valuation score</dt><dd>${r.ranks.value == null ? '–' : `${r.ranks.value}${(r.ranked_across || {}).value ? '*' : ''}<small>out of 100</small>`}</dd></div>${m.market_value ? `<div><dt>Market value</dt><dd>${money(m.market_value)}</dd></div>` : ''}${m.enterprise_value ? `<div><dt>Enterprise value</dt><dd>${money(m.enterprise_value)}</dd></div>` : ''}</dl>
     ${r.ranks.value == null ? `<p class="note">${why}</p>` : ''}
     <table id="valuation"><thead><tr><th scope="col">Measure</th><th scope="col">${escapeHtml(displayName(company.lei))}</th><th scope="col">Sector median</th><th scope="col" class="lfc">Rank in ${escapeHtml(groupOf(company))}</th></tr></thead><tbody>${rows.map(([k, label, by]) => {
-    const median = sectorMedian(r.sector, k);
-    return `<tr><th scope="row">${label}</th><td>${m[k] === null ? '<span class="none">n/m</span>' : m[k] === undefined ? DASH : show(k, m[k])}</td><td>${median === null ? DASH : show(k, median)}</td><td class="lfc">${k === 'pb' ? rankCell(company, 'value') : plainRank((r.metric_ranks || {})[by || k])}</td></tr>`;
+    return `<tr><th scope="row">${label}</th><td>${m[k] === null ? '<span class="none">n/m</span>' : m[k] === undefined ? DASH : multipleText(k, m[k])}</td><td>${medians[k] === undefined ? DASH : multipleText(k, medians[k])}</td><td class="lfc">${k === 'pb' ? rankCell(company, 'value', r) : plainRank((r.metric_ranks || {})[by || k])}</td></tr>`;
   }).join('')}</tbody></table>
     <p class="note">${notes.filter(Boolean).join(' ')}</p>
-    <details class="about"><summary>How these are worked out</summary><p class="note">${method.filter(Boolean).join(' ')}</p></details></div>`);
+    <details class="about"><summary>How these are worked out</summary><p class="note">${method.filter(Boolean).join(' ')}</p></details>`);
 }
 
 // ---- Factors -------------------------------------------------------------------------------
@@ -2035,17 +2096,17 @@ const FACTOR_MEASURES = [
 const ROUGH_BETA = 'The index explains less than 20% of these moves, so the beta is a rough guide.';
 
 function renderFactors(company) {
-  const r = company && factorRow(company);
-  if (!r || !Object.keys(r.ranks).length) { put('body', '<p class="note">Loading…</p>'); return; }
+  if (!company || !Object.keys(factorRow(company).ranks).length) { put('body', '<p class="note">Loading…</p>'); return; }
+  const r = renderHistory(company, 'factors');
   const group = groupOf(company);
-  const { beta } = r;
+  const beta = !r.month && r.beta; // worked out for today only
   const dates = r.as_of || {};
-  put('body', `<div class="narrow"><table id="factors"><thead><tr><th scope="col">Measure</th><th scope="col">${escapeHtml(displayName(company.lei))}</th><th scope="col" class="lfc">Rank in ${escapeHtml(group)}</th></tr></thead><tbody>${FACTOR_MEASURES.map(([factor, label, measures]) => {
+  put('measures', `<table id="factors"><thead><tr><th scope="col">Measure</th><th scope="col">${escapeHtml(displayName(company.lei))}</th><th scope="col" class="lfc">Rank in ${escapeHtml(group)}</th></tr></thead><tbody>${FACTOR_MEASURES.map(([factor, label, measures]) => {
     const got = measures.filter(([m]) => r.metrics[m] != null);
-    return got.length ? `<tr class="total"><th scope="row">${label}</th><td></td><td class="lfc">${rankCell(company, factor)}</td></tr>${got.map(([m, name]) => `<tr><th scope="row">${name}</th><td>${(r.metrics[m] * 100).toFixed(1).replace('-', '−')}%</td><td class="lfc">${plainRank((r.metric_ranks || {})[m])}</td></tr>`).join('')}` : '';
+    return got.length ? `<tr class="total"><th scope="row">${label}</th><td></td><td class="lfc">${rankCell(company, factor, r)}</td></tr>${got.map(([m, name]) => `<tr><th scope="row">${name}</th><td>${(r.metrics[m] * 100).toFixed(1).replace('-', '−')}%</td><td class="lfc">${plainRank((r.metric_ranks || {})[m])}</td></tr>`).join('')}` : '';
   }).join('')}</tbody></table>
-    <p class="note">Ranks run from 0 to 100; 100 is the best.${Object.keys(r.ranked_across || {}).length ? ' * Ranked across every company: too few in this group.' : ''}${dates.statement ? ` Annual report to ${escapeHtml(shortDate(dates.statement))}.` : ''}${dates.price ? ` Close on ${escapeHtml(shortDate(dates.price))}.` : ''}</p>
-    ${beta ? `<h2 class="sec">Beta against the <a class="gl" ${navLink({ view: 'indices' })}>FTSE All-Share</a></h2><dl class="kf" id="beta"><div><dt>Beta</dt><dd>${beta.raw.toFixed(2)}</dd></div><div><dt>Adjusted beta</dt><dd>${beta.adjusted.toFixed(2)}</dd></div><div><dt>Explained by index</dt><dd>${Math.round(beta.explained * 100)}%</dd></div></dl>${beta.explained < 0.2 ? `<p class="note">${ROUGH_BETA}</p>` : ''}` : ''}</div>`);
+    <p class="note">Ranks run from 0 to 100; 100 is the best.${Object.keys(r.ranked_across || {}).length ? ' * Ranked across every company: too few in this group.' : ''} ${reportLine(dates)}${dates.price ? ` Close on ${escapeHtml(shortDate(dates.price))}.` : ''}</p>
+    ${beta ? `<h2 class="sec">Beta against the <a class="gl" ${navLink({ view: 'indices' })}>FTSE All-Share</a></h2><dl class="kf" id="beta"><div><dt>Beta</dt><dd>${beta.raw.toFixed(2)}</dd></div><div><dt>Adjusted beta</dt><dd>${beta.adjusted.toFixed(2)}</dd></div><div><dt>Explained by index</dt><dd>${Math.round(beta.explained * 100)}%</dd></div></dl>${beta.explained < 0.2 ? `<p class="note">${ROUGH_BETA}</p>` : ''}` : ''}`);
 }
 
 // ---- Indices --------------------------------------------------------------------------------

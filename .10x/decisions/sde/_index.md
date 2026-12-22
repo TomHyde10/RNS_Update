@@ -8,6 +8,7 @@
 - 2026-12-19: removed Render/Vercel deployment files (ADR-004). See [rns-update](rns-update.md).
 - 2026-12-19: fixed all review findings + S9 (ADR-006). See [perf-security-pass](perf-security-pass.md).
 - 2026-12-19: removed the Gilt Ladder (ADR-005). See [rns-update](rns-update.md).
+- 2026-12-22: factor history with half-year reports (ADR-046). See [factor-history](factor-history.md).
 
 ## Tech debt
 - Login throttle assumes one proxy hop (see perf-security-pass.md).

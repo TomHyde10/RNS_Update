@@ -568,7 +568,7 @@ describe('frontend (browser)', () => {
       '/api/companies': { enabled: true, companies: [{ lei: TESCO, name: 'Tesco', ticker: 'TSCO', kind: 'company', sector: 'Consumer Staples' }, { lei: ED, name: 'Greggs', ticker: 'GRG', kind: 'company', sector: 'Consumer Staples' }, { lei: FE, name: 'Merchants Trust', ticker: 'MRCH', kind: 'trust', starred: true }] },
       '/api/prices': { enabled: true, prices: { [TESCO]: { close: 529.4, currency: 'GBX', change_p: -0.75, date: '2026-12-18' } } },
       '/api/factors': { companies: [
-        factor(TESCO, { as_of: { statement: '2026-02-28', price: '2026-12-18', currency: 'GBP' }, metrics: { pe: 11.98, pb: 3, book_yield: 0.3333, market_value: 34.4e9, enterprise_value: 45.53e9, ev_ebit: 15.25, ev_ebitda: 9.33, dividend_yield: 0.0272, eps_growth: 0.4211 }, ranks: { value: 40, growth: 70, momentum: 60 }, metric_ranks: { book_yield: 40, ev_ebit: 62, eps_growth: 81 }, return_1y: 0.2, beta: { raw: 0.6, adjusted: 0.73, explained: 0.12, weeks: 104 } }),
+        factor(TESCO, { as_of: { statement: '2026-02-28', price: '2026-12-18', currency: 'GBP' }, metrics: { pe: 11.98, pb: 3, book_yield: 0.3333, market_value: 34.4e9, enterprise_value: 45.53e9, ev_ebit: 15.25, ev_ebitda: 9.33, dividend_yield: 0.0272, eps_growth: 0.4211 }, ranks: { value: 40, growth: 70, momentum: 60 }, metric_ranks: { book_yield: 40, ev_ebit: 62, eps_growth: 81 }, medians: { pe: 14.2 }, return_1y: 0.2, beta: { raw: 0.6, adjusted: 0.73, explained: 0.12, weeks: 104 } }),
         factor(ED, { metrics: { pe: 5, pb: null }, ranks: { value: 90, momentum: 20 }, ranked_across: { momentum: 'watchlist' } }),
         factor(FE, { kind: 'trust', sector: 'Financials', return_1y: 0.153, return_5y: -0.04, beta: { raw: 1.1, adjusted: 1.07, explained: 0.5, weeks: 104 } }),
       ] },
@@ -576,6 +576,7 @@ describe('frontend (browser)', () => {
       '/api/years': { enabled: true, years: [['2026-02-28', 110, 100], ['2025-02-22', 100, 0]].map(([period_end, now, was]) => ({ period_end, currency: 'GBP', eps_currency: 'GBP', ...figures(now), was: figures(was) })) },
       '/api/statements': { enabled: true, statements: [] },
       '/api/figures': { enabled: true, figures: [] },
+      '/api/factor-history': { months: [], reading: null },
       ...answers,
     };
     for (const [path, answer] of Object.entries(all)) {
@@ -619,7 +620,7 @@ describe('frontend (browser)', () => {
       await p.waitForSelector('#valuation');
       assert.match(p.url(), /tab=valuation/);
       assert.match(await p.textContent('#valuation-score'), /Valuation score40out of 100Market value£34\.40bnEnterprise value£45\.53bn/);
-      assert.match(await p.textContent('#valuation'), /P\/B3\.0–40P\/E12\.0––EV\/EBITDA9\.3––EV\/EBITA–––EV\/EBIT15\.3–62Dividend yield2\.7%––/);
+      assert.match(await p.textContent('#valuation'), /P\/B3\.0–40P\/E12\.014\.2–EV\/EBITDA9\.3––EV\/EBITA–––EV\/EBIT15\.3–62Dividend yield2\.7%––/);
       await p.goto(`${BASE}/?trust=${ED}&tab=valuation`);
       await p.waitForSelector('#valuation');
       assert.match(await p.textContent('#valuation'), /P\/Bn\/m/);
@@ -628,6 +629,45 @@ describe('frontend (browser)', () => {
       await p.waitForSelector('#key-figures div');
       assert.deepEqual(await p.locator('.tabs a').allTextContents(), ['Overview', 'Filings'], 'a trust has no Factors');
       assert.match(await p.textContent('#key-figures'), /1-year return\+15%5-year return−4%Adjusted beta1\.07/);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('charts a measure month by month and shows the tables as they stood in a picked month (ADR-046)', async () => {
+    const months = Array.from({ length: 40 }, (_, i) => {
+      const month = new Date(Date.UTC(2023, 7 + i + 1, 0)).toISOString().slice(0, 10);
+      return { month, sector: 'Consumer Staples', metrics: { pb: i === 5 ? null : 1 + i / 20, book_yield: 0.5, pe: 10 + i / 10, eps_growth: i / 100 }, ranks: { value: i, growth: 2 * i }, metric_ranks: { book_yield: i }, ranked_across: {}, medians: { pb: 2, pe: 15 }, as_of: { statement: '2025-06-30', half_year: true, price: month, currency: 'GBP' } };
+    });
+    const { p, context } = await storedPage({ '/api/factor-history': { months, reading: { done: 120, total: 2234 } } });
+    try {
+      await p.goto(`${BASE}/?trust=${TESCO}&tab=valuation`);
+      await p.waitForSelector('#chart .series', { state: 'attached' }); // a flat line has no height, so isn't "visible"
+      assert.equal(await p.locator('#chart .series').count(), 2, 'the company and the sector median');
+      assert.match(await p.textContent('.leg'), /Tesco 3\.0Consumer Staples median 2\.0/);
+      assert.match(await p.textContent('#hist-month'), /120 of 2,234/);
+      assert.match(await p.textContent('#valuation'), /P\/B3\.0/, 'today, from the live table');
+
+      await p.locator('.chart').scrollIntoViewIfNeeded();
+      const box = await p.locator('.chart').boundingBox();
+      await p.mouse.click(box.x + 4, box.y + 60); // the first month
+      assert.match(await p.textContent('#valuation'), /P\/B1\.02\.0/);
+      assert.match(await p.textContent('#measures'), /Half-year report to (30 Jun|Jun 30,) 2025/);
+      assert.equal(await p.inputValue('#month'), '2023-08-31');
+      assert.equal(await p.locator('.picked').count(), 1);
+      await p.selectOption('#measure', 'pe');
+      assert.match(await p.textContent('.leg'), /Tesco 10\.0.*median 15\.0/);
+
+      await p.click('.tabs a[data-f="tab-factors"]');
+      await p.waitForSelector('#factors');
+      assert.match(await p.textContent('#chart h2'), /Value rank/);
+      assert.match(await p.textContent('#factors'), /Value0.*Growth0/, 'the picked month is kept');
+      assert.equal(await p.locator('#beta').count(), 0, 'beta is today’s only');
+      await p.selectOption('#month', '');
+      assert.match(await p.textContent('#factors'), /Value40/);
+      assert.equal(await p.locator('#beta').count(), 1);
+      await p.selectOption('#measure', 'eps_growth');
+      assert.match(await p.textContent('.leg'), /39\.0%/);
     } finally {
       await context.close();
     }

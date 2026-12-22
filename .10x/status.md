@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Background jobs and Data integrity windows laid out again: ADR-043, merged to main; deploy to be confirmed.
+**Phase:** Factor and valuation history with half-year reports: ADR-046, merged to main; deploy to be confirmed.
 **Last updated:** 2026-12-22
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -24,6 +24,13 @@ Remove the tag once the user confirms or corrects each one.
 - [x] Background jobs and Data integrity: state first, details folded, closing prices section removed
 - [x] User approved; merged to main 2026-12-22
 - [ ] Deploy
+
+## Factor history (2026-12-22, ADR-046)
+- [x] Month-end history charts on Valuation and Factors; half-year reports used in today's figures too
+- [x] User approved the push to main
+- [ ] Deploy; first run reads about 2,200 half-year reports (roughly an hour)
+- [ ] User checks a few half-year based figures
+- [ ] **Future: add de-listed companies**, so past ranks aren't flattered by survivors (user's request)
 
 ## Valuation (2026-12-22, ADR-042)
 - [x] Valuation tab; the Value rank is P/B alone; multiples beside sector medians

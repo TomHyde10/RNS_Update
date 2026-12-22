@@ -110,6 +110,8 @@ imports the list as JSON. A name left empty comes from the FCA filings, tidied. 
   P/B, P/E, EV/EBITDA, EV/EBITA, EV/EBIT and dividend yield beside the sector median. Only P/B counts in the score.
 - **Factors** (operating companies): each measure with its rank in the sector, and beta.
 
+Both tabs open with a **history** chart (ADR-046): choose a measure, and click a month to see the tables as they stood.
+
 The chart and the five-year table need the database and `EODHD_API_KEY`. Prices are closes adjusted for splits;
 dividends are left out. The group average is equal-weighted, reset monthly, and built from today's watchlist, so it
 reads a little high in earlier years.
@@ -153,7 +155,7 @@ what it already stores (no extra data plan):
 | Momentum | 12-1 month and 6-month price return, split-adjusted |
 | Earnings momentum | EPS acceleration (this year's growth less last year's), results reaction (two-day move after the latest results, less the watchlist's median move) |
 
-- Earnings come from annual ESEF statements built by builder v3 or later,
+- Earnings come from half-year reports (below) and annual ESEF statements built by builder v3 or later,
   which keeps each per-share amount with its currency. EPS is basic EPS
   from continuing operations where the report tags it, else total basic
   EPS, and a year is compared with the year before on the same basis.
@@ -176,6 +178,20 @@ what it already stores (no extra data plan):
 - A blank (—) means a figure is missing: no ESEF annual, no price, or no rate.
 - The table is recalculated after each price update and each statement build
   run (`GET /api/factors`), with each company's returns and beta.
+
+#### Half-year reports and history (ADR-046)
+
+- **Half-year reports** (`lib/halfYear.js`) are untagged, so figures are read from their HTML tables after each night's
+  statement builds (and at startup), about one a second, into `half_year_figures`. The first run is about 2,200 reports,
+  an hour or so, and carries on after a restart. Reports without full statements, and PDFs, are skipped with the reason.
+- One is used only if the year-end equity it prints matches the tagged annual report; each figure then has its own check,
+  or the annual one is kept. Profits, revenue and dividends become the latest twelve months; the balance sheet is the
+  half-year's. They don't appear on the Financials tab.
+- **History** (`lib/factorHistory.js`, `GET /api/factor-history?lei=`): every company's figures and ranks at each month end
+  of the last five years, in `factor_history`, using only reports, prices and exchange rates out by then. Worked out again
+  only when statements, half-years, older prices, splits or the watchlist change.
+- Limits: reported figures begin around 2022, when ESEF did. Ranks compare today's watchlist, so companies since taken over
+  or de-listed are missing: not for back-tests. Adding de-listed companies is planned.
 
 ### The address bar
 
@@ -1017,6 +1033,8 @@ config/sectors.js               GICS sector list and default sector per LEI (ADR
 config/watchlist.js             Default company list - seeds a fresh browser/shared watchlist, and the fallback for /api/reports called with no leis param
 lib/mcpServer.js                Read-only MCP endpoint for Claude (see "Connecting Claude (MCP)")
 lib/valuation.js                Debt, cash, EBITDA and dividends from one report; the multiples (ADR-042)
+lib/halfYear.js                 Reads the figures in a half-year report's tables (ADR-046)
+lib/factorHistory.js            Half-year figures and month-end factor history in Postgres (ADR-046)
 lib/factors.js                  Value, growth and momentum figures and sector ranks (ADR-037)
 lib/esef.js                     ESEF zip/iXBRL reader: rebuilds the three statements as printed (ADR-024)
 lib/reportedStatements.js       Checks statements: Claude's (shape, dates, that totals add up), and sizes between a company's reports (ADR-039)

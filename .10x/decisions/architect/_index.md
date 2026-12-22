@@ -25,3 +25,4 @@
 - [ui-redesign](ui-redesign.md) — company-centred pages, FTSE All-Share beta (ADR-038), 2026-12-22
 - [data-integrity](data-integrity.md) — reuses the refresh and price run (ADR-040)
 - [eu-filings](eu-filings.md) — French and Dutch filings, ADR-041, 2026-12-22
+- 046 factor history and half-year reports
