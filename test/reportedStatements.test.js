@@ -52,7 +52,7 @@ describe('lib/reportedStatements.js', () => {
   });
 });
 
-// ADR-060: the screener finds an annual report's figures by tag and by the plain column.
+// ADR-062: the screener finds an annual report's figures by tag and by the plain column.
 describe('validateStatements, annual reports', () => {
   const columns = (more = []) => [...more, { label: '2025', period_start: '2025-01-01', period_end: '2025-12-31' }];
   const st = (lines, more) => ({ columns: columns(more), lines: lines.map(([label, concept, ...values]) => ({ label, kind: 'line', values, ...(concept && { concept: `ifrs-full:${concept}` }) })) });

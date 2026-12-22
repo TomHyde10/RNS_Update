@@ -2534,7 +2534,7 @@ function refreshCard({ running: r, last, next }) {
   });
 }
 
-// The reports waiting for Claude to read them (ADR-060), and the nightly check that finds them.
+// The reports waiting for Claude to read them (ADR-062), and the nightly check that finds them.
 function reportsCard({ enabled, reports }) {
   const title = 'Reports for Claude to read';
   if (!enabled) return jobCard(title, stateMark('idle', 'Off'), 'Needs the database (DATABASE_URL)');

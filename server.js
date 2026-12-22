@@ -340,7 +340,7 @@ async function handleRequest(req, res) {
     return;
   }
 
-  // The background jobs (ADR-027), for the menu's panel: the FCA refresh, and the reports waiting for Claude (ADR-060).
+  // The background jobs (ADR-027), for the menu's panel: the FCA refresh, and the reports waiting for Claude (ADR-062).
   if (parsed.pathname === '/api/jobs' && req.method === 'GET') {
     const { running, last, paused } = backgroundJobs.planStatus;
     sendJson(req, res, 200, {
@@ -1056,7 +1056,7 @@ function startBackgroundJobs() {
   refreshSchedule = backgroundJobs.scheduleAt(['07:15', '13:15'], { weekdaysOnly: true }, () => refreshFilings('scheduled'));
   const startupRefresh = refreshFilings('startup').catch((err) => console.error('FCA refresh failed:', err.message || err));
   if (!statementsStore.enabled) return;
-  // ADR-060: once per database. A failure is logged and tried again at the next start.
+  // ADR-062: once per database. A failure is logged and tried again at the next start.
   const loading = statementsStore.loadReadings().then((n) => {
     if (n) { console.log(`Statements: ${n} annual reports loaded from data/statements.json.gz`); mcpServer.refreshFactors(); }
     return n;

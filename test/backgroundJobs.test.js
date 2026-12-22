@@ -46,7 +46,7 @@ describe('refreshAll (ADR-031)', () => {
   });
 });
 
-describe('planReports (ADR-060)', () => {
+describe('planReports (ADR-062)', () => {
   const tick = () => new Promise((r) => setImmediate(r));
   it('logs each company\'s plan or why there is none, one run at a time, and survives a log that throws', async () => {
     const calls = [];

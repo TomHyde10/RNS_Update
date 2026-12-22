@@ -1,4 +1,4 @@
-// The text of ESEF annual reports for Claude (ADR-060), against cut-down copies of Tesco's filings: FY2024/25 has real
+// The text of ESEF annual reports for Claude (ADR-062), against cut-down copies of Tesco's filings: FY2024/25 has real
 // tables; FY2022/23 is a converted PDF, its text placed by CSS classes.
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');

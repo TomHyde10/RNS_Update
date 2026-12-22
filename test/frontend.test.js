@@ -396,7 +396,7 @@ describe('frontend (browser)', () => {
     }
   });
 
-  it('lists the annual reports waiting for Claude in Background jobs, and stops polling once closed (ADR-027, ADR-060)', async () => {
+  it('lists the annual reports waiting for Claude in Background jobs, and stops polling once closed (ADR-027, ADR-062)', async () => {
     let calls = 0;
     let paused = false;
     let idle = false;
