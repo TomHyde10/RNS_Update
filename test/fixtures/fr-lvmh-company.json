@@ -1,0 +1,16 @@
+{
+ "records": [
+  {
+   "record": {
+    "fields": {
+     "identificationsociete_iso_cd_lei": "IOG4E947OATN0KJYSD45",
+     "identificationsociete_iso_nom_soc": "LVMH MOET HENNESSY-LOUIS VUITTON",
+     "lei": "IOG4E947OATN0KJYSD45",
+     "name": "LVMH MOET HENNESSY-LOUIS VUITTON",
+     "filings": 648,
+     "last": "2026-12-08T16:46:00+00:00"
+    }
+   }
+  }
+ ]
+}

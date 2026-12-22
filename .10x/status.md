@@ -22,7 +22,9 @@ Remove the tag once the user confirms or corrects each one.
 
 ## European filings (2026-12-22, `eu-filings`)
 - [x] Phase 0: Netherlands works, France works with the AMF database added, Norway stopped on its terms: `reviews/2026-12-22-eu-filings-phase0.md`
-- [ ] User decides on each country; then the ADR and Phase 1
+- [x] User: build France and the Netherlands, leave Norway out
+- [x] Phase 1 built and checked live (ADR-040); 274 tests, none failing
+- [ ] Merge, deploy, refresh the MCP connector, then add LVMH and ASML with add_company
 
 ## ESEF accuracy fixes (2026-12-22, ADR-039)
 - [x] Size check between a company's reports; reader v4 (decimal points, split brackets, fullest table, no changes in equity)

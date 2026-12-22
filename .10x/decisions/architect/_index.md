@@ -23,3 +23,4 @@
 - [price-feed](price-feed.md) — EODHD closing prices in Postgres (ADR-034), 2026-12-21
 - [sectors-factors](sectors-factors.md) — GICS sectors, value/growth/momentum computed in-app (ADR-037), 2026-12-21
 - [ui-redesign](ui-redesign.md) — company-centred pages, FTSE All-Share beta (ADR-038), 2026-12-22
+- [eu-filings](eu-filings.md) — French and Dutch filings, ADR-040, 2026-12-22
