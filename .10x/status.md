@@ -21,7 +21,7 @@ Remove the tag once the user confirms or corrects each one.
 | `gilt-ladder` | Gilt ladder planner | Removed 2026-12-19 (ADR-005); `gilt_plans` table left in Postgres |
 
 ## European filings (2026-12-22, `eu-filings`)
-- [x] Phase 0: Netherlands works, France partly, Norway stopped on its terms: `reviews/2026-12-22-eu-filings-phase0.md`
+- [x] Phase 0: Netherlands works, France works with the AMF database added, Norway stopped on its terms: `reviews/2026-12-22-eu-filings-phase0.md`
 - [ ] User decides on each country; then the ADR and Phase 1
 
 ## ESEF accuracy fixes (2026-12-22, ADR-039)

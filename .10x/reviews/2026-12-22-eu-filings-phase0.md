@@ -4,7 +4,7 @@ No adapter code written. Waiting for the user's decisions. Slug: `eu-filings`.
 
 | | France | Netherlands | Norway |
 |---|---|---|---|
-| Result | Partly works | Works | Stopped on terms |
+| Result | Partly works alone; works with the AMF database (see update) | Works | Stopped on terms |
 | Source | Dataset `flux-amf-new-prod` | AFM register XML export (not CSV: no ID or filename) | `POST /v1/newsreader/list` (GET gives an empty list or 405) |
 | Filing ID | `uin_idt_uin` | `id` | not tested |
 | LEI | Yes from 2019; about 97% of 2026 reports, none before 2019 | No. No issuer ID either, only the name as filed | not tested |
@@ -27,6 +27,21 @@ No adapter code written. Waiting for the user's decisions. Slug: `eu-filings`.
 - Sanofi's `003000` zip is a US 20-F; `lib/esef.js` rejects it ("No inline XBRL report found"), which is the wanted behaviour.
 - Dates in queries: `date'2026-01-01'`, single quotes.
 
+### Update, same day: France works with two sources
+- Permission for the first: data.gouv.fr's official listing of the info-financiere API says it is "en accès libre" and lets anyone list the
+  documents and "Télécharger et consulter un de ces documents"; 10,000 calls a day per IP. This specific statement is a better guide
+  than the hosts' general robots.txt. The user still decides.
+- Annual reports: the AMF's BDIF database. It publishes an RSS feed per company, `https://bdif.amf-france.org/back/api/v1/rss?lang=en&jetons=<company ID>`
+  (LVMH `RS00001689`; latest 100 items, February 2025 on for LVMH). It has no robots.txt. Terms: personal, educational, non-profit or professional use,
+  not commercial; credit "©Autorité des marchés financiers – droits réservés" with the last update date.
+- LVMH 2025 universal registration document `D.26-0195`: PDF and ESEF zip (4 MB). `lib/esef.js` reads the zip: period_end 2025-12-31,
+  income 22 lines, balance 36, cash flow 39, no warnings. The report is in French.
+- `back/api/v1/informations/D_26-0195` gives title type, financial year, language, publication time with zone, and file paths. It is the site's own
+  page backend: public but undocumented, so it could change. The RSS feed is the published part.
+- The feed mixes in other companies' items (Christian Dior in LVMH's), so match on the company ID in the entry, not the feed.
+- Only LVMH was tested. Companies that don't file a universal registration document would come from info-financiere code `003000`.
+- `echanges.dila.gouv.fr/OPENDATA/AMF/` also has official dated bulk archives (2019 to 2026 seen). Not opened; not needed.
+
 ## Netherlands
 - Terms (About this website): may be copied or distributed in whole or part with the AFM named as source. robots.txt allows all but `/sitecore`.
 - ASML annual 2025 (`A2510-03564`, .xbri, 20 MB) and half-year 2026 (`A2510-03845`, PDF, 28 pages) downloaded from `www.afm.nl` and opened.
@@ -45,5 +60,6 @@ No adapter code written. Waiting for the user's decisions. Slug: `eu-filings`.
 - No Equinor report fetched and no fixture saved, because of these terms.
 
 ## Fixtures (cut down from real responses)
+- `test/fixtures/fr-amf-lvmh-rss.xml` (©Autorité des marchés financiers – droits réservés, fetched 2026-12-22)
 - `test/fixtures/fr-lvmh-reports.json` (Licence Ouverte 2.0, DILA)
 - `test/fixtures/nl-afm-register.xml`, `test/fixtures/nl-asml-entry.html` (source: AFM)
