@@ -2,7 +2,7 @@
 
 **The plan is now [`ROADMAP.md`](../ROADMAP.md).** This file is the history of work up to 2026-12-22.
 
-**Phase:** ROADMAP Phases 1 to 3 done and checked live (ADR-048, ADR-050, ADR-051). Phase 4 built (ADR-052: portfolio); rules checked live; the owner's first accepted portfolio to do.
+**Phase:** ROADMAP Phases 1 to 3 done and checked live (ADR-048, ADR-050, ADR-051). Phase 4 done (ADR-052: portfolio), first one saved by the owner. Phase 5 built (ADR-053: track record, digest alerts); live check to do.
 **Last updated:** 2026-12-22
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered

@@ -934,9 +934,9 @@ async function handleRequest(req, res) {
       const subscription = (await subscriptionStore.listSubscriptions()).find((s) => s.id === id);
       if (!subscription) { sendJson(req, res, 404, { error: 'No subscription with that id.' }); return; }
       if (test) { sendJson(req, res, 200, await sendTestDigest(subscription)); return; }
-      const result = await sendDigestForSubscription(subscription);
+      const result = await sendDigestForSubscription(subscription, await mcpServer.digestHoldings());
       const sentAt = new Date();
-      await subscriptionStore.markSent(subscription.id, sentAt, result.until || null);
+      await subscriptionStore.markSent(subscription.id, sentAt, result.until || null, result.told);
       sendJson(req, res, 200, { ...result, lastSentAt: sentAt.toISOString() });
     } catch (err) {
       sendJson(req, res, 502, { error: `Failed to send${test ? ' test' : ''}: ${err.message || err}` });
@@ -997,7 +997,7 @@ async function handleRequest(req, res) {
 // lib/digestScheduler.js (unit-tested there against a fake store and
 // sender) - this just supplies the real ones.
 function runDueDigests(opts) {
-  return digestScheduler.runDueDigests({ subscriptionStore, sendDigestForSubscription, ...opts });
+  return digestScheduler.runDueDigests({ subscriptionStore, sendDigestForSubscription: async (s) => sendDigestForSubscription(s, await mcpServer.digestHoldings()), ...opts });
 }
 
 // Web Push (lib/pushStore.js/lib/sendPush.js): every push subscription is

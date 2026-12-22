@@ -147,17 +147,21 @@ checked by reading their figures, not just by tests.
 Built 22 December 2026 (ADR-052). The quarterly run needs no scheduled job: a proposal appears once a new quarter has a
 closing price.
 
-**Done when** (**rules passed on live data 22 December 2026, 18:28 UTC; the first saved portfolio is still to do**)**:** the same inputs always give the same portfolio, every rule in section 3 holds on live data, and the first
+**Done when** (**passed on live data 22 December 2026, 18:28 UTC; the owner saved the first portfolio the same day**)**:** the same inputs always give the same portfolio, every rule in section 3 holds on live data, and the first
 portfolio is saved.
 
 ### Phase 5: Track record
 
-- [ ] **5.1** Portfolio value each day from the first saved portfolio, after costs, against the FTSE All-Share. Both without
+- [x] **5.1** Portfolio value each day from the first saved portfolio, after costs, against the FTSE All-Share. Both without
       dividends, and labelled so.
-- [ ] **5.2** What each holding and sector added or lost.
-- [ ] **5.3** An alert, through the existing digest, when a holding becomes ineligible or publishes results.
+- [x] **5.2** What each holding and sector added or lost.
+- [x] **5.3** An alert, through the existing digest, when a holding becomes ineligible or publishes results.
 
-**Done when:** a hand calculation for one month matches the page.
+Built 22 December 2026 (ADR-053). A hand calculation for 20 November to 21 December, with the first 25 companies at stored
+prices, matched the builder and the record on every day and every holding.
+
+**Done when** (**the same check on the saved portfolio waits for a month of prices, from 21 January 2027**)**:** a hand calculation for one
+month matches the page.
 
 ### Later, only if the owner asks
 

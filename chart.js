@@ -5,7 +5,7 @@
 // moves, and a click picks a month. cfg.range fixes the scale.
 // The dates shown are kept per key and the ticked comparisons across pages, for as long as the page is open.
 const chartViews = new Map();
-const chartCompare = new Set();
+const chartCompare = new Set(['benchmark']); // the portfolio's comparison (ADR-053) starts ticked
 const CHART_MIN_DAYS = 14; // the closest view, in trading days
 
 function createChart(el, cfg) {

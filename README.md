@@ -150,7 +150,11 @@ A model portfolio built from the Screener's order (ADR-052): 25 companies in equ
 the first trading day of January, April, July and October the page proposes a rebalance. A holding stays while it is in the
 top 50. Enter an amount to get whole share numbers, with the reason for each holding, the trades, turnover and estimated
 costs, and a CSV download. Nothing is saved until you press **Accept and save**, and a saved quarter can't be changed. The
-app lists trades and never places them. Saving needs `DATABASE_URL`. Dividends received aren't counted yet.
+app lists trades and never places them. Saving needs `DATABASE_URL`.
+
+Once one is saved, the page shows its **track record** (ADR-053): value after estimated costs, the return each day against
+the FTSE All-Share, and what each sector and holding added or lost. Dividends aren't counted for either. Email digests
+also report results from the companies held, and any holding that can no longer be kept.
 
 ### Indices
 
@@ -293,6 +297,9 @@ mentioning that word is included even for a company/type combination the
 matrix hasn't otherwise selected (OR'd with the category match — see
 `matchesKeyword` in `lib/fetchReports.js`).
 
+- Every digest that isn't paused also covers the companies in the saved
+  portfolio (ADR-053): their annual and half-year results, and once each,
+  any that can't be kept at the next rebalance.
 - **Daily** / **Monthly** send one collated email of everything matched
   since the last send, at a GMT time of day you choose (monthly always
   fires on the 1st). Each digest (and each push check) covers filings up
@@ -717,7 +724,7 @@ watchlist and report data directly. Tools:
   `kind` or `sector`; with `factor` (value, growth, momentum,
   earnings_momentum) sorted by that rank, and `top` to keep the first N.
   `list_companies` returns each sector; `add_company` takes an optional one.
-- `get_portfolio` - the saved portfolio by quarter and any rebalance waiting for
+- `get_portfolio` - the saved portfolio by quarter, its track record and any rebalance waiting for
   you, with an optional `amount` in pounds (see [Portfolio](#portfolio)). Claude
   can't accept one.
 - `get_prices` - London closing prices stored from EODHD (ADR-034): latest

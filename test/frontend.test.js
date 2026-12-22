@@ -746,11 +746,13 @@ describe('frontend (browser)', () => {
     const base = { enabled: true, rules: RULES, next: '2027-04' };
     const proposed = (amount) => ({ id: `id${amount || ''}`, quarter: '2027-Q1', price_date: '2027-01-04', ...rebalance({ rows: rows.map((r) => ({ ...r, place: 61 - r.place })), held: old.holdings, cash: old.cash, amount }) });
     const saved = [{ quarter: '2026-Q4', price_date: '2026-12-21', rules: RULES, ...old }];
+    const track = { from: '2026-12-21', to: '2027-01-04', value: 41000, gain: 1000, costs: 300, added: 0, return: 0.026, index_return: -0.01, dates: ['2026-12-21', '2026-12-22', '2027-01-04'], levels: [100, 99.3, 102.6], index: [100, 100.5, 99],
+      holdings: [{ lei: 'L1', name: '=Bad <b>', ticker: 'C1', sector: 'Sector 1', gain: 1500, held: false }, { lei: 'L2', name: 'Company 2', ticker: 'C2', sector: 'Sector 2', gain: -200.4, held: true }], sectors: [{ sector: 'Sector 1', gain: 1500 }, { sector: 'Sector 2', gain: -200.4 }] };
     const sent = [];
     const { p, context } = await storedPage({ '/api/portfolio': (req) => {
-      if (req.method() === 'POST') { sent.push(req.postDataJSON()); return { ...base, saved: [{ rules: RULES, ...proposed(90000) }, ...saved], due: false, proposal: null }; }
+      if (req.method() === 'POST') { sent.push(req.postDataJSON()); return { ...base, saved: [{ rules: RULES, ...proposed(90000) }, ...saved], track, due: false, proposal: null }; }
       const amount = Number(new URL(req.url()).searchParams.get('amount')) || undefined;
-      return { ...base, saved, due: true, proposal: proposed(amount) };
+      return { ...base, saved, track, due: true, proposal: proposed(amount) };
     } });
     try {
       await p.goto(BASE);
@@ -775,10 +777,14 @@ describe('frontend (browser)', () => {
       await p.click('#portfolio-save');
       await p.waitForFunction(() => /Saved for quarter 1 of 2027. The next rebalance is ready after the first trading day of/.test(document.querySelector('#head p').textContent));
       assert.deepEqual(sent, [{ id: 'id90000', amount: 90000 }]);
+      const record = await p.textContent('#record');
+      for (const part of ['£41,000', '+£1,000', '+2.6%', '−1.0%', '£300']) assert.ok(record.includes(part), part);
+      assert.match(await p.textContent('#chart .leg'), /Portfolio \+3%.*FTSE All-Share −1%/s);
+      assert.deepEqual(await p.locator('#holding-gains tbody tr').allTextContents(), ['=Bad <b> C1Sold+£1,500', 'Company 2 C2−£200']);
       assert.equal(await p.locator('#portfolio-save, #amount').count(), 0);
       await p.selectOption('[data-f="portfolio-quarter"]', { label: 'Saved, quarter 4 of 2026' });
       assert.match(await p.textContent('#portfolio .kf'), /£40,000/);
-      assert.equal(await p.locator('#trades').count(), 0, 'the first one bought everything');
+      assert.equal(await p.locator('#trades, #record').count(), 0, 'the first one bought everything, and the record is with the latest');
     } finally {
       await context.close();
     }

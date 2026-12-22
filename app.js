@@ -2030,8 +2030,8 @@ function renderChart(part, { key, title, name, format, about, part: retryName })
   }
   if (el.drawnFrom !== part.data) {
     el.drawnFrom = part.data;
-    const { dates, closes, average, index } = part.data;
-    const comps = [average && { id: 'average', name: `${average.name} average`, values: average.closes }, index && { id: 'index', name: 'FTSE All-Share', values: index }].filter(Boolean);
+    const { dates, closes, average, index, benchmark } = part.data;
+    const comps = [average && { id: 'average', name: `${average.name} average`, values: average.closes }, index && { id: 'index', name: 'FTSE All-Share', values: index }, benchmark && { id: 'benchmark', name: 'FTSE All-Share', values: benchmark }].filter(Boolean);
     el.chart = createChart(el, { key, title, name, dates, values: closes, comps, format, about });
   }
   return el.chart;
@@ -2407,7 +2407,8 @@ function renderPortfolio() {
   const share = (v) => `${((v / p.amount) * 100).toFixed(1)}%`;
   const used = waiting ? rules : p.rules;
   const line = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
-  put('body', `<div id="portfolio">
+  const track = p === saved[0] ? data.track : null;
+  put('body', `<div id="portfolio">${track ? `${trackSection(track, company)}<h2 class="sec">Rebalance on ${escapeHtml(shortDate(p.price_date))}</h2>` : ''}
     <dl class="kf">${line('Portfolio', inPounds(p.amount))}${line('To buy', inPounds(p.bought))}${first ? '' : line('To sell', inPounds(p.sold)) + line('Turnover', `${(p.turnover * 100).toFixed(0)}%`)}${line('Estimated costs', inPounds(p.cost))}${line('Left in cash', inPounds(p.cash))}</dl>
     ${p.holdings.length < used.holdings ? `<p class="note" role="alert">Only ${p.holdings.length} companies could be held, so the rest stays in cash.</p>` : ''}
     ${first ? '' : `<h2 class="sec">Trades</h2>${p.trades.length ? `<table class="rt" id="trades"><thead><tr><th scope="col">Company</th><th scope="col" class="lfc">Trade</th><th scope="col">Shares</th><th scope="col">Value</th></tr></thead><tbody>${p.trades.map((t) => `<tr><td>${company(t)}<span class="why">${escapeHtml(t.why)}</span></td><td class="lfc">${t.side === 'buy' ? 'Buy' : 'Sell'}</td><td>${t.shares.toLocaleString('en-GB')}</td><td>${inPounds(t.value)}</td></tr>`).join('')}</tbody></table>` : '<p class="note">None needed.</p>'}`}
@@ -2419,6 +2420,25 @@ function renderPortfolio() {
     <table id="sectors"><thead><tr><th scope="col">Sector</th><th scope="col">Holdings</th><th scope="col">Weight</th></tr></thead><tbody>${[...bySector].sort((a, b) => b[1].value - a[1].value).map(([s, v]) => `<tr><th scope="row">${escapeHtml(s)}</th><td>${v.n}</td><td>${share(v.value)}</td></tr>`).join('')}</tbody></table>
     <p class="note">Up to ${used.holdings} companies in equal parts, at most ${used.perSector} from one sector. A holding stays while it is in the top ${used.keepTo} of the <a class="gl" ${navLink({ view: 'screener' })}>Screener</a>. Prices are the latest closes up to ${escapeHtml(shortDate(p.price_date))}, in pounds. Costs assume ${used.stampDuty * 100}% stamp duty on purchases and ${used.spread * 100}% a trade for the spread; broker fees aren't included, and some shares are free of stamp duty.</p>
     <p class="note">This is a model that follows fixed rules, not advice. The app never places trades.</p></div>`);
+  if (track && track.dates.length > 1) {
+    track.chart ||= { data: { dates: track.dates, closes: track.levels, benchmark: track.index_return === null ? null : track.index } };
+    renderChart(track.chart, { key: 'portfolio', title: 'Portfolio and index', part: 'portfolio', name: 'Portfolio', format: (v) => v.toFixed(1), about: 'Both start at 100, before the cost of the first purchases. Dividends are not included.' });
+  }
+}
+
+// The record since the first saved portfolio (ADR-053). company(c): its link.
+function trackSection(t, company) {
+  const line = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+  const gain = (v) => { const n = Math.round(v); return n ? `<span class="${n < 0 ? 'down' : 'up'}">${n < 0 ? '−' : '+'}${inPounds(Math.abs(n))}</span>` : '£0'; };
+  const table = (id, label, rows) => `<table class="rt" id="${id}"><thead><tr><th scope="col">${label}</th><th scope="col">Added or lost</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+  const started = t.dates.length > 1;
+  return `<h2 class="sec">Track record</h2>
+    <dl class="kf" id="record">${line(`Value, ${escapeHtml(shortDate(t.to))}`, inPounds(t.value))}${line('Gain or loss after costs', gain(t.gain))}${line('Portfolio return', percent(t.return * 100))}${t.index_return === null ? '' : line('FTSE All-Share', percent(t.index_return * 100))}${line('Estimated costs so far', inPounds(t.costs))}${Math.abs(t.added) >= 1 ? line('Money added or taken out', gain(t.added)) : ''}</dl>
+    ${started ? '<section class="sheet" id="chart"></section>' : '<p class="note">The chart starts with the next closing prices.</p>'}
+    <p class="note">Since ${escapeHtml(shortDate(t.from))}. Share price moves only: dividends aren't included for the portfolio or the index, and no costs are taken off the index.</p>
+    ${started ? `<div class="two"><div><h2 class="sec">By sector</h2>${table('sector-gains', 'Sector', t.sectors.map((x) => `<tr><td>${escapeHtml(x.sector)}</td><td>${gain(x.gain)}</td></tr>`))}</div>
+    <div><h2 class="sec">By holding</h2>${table('holding-gains', 'Company', t.holdings.map((h) => `<tr class="go" data-lei="${escapeHtml(h.lei)}"><td>${company(h)}${h.held ? '' : '<span class="why">Sold</span>'}</td><td>${gain(h.gain)}</td></tr>`))}</div></div>
+    <p class="note">What each sector and holding added or lost, before costs.</p>` : ''}`;
 }
 
 function exportPortfolio() {

@@ -2,7 +2,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL; // before anything loads lib/db
-const { RULES, rebalance, quarterOf, nextQuarter } = require('../lib/portfolio');
+const { RULES, rebalance, quarterOf, nextQuarter, track, ineligible } = require('../lib/portfolio');
 
 const SECTORS = ['Energy', 'Materials', 'Industrials', 'Utilities', 'Real Estate', 'Health Care', 'Financials', 'Consumer Staples', 'Information Technology', 'Communication Services'];
 const lei = (n) => `L${String(n).padStart(3, '0')}`;
@@ -67,6 +67,40 @@ describe('lib/portfolio.js', () => {
     assert.match(rebalance({ rows: market(), held: held(...range(1, 25)).map((h) => ({ ...h, shares: 1e7 })), amount: 1000 }).problem, /Too little/);
   });
 
+  it('tracks value, costs, splits, money added and each holding, against the index (by hand)', () => {
+    const hold = (n, shares, price_gbp) => ({ lei: lei(n), name: `Company ${n}`, ticker: `C${n}`, sector: n === 3 ? 'Energy' : 'Materials', shares, price_gbp });
+    const saved = [
+      { price_date: '2026-10-01', amount: 1000, cost: 10, cash: 90, holdings: [hold(1, 100, 5), hold(2, 40, 10)] },
+      // Company 2 is sold, Company 3 bought, and £100 more put in: worth 1,100 before it.
+      { price_date: '2026-10-05', amount: 1200, cost: 12, cash: 88, holdings: [hold(1, 100, 6), hold(3, 50, 10)] },
+    ];
+    const series = new Map([
+      [lei(1), { dates: ['2026-09-30', '2026-10-01', '2026-10-02', '2026-10-05', '2026-10-06', '2026-10-07'], closes: [4, 5, 5.5, 6, 3.5, 3.6] }], // 2 for 1 on the 6th
+      [lei(2), { dates: ['2026-10-01', '2026-10-02', '2026-10-05', '2026-10-06'], closes: [10, 9, 10.25, 99] }],
+    ]); // Company 3 never trades again
+    const index = { dates: ['2026-10-01', '2026-10-02', '2026-10-05', '2026-10-06', '2026-10-07'], closes: [4000, 4040, 4080, 4000, 4200] };
+    const t = track({ saved, series, splits: new Map([[lei(1), [{ date: '2026-10-06', ratio: 2 }]]]), index });
+    assert.deepEqual(t.dates, index.dates);
+    // 2 Oct: 90 + 100 x 5.5 + 40 x 9 = 1,000. 5 Oct: 90 + 600 + 410 = 1,100, then 1% costs. 6 Oct: 88 + 200 x 3.5 + 500 = 1,288 from 1,188.
+    const at5 = 1100 / 10 * 0.99;
+    assert.deepEqual(t.levels, [100, 100, at5, at5 * 1288 / 1188, at5 * 1308 / 1188].map((v) => Math.round(v * 100) / 100));
+    assert.deepEqual(t.index, [100, 101, 102, 100, 105]);
+    assert.deepEqual([t.value, t.added, t.costs, t.gain, t.index_return], [1308, 100, 22, 208, 0.05]);
+    assert.deepEqual(t.holdings.map((h) => [h.ticker, h.gain, h.held]), [['C1', 220, true], ['C2', 10, false], ['C3', 0, true]]);
+    assert.deepEqual(t.sectors, [{ sector: 'Materials', gain: 230 }, { sector: 'Energy', gain: 0 }]);
+    assert.equal(t.holdings.reduce((n, h) => n + h.gain, 0) - t.costs, t.gain);
+  });
+
+  it('has a first day with only the costs, and copes without an index', () => {
+    const first = rebalance({ rows: market(), amount: 50000 });
+    const t = track({ saved: [{ price_date: '2026-12-21', ...first }], series: new Map(), splits: new Map(), index: { dates: [], closes: [] } });
+    assert.deepEqual([t.dates, t.levels, t.index_return, t.gain, t.value], [['2026-12-21'], [100], null, -first.cost, Math.round((50000 - first.cost) * 100) / 100]);
+  });
+
+  it('says why a company can’t be held', () => {
+    assert.deepEqual([ineligible(), ineligible({ issues: ['Thinly traded'] }), ineligible({ issues: [], place: null }), ineligible({ issues: [], place: 90 })], ['No longer followed', 'No longer eligible: Thinly traded', 'No longer has all four ranks', null]);
+  });
+
   it('knows its quarters', () => {
     assert.deepEqual(['2026-12-21', '2027-01-04', '2027-03-31', '2027-04-01'].map((d) => [quarterOf(d), nextQuarter(d)]), [['2026-Q4', '2027-01'], ['2027-Q1', '2027-04'], ['2027-Q1', '2027-04'], ['2027-Q2', '2027-07']]);
   });
@@ -78,6 +112,9 @@ describe('the saved portfolio (needs TEST_DATABASE_URL)', { skip: !process.env.T
   let pool;
   let httpServer;
   let mcp;
+  const { eodhdCode } = require('../lib/prices');
+  const code = (n) => eodhdCode(`C${n}`);
+  const codes = [code(2), code(3), 'GBPUSD.FOREX', 'FTAS.INDX'];
   const get = async (q = '') => (await fetch(`http://localhost:${PORT}/api/portfolio${q}`)).json();
   const post = async (body) => { const r = await fetch(`http://localhost:${PORT}/api/portfolio`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, data: await r.json() }; };
   before(async () => {
@@ -93,6 +130,7 @@ describe('the saved portfolio (needs TEST_DATABASE_URL)', { skip: !process.env.T
     pool = require('../lib/db').getPool();
     await require('../lib/portfolioStore').list();
     await pool.query('DELETE FROM portfolio_rebalances');
+    await pool.query('DELETE FROM price_closes WHERE code = ANY($1)', [codes]).catch(() => {}); // no table yet
     await require('../lib/priceStore').saveSplits([{ code: 'C1.LSE', date: '2026-12-30', ratio: 2 }, { code: 'C1', date: '2026-12-30', ratio: 2 }]);
     httpServer = require('../server.js').server;
     if (!httpServer.listening) await new Promise((r) => httpServer.once('listening', r));
@@ -101,6 +139,7 @@ describe('the saved portfolio (needs TEST_DATABASE_URL)', { skip: !process.env.T
   after(async () => {
     await new Promise((r) => httpServer.close(r));
     await pool.query('DELETE FROM portfolio_rebalances');
+    await pool.query('DELETE FROM price_closes WHERE code = ANY($1)', [codes]);
     await pool.query("DELETE FROM price_splits WHERE code IN ('C1', 'C1.LSE')");
     await pool.end();
   });
@@ -121,12 +160,27 @@ describe('the saved portfolio (needs TEST_DATABASE_URL)', { skip: !process.env.T
     assert.deepEqual([now.due, now.proposal, now.saved.length, now.saved[0].quarter, now.saved[0].holdings.length], [false, null, 1, '2026-Q4', 25]);
     assert.deepEqual(now.saved[0].rules, RULES);
 
+    assert.deepEqual([now.track.from, now.track.gain], ['2026-12-21', -now.saved[0].cost]);
+    // The next day: Company 2 up 10% (stored in pence), Company 3 quoted in dollars, the index up 1%.
+    const day = (code, date, close, currency = 'GBX') => ({ code, date, close, volume: 1, currency });
+    const [two, three] = [2, 3].map((n) => now.saved[0].holdings.find((h) => h.lei === lei(n)));
+    await require('../lib/priceStore').saveCloses([
+      day(code(2), '2026-12-21', 200), day(code(2), '2026-12-22', 220), day(code(3), '2026-12-22', 5, 'USD'),
+      day('GBPUSD.FOREX', '2026-12-22', 1.25, ''), day('FTAS.INDX', '2026-12-21', 4000, ''), day('FTAS.INDX', '2026-12-22', 4040, '')]);
+    const { track: t } = await get();
+    assert.deepEqual([t.dates, t.index_return], [['2026-12-21', '2026-12-22'], 0.01]);
+    assert.deepEqual(t.holdings.filter((h) => h.gain).map((h) => [h.ticker, h.gain]), [['C3', three.shares], ['C2', Math.round(two.shares * 20) / 100]], 'C3: 5 dollars is 4 pounds, from 3');
+    rows[4].issues = ['Thinly traded'];
+    await mcp.refreshFactors();
+    assert.deepEqual((await mcp.digestHoldings()).filter((h) => h.problem), [{ lei: lei(5), name: 'Company 5', problem: 'No longer eligible: Thinly traded' }]);
+
     // A new quarter: a 2-for-1 split has halved one price, so nothing about that holding has really changed.
     rows = market(80, { 1: { price_gbp: 0.505 } }).map((r) => ({ ...r, as_of: { price: '2027-01-04' } }));
     await mcp.refreshFactors();
     const { proposal } = await get();
     assert.equal(proposal.quarter, '2027-Q1');
     assert.ok(Math.abs(proposal.amount - (50000 - now.saved[0].cost)) < 1, `${proposal.amount}`);
+    // (The closes stored above are for the record; the proposal uses the factor table's prices.)
     assert.ok(proposal.turnover < 0.01, 'the same 25 at the same value');
     const reply = await mcp.handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_portfolio', arguments: {} } });
     assert.equal(JSON.parse(reply.result.content[0].text).proposal.id, proposal.id);
