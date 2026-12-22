@@ -88,6 +88,28 @@ if (!TEST_DATABASE_URL) {
       }
     });
 
+    it('adds the later readings once, but no period already saved (ADR-064)', async () => {
+      const file = path.join(os.tmpdir(), `more-${process.pid}.json.gz`);
+      const url = (name) => `https://data.fca.org.uk/artefacts/${name}.html`;
+      const base = { ...row(900), lei: LEI, period_type: 'half-year', warnings: [] };
+      const day = '2019-06-30';
+      const write = (rows) => fs.writeFileSync(file, zlib.gzipSync(JSON.stringify(rows)));
+      write([{ ...base, filing_url: url('late'), period_end: '2019-06-28' }, { ...base, filing_url: url('new'), period_end: '2018-06-30' }]);
+      await pool.query("DELETE FROM reported_statements WHERE filing_url LIKE '%.html'");
+      try {
+        await store.saveStatements(LEI, { ...base, filing_url: url('mine'), period_end: day, source: 'claude' });
+        await assert.rejects(() => store.loadMoreReadings('/no/such/file', 'test'));
+        const loads = await Promise.all([store.loadMoreReadings(file, 'test'), store.loadMoreReadings(file, 'test')]);
+        assert.deepEqual(loads.sort(), [0, 1], 'once, even when started twice, and after a failure');
+        const saved = await store.savedUrls(LEI);
+        assert.deepEqual([saved.has(url('mine')), saved.has(url('late')), saved.has(url('new'))], [true, false, true]);
+      } finally {
+        fs.unlinkSync(file);
+        await pool.query("DELETE FROM loaded_readings WHERE name = 'test'");
+        await pool.query("DELETE FROM reported_statements WHERE filing_url LIKE '%.html'");
+      }
+    });
+
     it('returns nothing for no LEIs', async () => {
       assert.deepEqual(await store.listStatements([]), []);
     });
