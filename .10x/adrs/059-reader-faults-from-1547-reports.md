@@ -1,6 +1,6 @@
 # ADR-059: Four repeating reader faults, found by reading 1,547 printed reports
 
-**Status:** Accepted, the owner's choice
+**Status:** Superseded by ADR-060 (the reader is gone)
 **Date:** 2026-12-22
 **Feature:** statements
 

@@ -14,7 +14,7 @@ This file is the only plan. Tick a box when its check passes. `.10x/status.md` i
 |---|---|---|---|
 | Collect | UK filings (FCA) | `lib/fetchReports.js`, `cacheStore.js` | Core |
 | Collect | Daily closes, volumes, splits, FX, FTSE All-Share tracker fund (EODHD) | `lib/prices.js`, `priceStore.js` | Core |
-| Read | Annual statements from tagged reports, graded 1 to 3 | `lib/esef.js`, `reportedStatements.js`, `statementsStore.js` | Core |
+| Read | Annual statements, read by Claude and graded 1 to 3 | `lib/esefText.js`, `reportedStatements.js`, `statementsStore.js` | Core |
 | Read | Half-year figures | `lib/halfYear.js` | Core |
 | Calculate | Value, growth, momentum and earnings momentum ranks | `lib/factors.js` | Core |
 | Calculate | P/E, EV multiples, dividend yield | `lib/valuation.js` | Core |

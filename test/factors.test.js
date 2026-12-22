@@ -4,17 +4,17 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
-const { buildStatements } = require('../lib/esef');
 const { CONCEPTS, compute, convert, adjustedReturn, percentiles, columnFor, yearTable } = require('../lib/factors');
 
-// The rows statementsStore.factorLines() would return for one built statement.
+// The rows statementsStore.factorLines() would return for one report.
 function linesOf(lei, built) {
   const wanted = new Set(Object.values(CONCEPTS));
   return Object.entries(built.statements).flatMap(([statement, s]) => s.lines
     .filter((line) => wanted.has(line.concept))
     .map((line) => ({ lei, period_end: built.period_end, scale: built.scale, currency: built.currency, statement, columns: s.columns, line })));
 }
-const tesco = buildStatements(...(() => { const f = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'fixtures', 'tesco-2025-esef.json.gz')))); return [f.report, f]; })());
+const readings = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, '..', 'data', 'statements.json.gz'))));
+const tesco = readings.find((r) => r.lei === '2138002P5RNKC5W2JZ46' && r.period_end === '2025-02-22');
 
 // A one-statement company: EPS this year and last, in `currency` per share.
 function simple(lei, { eps, prevEps, revenue = 100, prevRevenue = 90, currency = 'GBP', pe = '2025-12-31', prevPe = '2024-12-31' }) {
@@ -178,7 +178,7 @@ describe('lib/factors.js helpers', () => {
 
 describe('lib/factors.js yearTable (ADR-038)', () => {
   it('reads Tesco: group lines, not the discontinued one in the cash flow, each with its prior year', () => {
-    const [y] = yearTable([{ ...tesco, source: 'esef', period_type: 'annual' }]);
+    const [y] = yearTable([tesco]);
     assert.equal(y.period_end, '2025-02-22');
     assert.deepEqual([y.revenue, y.operating_profit, y.operating_cash_flow, y.dividends].map((v) => v / 1e6), [69916, 2711, 2922, 864]);
     assert.deepEqual([y.was.revenue, y.was.operating_profit, y.was.operating_cash_flow, y.was.dividends].map((v) => v / 1e6), [68187, 2821, 3839, 778]);
@@ -187,13 +187,13 @@ describe('lib/factors.js yearTable (ADR-038)', () => {
 
   it('leaves missing lines out, restates EPS for a split, and reads a company\'s own dividend tag', () => {
     const columns = [{ period_end: '2025-12-31' }, { period_end: '2024-12-31' }];
-    const row = (over) => ({ source: 'esef', period_type: 'annual', period_end: '2025-12-31', currency: 'GBP', scale: 1000, filed: '2026-03-01',
+    const row = (over) => ({ period_type: 'annual', period_end: '2025-12-31', currency: 'GBP', scale: 1000, filed: '2026-03-01',
       statements: {
         income: { columns, lines: [{ concept: CONCEPTS.eps, values: [200, -100], per_share: { currency: 'GBP', values: [2, -1] } }] },
         cashflow: { columns, lines: [{ concept: 'ifrs-full:DividendsPaidToNoncontrollingInterests', values: [-1, -1] }, { concept: 'x:DividendsPaidOnOrdinarySharesClassifiedAsFinancingActivities', values: [-5, null] }] },
       }, ...over });
     const [y] = yearTable([row()], [{ date: '2026-06-25', ratio: 10 }]);
     assert.deepEqual(y, { period_end: '2025-12-31', currency: 'GBP', eps_currency: 'GBP', eps: 0.2, dividends: 5000, was: { eps: -0.1, dividends: null } });
-    assert.deepEqual(yearTable([row({ period_type: 'half-year' }), row({ source: 'claude' }), row({ statements: {} })]), []);
+    assert.deepEqual(yearTable([row({ period_type: 'half-year' }), row({ statements: {} })]), []);
   });
 });

@@ -33,11 +33,11 @@ Everything the app does. If it isn't in this table, it isn't in the app.
 | **Email digests** | New filings on a schedule, results from companies held, and holdings that can't be kept | `lib/sendDigest.js`, `digestScheduler.js`, `subscriptionStore.js`, `emailLayout.js` |
 | **Watchlist** | Add by name or LEI, rename, pause, sector, group, ticker; import and export | `lib/watchlistStore.js`, `seenStore.js`, `config/` |
 | **De-listed companies** | Counted in past months, so the past looks less rosy; off until switched on in Edit companies | `lib/delistedStore.js`, `config/delisted.js` |
-| **Statements** | Each annual report's three statements as printed, graded 1 to 3 | `lib/esef.js`, `reportedStatements.js`, `statementsStore.js`, `buildLogStore.js` |
+| **Statements** | Each annual report's three statements as printed, read by Claude and graded 1 to 3. The first 1,547 are in `data/statements.json.gz`, loaded once | `lib/reportedStatements.js`, `esefText.js`, `statementsStore.js`, `buildLogStore.js` |
 | **Half-year figures, share counts** | Bring the annual figures up to date | `lib/halfYear.js`, `shareCount.js`, `politeFetch.js` |
 | **Factors** | Figures, ranks, eligibility and month-end history | `lib/factors.js`, `valuation.js`, `factorHistory.js` |
 | **Prices** | Daily closes, volumes, splits, exchange rates | `lib/prices.js`, `priceStore.js` |
-| **Data integrity, Background jobs** | What is missing or failed, with buttons to fetch, retry, pause or rebuild | `lib/integrity.js`, `backgroundJobs.js` |
+| **Data integrity, Background jobs** | What is missing, failed or waiting for Claude to read, with buttons to fetch or pause | `lib/integrity.js`, `backgroundJobs.js` |
 | **Claude connection** | Claude can read all of this, and save trust figures and statements | `lib/mcpServer.js`, `figures.js`, `figuresStore.js`, `pdfText.js` |
 
 Also there: `lib/basicAuth.js` (login), `db.js` (Postgres), `secretFiles.js`, `ticker.js`.
@@ -99,10 +99,11 @@ UK time. `BACKGROUND_JOBS=0` turns it all off.
 | When | What |
 |---|---|
 | Startup; 07:15 and 13:15 on weekdays | New filings for every company, behind a splash screen; then prices, dividends (weekly), exchange rates and the fund; then factors. "As they occur" digests go out |
-| Startup and 02:30 daily | Share counts, new annual reports, half-year reports, directors' dealings, de-listed companies, factor history |
+| Startup and 02:30 daily | The list of reports waiting for Claude, share counts, half-year figures, directors' dealings, de-listed companies, factor history |
 | Every 5 minutes | Daily and monthly digests that are due |
 
-- A failed statement isn't tried again until the reader's version goes up, or you press **Retry all**.
+- A new annual report reaches the screener only once Claude has read it: ask Claude to "read the reports waiting".
+  **Background jobs** lists them.
 - A price run stops at 2,000 EODHD calls and carries on next time. The first run fetches five years.
 - At most 8 FCA searches run at once. When the FCA throttles, all of them wait 15 seconds to 2 minutes.
 
@@ -131,7 +132,7 @@ All optional. Each can also be a file of that name in `/etc/secrets` (or `SECRET
 | `list_companies`, `find_company`, `add_company`* | The watchlist |
 | `search_reports`, `get_document` | Filings, and one filing as text (PDFs too; long ones in parts, or from a phrase with `find`) |
 | `get_factors`, `get_prices`, `get_portfolio` | Ranks and score, closes, and the portfolio. Claude can't check a purchase or accept a rebalance |
-| `get_statements`, `get_statement_grades`, `get_extraction_plan`, `get_build_log`, `build_statements`*, `save_statements`* | Statements as printed. The server reads tagged reports; Claude can read the rest |
+| `get_statements`, `get_statement_grades`, `get_extraction_plan`, `get_build_log`, `save_statements`* | Statements as printed, the reports still to be read, and saving what Claude reads |
 | `get_figures`, `save_figures`* | Key figures from trusts' reports (ADR-012, ADR-014) |
 
 \* only with `MCP_ALLOW_WRITES=1`. Saving again for a filing replaces what was there.

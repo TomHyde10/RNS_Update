@@ -54,7 +54,7 @@ it('load() finds a statement\'s publication date by its link, so a later split r
   try {
     assert.deepEqual([...await cacheStore.filedDates([LEI])], [[link, '2026-04-21']], 'the UK date');
     await statementsStore.saveStatements(LEI, {
-      filing_url: `https://data.fca.org.uk/artefacts/${link}`, period_end: '2025-12-31', period_type: 'annual', source: 'esef', currency: 'GBP', scale: 1, builder_version: 3,
+      filing_url: `https://data.fca.org.uk/artefacts/${link}`, period_end: '2025-12-31', period_type: 'annual', source: 'claude', currency: 'GBP', scale: 1,
       statements: { income: { title: 'Income', columns: [{ label: 'FY', period_end: '2025-12-31' }], lines: [{ label: 'EPS', concept: 'ifrs-full:BasicEarningsLossPerShare', values: [200], per_share: { currency: 'GBP', values: [2] } }] } },
     });
     const pe = async (splitDate) => (await load([{ lei: LEI, kind: 'company', code: 'SPL' }], {

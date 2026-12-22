@@ -969,13 +969,13 @@ const decimalsOf = (v) => Math.min(2, (String(Math.abs(v)).split('.')[1] || '').
 const SCALE_WORDS = { 1: '', 1000: 'thousands', 1000000: 'millions', 1000000000: 'billions' };
 const CURRENCY_SIGNS = { GBP: '£', USD: '$', EUR: '€' };
 
-// ADR-045. No words for a statement built by an older reader: it isn't graded yet.
+// ADR-045.
 const GRADE_WORDS = { 1: ' <span class="st-grade">Checks passed</span>', 2: ' <span class="st-grade st-check">Needs checking</span>' };
 // One filing's three statements exactly as printed (ADR-024), with a picker for the filing.
 function statementsTable(stmts, pick) {
   const row = stmts.find((r) => r.filing_url === pick) || stmts[0];
   const when = shortDate;
-  const options = stmts.map((r) => `<option value="${escapeHtml(r.filing_url)}"${r === row ? ' selected' : ''}>${escapeHtml(`${r.period_type === 'annual' ? 'Annual' : 'Half-year'} to ${when(r.period_end)} · ${r.source === 'esef' ? `ESEF${r.builder_version ? ` v${r.builder_version}` : ''}` : 'read by Claude'}`)}</option>`).join('');
+  const options = stmts.map((r) => `<option value="${escapeHtml(r.filing_url)}"${r === row ? ' selected' : ''}>${escapeHtml(`${r.period_type === 'annual' ? 'Annual' : 'Half-year'} to ${when(r.period_end)} · ${r.source === 'esef' ? 'ESEF' : 'read by Claude'}`)}</option>`).join('');
   const printed = (v, dp) => {
     if (v === null || v === undefined) return '';
     const text = Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: 2 });
@@ -2492,7 +2492,7 @@ document.getElementById('debug-close').addEventListener('click', () => {
   document.getElementById('debug-overlay').hidden = true;
 });
 
-// ---- Statement builds (ADR-027) -----------------------------------------------
+// ---- Background jobs (ADR-027) ------------------------------------------------
 
 let jobsTimer = null;
 const jobTime = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
@@ -2534,53 +2534,29 @@ function refreshCard({ running: r, last, next }) {
   });
 }
 
-// Failed reports under each reason, most common first.
-function failedReports(failed) {
-  const byError = new Map();
-  for (const f of failed) (byError.get(f.error) || byError.set(f.error, []).get(f.error)).push(f);
-  return [...byError].sort((a, b) => b[1].length - a[1].length).map(([error, list]) => `<h4>${escapeHtml(error)} (${list.length})</h4><ul class="jobs-failed">${list.map((f) => {
-    const href = safeHref(f.url);
-    return `<li>${escapeHtml(f.name)}${f.period_end ? `, annual to ${escapeHtml(shortDate(f.period_end))}` : ''}${href ? ` · <a class="link" href="${escapeHtml(href)}" target="_blank" rel="noopener">Filing</a>` : ''}</li>`;
-  }).join('')}</ul>`).join('');
-}
-
-// The ESEF statement builds (ADR-027). Retry and rebuild start a run, so they are offered only when none is going (ADR-030).
-function buildsCard({ enabled, esef }) {
-  const title = 'Statement builds';
+// The annual reports waiting for Claude to read them (ADR-060), and the nightly check that finds them.
+function reportsCard({ enabled, reports }) {
+  const title = 'Annual reports';
   if (!enabled) return jobCard(title, stateMark('idle', 'Off'), 'Needs the database (DATABASE_URL)');
-  const { running: r, last, next, failed, paused, builder } = esef;
-  const outdated = builder ? builder.outdated : 0;
-  const button = (id, action, label, cls = '') => `<button type="button" id="${id}"${cls} data-action="${action}">${label}</button>`;
-  const name = r && r.current ? escapeHtml(r.current.name) : '';
-  let state;
-  let line = r ? `${r.done} of ${companiesCount(r.companies)}` : runTimes(last, next);
-  let action = '';
-  if (paused) {
-    state = stateMark('warn', r && r.busy ? 'Pausing' : 'Paused');
-    if (r && r.busy) line += ` · finishing ${name}`;
-    if (!r) line = 'The next run waits until you resume';
-    action = button('jobs-pause', 'resume', 'Resume', ' class="primary"');
-  } else if (r) {
-    state = stateMark('busy', 'Running');
-    if (name) line += ` · ${name}`;
-    action = button('jobs-pause', 'pause', 'Pause');
-  } else if (outdated) {
-    state = stateMark('warn', 'Rebuild needed');
-    line = `${outdated.toLocaleString()} statement${outdated === 1 ? '' : 's'} from an older version`;
-    action = button('jobs-rebuild', 'rebuild-outdated', 'Rebuild');
-  } else {
-    state = failed.length ? stateMark('bad', `${failed.length} failed`) : stateMark('ok', 'Up to date');
-  }
+  const { running: r, last, next, paused, waiting } = reports;
+  const button = (action, label, cls = '') => `<button type="button" id="jobs-pause"${cls} data-action="${action}">${label}</button>`;
+  const name = r && r.current ? ` · ${escapeHtml(r.current.name)}` : '';
+  let state = waiting.length ? stateMark('warn', `${waiting.length} to read`) : stateMark('ok', 'All read');
+  if (paused) state = stateMark('warn', 'Paused');
+  else if (r) state = stateMark('busy', 'Checking');
+  const line = r ? `${r.done} of ${companiesCount(r.companies)}${name}` : paused ? 'The next check waits until you resume' : runTimes(last, next);
   return jobCard(title, state, line, {
-    bar: r ? progressBar(r.done, r.companies, 'Companies done') : '',
-    button: action,
-    list: failed.length ? fold('jobs-failed', `${failed.length} report${failed.length === 1 ? '' : 's'} couldn't be built`,
-      `${r ? '' : button('jobs-retry', 'retry-failed', 'Retry all')}${failedReports(failed)}`) : '',
+    bar: r ? progressBar(r.done, r.companies, 'Companies checked') : '',
+    button: paused ? button('resume', 'Resume', ' class="primary"') : r ? button('pause', 'Pause') : '',
+    list: waiting.length ? fold('jobs-waiting', `Ask Claude to read ${waiting.length === 1 ? 'this report' : `these ${waiting.length} reports`}`, `<ul class="jobs-failed">${waiting.map((f) => {
+      const href = safeHref(f.url);
+      return `<li>${escapeHtml(f.name)}${f.period_end ? `, annual to ${escapeHtml(shortDate(f.period_end))}` : ''}${href ? ` · <a class="link" href="${escapeHtml(href)}" target="_blank" rel="noopener">Filing</a>` : ''}</li>`;
+    }).join('')}</ul>`) : '',
   });
 }
 
 function renderJobs(data) {
-  redraw(document.getElementById('jobs'), refreshCard(data.refresh) + buildsCard(data));
+  redraw(document.getElementById('jobs'), refreshCard(data.refresh) + reportsCard(data));
 }
 
 // Data integrity (ADR-040): live checks, how complete the stored data is, and a button that requests what is missing.
@@ -2605,9 +2581,9 @@ function lastRequestText(last) {
     errors.length ? `<ul class="jobs-failed">${errors.map((e) => `<li>${escapeHtml(e)}</li>`).join('')}</ul>` : ''}`;
 }
 // The answer first (is anything missing, and the button for it), then each check, then the lists behind them.
-function renderIntegrity({ checks, filings, prices, statementsFailed, running, last }) {
+function renderIntegrity({ checks, filings, prices, reportsWaiting, running, last }) {
   const pricesOk = !prices || !(prices.missing || prices.unfetched.length || prices.notListed.length || prices.noTicker.length);
-  const allOk = checks.fca.ok && (!checks.prices || checks.prices.ok) && !filings.missing.length && pricesOk && !statementsFailed && !(prices && prices.indexError);
+  const allOk = checks.fca.ok && (!checks.prices || checks.prices.ok) && !filings.missing.length && pricesOk && !reportsWaiting && !(prices && prices.indexError);
   const needed = filings.missing.length || (prices && prices.calls);
   let verdict;
   if (running) {
@@ -2626,7 +2602,7 @@ function renderIntegrity({ checks, filings, prices, statementsFailed, running, l
       : `${prices.pct}% of closing prices since ${escapeHtml(shortDate(prices.from))}`, 'Incomplete'));
   }
   rows.push(
-    integrityRow('Statement builds', !statementsFailed, 'Settings, Background jobs lists them', `${statementsFailed} failed`),
+    integrityRow('Annual reports read', !reportsWaiting, 'Settings, Background jobs lists them', `${reportsWaiting} to read`),
     integrityRow('FCA connection', checks.fca.ok, escapeHtml(checks.fca.error || '')),
     integrityRow('Price feed connection', checks.prices ? checks.prices.ok : null, checks.prices ? escapeHtml(checks.prices.error || '') : 'Needs EODHD_API_KEY and the database'),
   );
@@ -2714,7 +2690,7 @@ async function loadJobs(force = false) {
   try {
     const res = await fetch('/api/jobs');
     const { ok, data } = await parseJsonResponse(res);
-    if (!ok) throw new Error(data.error || 'Couldn\'t load build progress.');
+    if (!ok) throw new Error(data.error || 'Couldn\'t load the jobs.');
     const text = JSON.stringify(data);
     if (force || text !== jobsShown) renderJobs(data);
     jobsShown = text;
@@ -2734,13 +2710,13 @@ document.getElementById('jobs-button').addEventListener('click', () => {
 });
 
 document.getElementById('jobs').addEventListener('click', async (e) => {
-  const button = e.target.closest('#jobs-pause, #jobs-retry, #jobs-rebuild');
+  const button = e.target.closest('#jobs-pause');
   if (!button) return;
   button.disabled = true;
   try {
-    const res = await fetch('/api/jobs/esef', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: button.dataset.action }) });
+    const res = await fetch('/api/jobs/pause', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: button.dataset.action }) });
     const { ok, data } = await parseJsonResponse(res);
-    if (!ok) throw new Error(data.error || 'Couldn\'t change the builds.');
+    if (!ok) throw new Error(data.error || 'Couldn\'t change that.');
   } catch (err) {
     window.alert(err.message || String(err));
   }
