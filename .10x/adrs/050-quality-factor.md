@@ -11,17 +11,19 @@ The screener ranks on value, quality, momentum and growth; quality was missing. 
 
 ## Decision
 1. `quality` is the mean of the sector ranks of: return on capital (operating profit / (total assets - current
-   liabilities)), cash backing ((operating cash flow - profit) / total assets) and equity / total assets.
+   liabilities)), cash return (operating cash flow / total assets) and equity / total assets.
 2. Financials are ranked on return on equity alone: their assets are mostly customers' money.
 3. Always from the latest annual report. Half-year figures have no total assets, so the page names quality among the
    measures still from the annual report.
 4. Total assets is the larger of the tagged total and non-current + current assets. Some reports print no total (Tesco), and
    Johnson Service tags its net assets as the total.
-5. Profit is from continuing operations where tagged: a gain on selling a business isn't operating cash (Smiths 2026: £1.8bn).
+5. Cash return replaced the roadmap's cash backing ((operating cash flow - profit) / total assets) the same day. Live, the
+   17 companies with operating losses averaged a rank of 87 on it against 45 for the rest: a loss or write-down bigger
+   than the cash burned scored as good (Ceres Power, Kenmare).
 6. A measure that can't be read is left out, never guessed. The rank uses those that remain, as the other factors do.
 
 ## Consequences
-- On 57 companies' real statements, 144 figures matched a separate calculation, and all 48 eligible ones had a rank.
+- On 57 companies' real statements, every figure recalculated matched a separate calculation, and all 48 eligible ones had a rank.
 - Operating profit is as reported, so revaluations move return on capital for property companies.
-- Operating cash includes businesses since sold, while profit doesn't, which flatters cash backing a little in that year.
-- The history is worked out again once after deploy (`HISTORY_VERSION` 5).
+- Cash return doesn't show profits that aren't turning into cash; a red-flag test for that could be added in Phase 3.
+- The history is worked out again once after deploy (`HISTORY_VERSION` 6).

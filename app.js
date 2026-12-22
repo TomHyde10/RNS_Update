@@ -2213,7 +2213,7 @@ function renderValuation(company) {
 
 const FACTOR_MEASURES = [
   ['value', 'Value', [['book_yield', 'Book value to price']]],
-  ['quality', 'Quality', [['return_on_capital', 'Return on capital'], ['cash_backing', 'Cash from operations less profit, to total assets'], ['equity_ratio', 'Equity to total assets'], ['return_on_equity', 'Return on equity']]],
+  ['quality', 'Quality', [['return_on_capital', 'Return on capital'], ['cash_return', 'Cash from operations to total assets'], ['equity_ratio', 'Equity to total assets'], ['return_on_equity', 'Return on equity']]],
   ['growth', 'Growth', [['eps_growth', 'EPS growth, one year'], ['revenue_growth', 'Revenue growth, one year'], ['eps_growth_3y', 'EPS growth a year, over three years']]],
   ['momentum', 'Momentum', [['return_12_1', '12-month return, less the latest month'], ['return_6m', 'Six-month return']]],
   ['earnings_momentum', 'Earnings momentum', [['eps_acceleration', 'Change in EPS growth rate'], ['results_reaction', 'Move on latest results, less the typical move']]],

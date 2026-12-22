@@ -104,7 +104,7 @@ EPS gives a sound share count (about 40 have none), and "grade 3" means the inco
       | Measure | Formula | Found in a 40-company sample |
       |---|---|---|
       | Return on capital | operating profit / (total assets - current liabilities) | about 35 |
-      | Cash backing | (operating cash flow - profit) / total assets | about 35 |
+      | Cash return | operating cash flow / total assets | about 35 |
       | Balance sheet strength | equity / total assets | about 35 |
 
       Financials use return on equity alone, as the others mean little for banks. Gross margin is left out: only 26 of 40
@@ -112,10 +112,10 @@ EPS gives a sound share count (about 40 have none), and "grade 3" means the inco
 - [x] **2.3 Show it.** Add `quality` to `FACTORS`, the Factors tab, sector tables, `get_factors` and the history (raise
       `HISTORY_VERSION`). Record it as an ADR.
 
-Built 22 December 2026 (ADR-050). Changes from the plan: total assets is the larger of the tag and the sum, and profit is from
-continuing operations.
+Built 22 December 2026 (ADR-050). Changes from the plan: total assets is the larger of the tag and the sum, and
+cash return replaces cash backing, which rewarded large losses.
 
-**Done when** (**figures checked on 57 companies; live coverage to be checked after the deploy**)**:** at least 85% of eligible companies have a quality rank, and ten companies' figures, worked out by hand from
+**Done when** (**passed 22 December 2026, 17:37 UTC: 274 of 274 eligible ranked; the cash measure was then changed and needs one more look**)**:** at least 85% of eligible companies have a quality rank, and ten companies' figures, worked out by hand from
 their statements, match.
 
 ### Phase 3: Combined score and screener page

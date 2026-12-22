@@ -153,7 +153,7 @@ what it already stores (no extra data plan):
 | Factor | Figures |
 |---|---|
 | Value | book yield (equity / market value), the inverse of P/B; this is the valuation score (ADR-042) |
-| Quality | return on capital, cash from operations less profit, equity / total assets; Financials: return on equity alone. From the latest annual report (ADR-050) |
+| Quality | return on capital, cash from operations / total assets, equity / total assets; Financials: return on equity alone. From the latest annual report (ADR-050) |
 | Growth | EPS growth, revenue growth, 3-year EPS growth a year |
 | Momentum | 12-1 month and 6-month price return, split-adjusted |
 | Earnings momentum | EPS acceleration (this year's growth less last year's), results reaction (two-day move after the latest results, less the watchlist's median move) |
