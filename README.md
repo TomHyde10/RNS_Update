@@ -35,6 +35,7 @@ Static HTML/CSS/JS frontend served by a small persistent Node server
 - [Connecting Claude (MCP)](#connecting-claude-mcp)
   - [Key figures](#key-figures)
   - [Statements as written](#statements-as-written)
+- [European filings (France and the Netherlands)](#european-filings-france-and-the-netherlands)
 - [Deploying](#deploying)
   - [Northflank](#deploying-northflank)
 - [Testing](#testing)
@@ -105,6 +106,8 @@ imports the list as JSON. A name left empty comes from the FCA filings, tidied. 
 - **Filings**: up to 5 years by month, with type and period.
 - **Financials**: five years at a glance from the annual ESEF statements, each filing's statements as printed, and any
   [key figures](#key-figures) Claude has saved. **Show year-on-year growth** fills space already kept for it.
+- **Valuation** (operating companies): a score from 0 to 100, which is the P/B rank in the sector (100 = lowest P/B), then
+  P/B, P/E, EV/EBITDA, EV/EBITA, EV/EBIT and dividend yield beside the sector median. Only P/B counts in the score.
 - **Factors** (operating companies): each measure with its rank in the sector, and beta.
 
 The chart and the five-year table need the database and `EODHD_API_KEY`. Prices are closes adjusted for splits;
@@ -116,6 +119,9 @@ reads a little high in earlier years.
 Every filing from your enabled companies over the chosen period (24 hours to 5 years; 30 days by default), newest first
 and grouped by day, 300 at a time. The types on the left, the group and the search all work without a new request. A
 few type names were guessed rather than seen; one that never matches just leaves those filings in Other.
+
+The first menu switches between **UK filings** and **EU filings** (French and Dutch annual and half-year reports, one year
+by default); the two are never mixed. A European company's own page shows its filings as usual.
 
 **Routine filings** (Transaction in Own Shares, Total Voting Rights, Director/PDMR Shareholding) are left out
 everywhere and don't count as new. Tick **Show routine filings** to see them (remembered in this browser as
@@ -129,7 +135,7 @@ after that only the newest filings are fetched (see [The persistent NSM cache](#
 The FTSE All-Share (`FTAS.INDX` from EODHD) with every company's **beta** against it: weekly returns over the latest two
 years, at least one. Adjusted beta is 0.67 × beta + 0.33. Where the index explains under 20% of a share's moves the page
 calls the beta a rough guide. Shares priced in dollars or euros use their own currency. The section appears once there
-are index prices; Background jobs shows their dates or the error.
+are index prices; Data integrity shows the error if the last update failed.
 
 ### Sectors and factors
 
@@ -142,7 +148,7 @@ what it already stores (no extra data plan):
 
 | Factor | Figures |
 |---|---|
-| Value | earnings yield and P/E (basic EPS / price), book yield (equity per share / price) |
+| Value | book yield (equity / market value), the inverse of P/B; this is the valuation score (ADR-042) |
 | Growth | EPS growth, revenue growth, 3-year EPS growth a year |
 | Momentum | 12-1 month and 6-month price return, split-adjusted |
 | Earnings momentum | EPS acceleration (this year's growth less last year's), results reaction (two-day move after the latest results, less the watchlist's median move) |
@@ -151,7 +157,15 @@ what it already stores (no extra data plan):
   which keeps each per-share amount with its currency. EPS is basic EPS
   from continuing operations where the report tags it, else total basic
   EPS, and a year is compared with the year before on the same basis.
-  Shares are implied as profit attributable / total basic EPS.
+  Shares are implied as profit attributable / total basic EPS (not where
+  EPS is printed so coarsely that rounding could move it over 10%).
+- Valuation multiples (`lib/valuation.js`) are for information, not ranked
+  into a factor. EV = market value + borrowings + leases + minority
+  interests - cash and short-term deposits; pensions are left out. Operating
+  profit is as reported. EBITDA needs depreciation and amortisation in the
+  cash flow or income statement, so it is blank for about half of companies,
+  EBITA for two thirds. Financials get no EV multiples. Dividend yield is
+  dividends paid in the year / market value.
 - Prices are converted to the reporting currency (GBX / 100, then GBP/USD or
   GBP/EUR from EODHD). No rate, no value figures.
 - Each figure is ranked as a percentile **within the sector** (100 = most of
@@ -167,7 +181,7 @@ what it already stores (no extra data plan):
 
 The URL keeps the current page in readable params: `view` (`filings` or
 `indices`; left out for Companies), `group`, `trust` (an LEI: a company's
-page) with `tab`, `type`, `days` and `q`, so bookmarks, new tabs and Back all
+page) with `tab`, `market` (`eu`, on Filings), `type`, `days` and `q`, so bookmarks, new tabs and Back all
 work. Links from before the redesign still open: `trust=`, and `type`, `days`
 or `q` alone, which open Filings. Older links carrying
 `leis`/`days`/`categories` or an encrypted `v` token add their companies to
@@ -187,15 +201,16 @@ your watchlist (never removed).
 **Settings**
 
 - **Theme**: Auto, Light or Dark.
-- **Data integrity** (ADR-040): whether the FCA and EODHD answer now (checked at most once a minute; EODHD costs 1 call),
+- **Data integrity** (ADR-040, ADR-043): first whether anything is missing, with the button to request it, then each check, then
+  folded lists of the companies concerned. It covers whether the FCA and EODHD answer now (checked at most once a minute; EODHD costs 1 call),
   how many companies' filings are up to date, and the share of historical dates with a close. A company's dates run
   from its first stored close (at most 5 years back), on days the market traded. **Request missing data** refreshes the
   filings that need it and asks EODHD once per company with a gap, up to 2,000 calls. Dates EODHD has no close for (a
-  suspended share) are noted and not asked for again, but still count against the percentage. Exchange rates and the
-  FTSE All-Share aren't covered.
+  suspended share) are noted and not asked for again, but still count against the percentage. Exchange rates
+  aren't covered; the FTSE All-Share appears only when its last update failed.
 - **Download filings in this view (CSV)**: company, ticker, title, type,
   date, link.
-- **Background jobs**: the FCA filing refresh (companies
+- **Background jobs** (ADR-043): each job's state (Running, Paused, Up to date, failed) and what it is doing. The FCA filing refresh (companies
   refreshed of the total, failures, next and last runs), then the server's
   ESEF statement builds (ADR-026/027): the run in progress (companies done, the one being built,
   filings built and failed), the next and last runs, and filings that failed
@@ -635,20 +650,24 @@ Content-Type: application/json
 server (`lib/mcpServer.js`, Streamable HTTP, stateless) so Claude can pull
 watchlist and report data directly. Tools:
 
-- `list_companies` - the watchlist with LEI, name, ticker and kind (`trust`
+- `list_companies` - the watchlist with LEI, name, ticker, country and kind (`trust`
   or `company`; the database one when `DATABASE_URL` is set, otherwise
   `config/watchlist.js`).
 - `search_reports` - same search as `/api/reports`: optional `leis` and/or
   `tickers` (watchlist tickers; an unknown one is an error), or `kind` to
   search every trust or every company on the watchlist, `days`
   (1-1825, default 7), `categories`, `keyword`, plus `all_types: true` to get
-  every filing in the window regardless of category.
+  every filing in the window regardless of category. `country` (GB, FR, NL)
+  keeps one country's companies; `source_warnings` lists companies whose last
+  check failed or is over 3 days old.
 - `get_document` - one filing as plain text, by its `url` from
   `search_reports`. Only `https://data.fca.org.uk/artefacts/...` links are
   fetched (no redirects followed; 5 MB for HTML, 40 MB for PDF; cached 10
   minutes). PDFs are read too, and long documents come 200,000 characters at
   a time via `offset` or `find` (see [Statements as written](#statements-as-written)).
   An ESEF `.zip` or `.xbri` returns its three statements rebuilt as printed.
+  French and Dutch links work too, from an exact list of hosts checked again
+  after every redirect.
 - `get_factors` - factor figures and sector ranks (see
   [Sectors and factors](#sectors-and-factors)), by `leis`, `tickers`,
   `kind` or `sector`; with `factor` (value, growth, momentum,
@@ -665,6 +684,7 @@ watchlist and report data directly. Tools:
   `DATABASE_URL`. Adds an LEI to the watchlist with a `kind` (trust or
   company) and optional ticker; the LEI must file on the NSM and its
   registered name is used. Already listed: left unchanged (ADR-025).
+  Both take `country` for [European filings](#european-filings-france-and-the-netherlands).
 - `get_figures` - key figures saved with `save_figures`, newest period first,
   by `leis`, `tickers` or `kind`.
 - `save_figures` - only offered when `MCP_ALLOW_WRITES=1`. Stores the key
@@ -747,13 +767,13 @@ saving needs `MCP_ALLOW_WRITES=1` like key figures.
   converted PDFs (positioned text instead of tables, e.g. Tesco 2022 and 2023)
   are read by grouping text on each page by its printed line.
   A statement with under 8 lines, or without its key totals, gets a "looks
-  incomplete" warning (ADR-041): check it against the report.
-- **Grades** (ADR-042): each statement is 1 (passed every automatic check), 2
+  incomplete" warning (ADR-044): check it against the report.
+- **Grades** (ADR-045): each statement is 1 (passed every automatic check), 2
   (needs checking) or 3 (couldn't be read), shown beside its title and by
   `get_statement_grades`. The checks: complete, adds up, balances, signs agree
   with the tags and with the next report, sizes agree with the next report, no
   year split over two columns, no footnotes read as lines. 1 means nothing
-  disagreed, not that it is right. Rows from a reader before v5 are ungraded
+  disagreed, not that it is right. Rows from a reader before v6 are ungraded
   until rebuilt. The factors use every grade.
 - **Everything else** (PDF annual reports before ESEF, half-years): Claude
   reads the document with `get_document` and sends the statements with
@@ -770,6 +790,78 @@ saving needs `MCP_ALLOW_WRITES=1` like key figures.
 come 200,000 characters at a time: use `offset`, or `find` to jump to the
 first match (e.g. "Group income statement"). Up to 40 MB; scanned PDFs with
 no text layer can't be read.
+
+## European filings (France and the Netherlands)
+
+Annual and half-year reports of watchlist companies that file in France or
+the Netherlands (ADR-041). A bridge until the European Single Access Point
+(ESAP) opens, due by July 2027. When it does, test it against these sources
+and delete what it replaces, but keep the filings and documents already
+collected: national filings are likely to start there from about July 2026.
+
+**Adding a company** is done through Claude, not the page: `find_company`
+with `country` `FR` or `NL`, confirm the match, then `add_company` with the
+`lei`, `country` and `source_id`. No company is matched on its name alone.
+The page lists European companies and their filings like any other.
+
+| | France: AMF | France: info-financiere | Netherlands: AFM |
+|---|---|---|---|
+| Used for | Universal registration documents (the annual report of most large companies) | Half-year reports, and annual reports filed there | Annual and half-year reports |
+| Address | `bdif.amf-france.org/back/api/v1/informations` | `www.info-financiere.gouv.fr/api/explore/v2.0`, dataset `flux-amf-new-prod` | `www.afm.nl/export.aspx` (XML), then each filing's page |
+| Status | The site's own search; public but undocumented, so it could change | Official open API | Official export |
+| Documents from | `bdif.amf-france.org` | `fr.ftp.opendatasoft.com` | `www.afm.nl` |
+| Matched on | AMF company ID | LEI | Exact filed name; the LEI is checked against the company's latest ESEF package when it is added |
+| Period end | Not given | Not given | From an ESEF file's name, else not given |
+| Language | Given | Given | Not given |
+
+**Terms and robots.txt**, read December 2026:
+
+- **AMF:** may be used "only for personal, educational, non-profit or
+  professional purposes"; commercial and advertising use is not allowed.
+  Reproduction must name the source with the last update date and "©Autorité
+  des marchés financiers – droits réservés". It has no robots.txt.
+- **info-financiere:** the official listing on data.gouv.fr says the API is
+  open to everyone, to list the archived documents and to download them, up
+  to 10,000 calls a day per IP address. Site content is under Open Licence
+  2.0. Its robots.txt disallows `/api/`, and that of
+  `fr.ftp.opendatasoft.com` disallows everything. The published permission
+  was relied on, a decision the owner made knowing this.
+- **AFM:** may be copied and distributed if the AFM is named as the source.
+  robots.txt allows everything but `/sitecore`.
+- **Norway is left out:** Oslo Børs allows copying for private use only
+  without its written consent.
+
+**Limits**
+
+- One request at a time per site, a second apart, at most 3 attempts, with an
+  honest User-Agent (`lib/politeFetch.js`). A document read once is kept in
+  the `eu_documents` table and not downloaded again.
+- Needs `DATABASE_URL`, like the shared watchlist.
+- LVMH files its audited annual accounts under the half-year code every
+  year, so filings called "consolidated financial statements" are given as
+  annual, unless the title mentions a half-year.
+- French notices that a report is available elsewhere are left out: they
+  carry no report.
+- A registration document is listed twice: its ESEF package (figures) and its
+  PDF (text). Amendments to one are not included.
+- The AFM and AMF give no time zone; their times are read as local.
+- Statements, factors, prices and nightly builds stay UK only.
+- A failed or changed source never looks like "no filings": `search_reports`
+  returns `source_warnings` with the reason and the last successful refresh,
+  and cached filings stay.
+
+**Checking the live sites by hand:** `node scripts/check-eu-sources.js`, with
+`--documents` to read the latest reports too. Behind a proxy, set
+`NODE_USE_ENV_PROXY=1`.
+
+**Removing it.** One country: delete `lib/filingsFR.js` or
+`lib/filingsNL.js`, its line in `SOURCES` and its hosts in `DOCUMENTS` in
+`lib/euFilings.js`, and its tests; remove its companies from the watchlist
+first. All of it: also delete `lib/euFilings.js`, `lib/politeFetch.js`,
+`scripts/check-eu-sources.js` and `test/euFilings.test.js`, then everything
+marked `ADR-041` or using `eu.` in `lib/fetchReports.js`,
+`lib/mcpServer.js`, `lib/cacheStore.js`, `lib/watchlistStore.js` and
+`server.js`. Keep the `eu_documents` table and the saved filings.
 
 ## Deploying
 
@@ -887,6 +979,8 @@ scheduler that shares its check loop:
   new/seen, old links, a phone width and console errors.
 - `test/hardening.test.js`, `test/mcpServer.test.js` and the rest — security
   headers, limits, removed routes, MCP auth and the smaller modules.
+- `test/euFilings.test.js` — the French and Dutch sources against saved
+  responses in `test/fixtures/`, never the network.
 
 Nothing else in the app (the NSM integration beyond what's unit-tested
 above, CSV/RSS export, the overlays) has
@@ -924,9 +1018,13 @@ config/tickers.js               Default LSE ticker per LEI (ADR-009)
 config/sectors.js               GICS sector list and default sector per LEI (ADR-037)
 config/watchlist.js             Default company list - seeds a fresh browser/shared watchlist, and the fallback for /api/reports called with no leis param
 lib/mcpServer.js                Read-only MCP endpoint for Claude (see "Connecting Claude (MCP)")
+lib/valuation.js                Debt, cash, EBITDA and dividends from one report; the multiples (ADR-042)
 lib/factors.js                  Value, growth and momentum figures and sector ranks (ADR-037)
 lib/esef.js                     ESEF zip/iXBRL reader: rebuilds the three statements as printed (ADR-024)
 lib/reportedStatements.js       Checks statements: Claude's (shape, dates, that totals add up), and sizes between a company's reports (ADR-039)
+lib/euFilings.js                European filings: picks the national source, reads its documents (ADR-041)
+lib/filingsFR.js, filingsNL.js  French (AMF, info-financiere) and Dutch (AFM) sources
+lib/politeFetch.js              The only code that calls those sites: spacing, retries, redirect checks
 lib/pdfText.js                  PDF filing -> text for get_document (ADR-019)
 lib/statementsStore.js          Postgres storage for saved statements (shares figuresStore's pool)
 Dockerfile, .dockerignore       Fallback build path for Northflank (or anywhere else that wants a container)

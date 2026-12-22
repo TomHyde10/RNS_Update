@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Data integrity window (`data-integrity`): ADR-040, built, tested and pushed; deploy to be confirmed.
+**Phase:** Background jobs and Data integrity windows laid out again: ADR-043, merged to main; deploy to be confirmed.
 **Last updated:** 2026-12-22
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -20,6 +20,23 @@ Remove the tag once the user confirms or corrects each one.
 | `mcp-endpoint` | Read-only MCP server for Claude at `/mcp/<token>` | Live, 2026-12-19 |
 | `gilt-ladder` | Gilt ladder planner | Removed 2026-12-19 (ADR-005); `gilt_plans` table left in Postgres |
 
+## Settings windows (2026-12-22, ADR-043)
+- [x] Background jobs and Data integrity: state first, details folded, closing prices section removed
+- [x] User approved; merged to main 2026-12-22
+- [ ] Deploy
+
+## Valuation (2026-12-22, ADR-042)
+- [x] Valuation tab; the Value rank is P/B alone; multiples beside sector medians
+- [x] Pushed 2026-12-22
+- [ ] User checks a few companies against figures they trust
+
+## European filings (2026-12-22, `eu-filings`)
+- [x] Phase 0: Netherlands works, France works with the AMF database added, Norway stopped on its terms: `reviews/2026-12-22-eu-filings-phase0.md`
+- [x] User: build France and the Netherlands, leave Norway out
+- [x] Phase 1 built and checked live (ADR-041); 302 tests after merging main, none failing
+- [x] Merged to main 2026-12-22
+- [ ] Deploy, refresh the MCP connector, then add LVMH and ASML with add_company
+
 ## Data integrity (2026-12-22, ADR-040)
 - [x] Settings, Data integrity: live checks, price and filing coverage, Request missing data
 - [x] Gaps in one company's prices are now found (only wholly empty days were before)
@@ -30,9 +47,9 @@ Remove the tag once the user confirms or corrects each one.
 - [x] Size check between a company's reports; reader v4 (decimal points, split brackets, fullest table, no changes in equity)
 - [x] Tests: 270 pass with the database, 2 skipped
 - [x] v4 run on the real filings: 7 of 9 right (HSX, DIA wrong)
-- [x] Reader v5 (ADR-041): split roles, more role names, clip boxes, "looks incomplete" warning; 8 of 9 right (HSX wrong)
-- [x] Grades 1-3 per statement (ADR-042): on the page and in MCP `get_statement_grades`
-- [ ] Merge, deploy, then rebuild with v5 (saved statements checked 2026-12-22 were all v2)
+- [x] Reader v6 (ADR-044): split roles, more role names, clip boxes, "looks incomplete" warning; 8 of 9 right (HSX wrong)
+- [x] Grades 1-3 per statement (ADR-045): on the page and in MCP `get_statement_grades`
+- [ ] Merge, deploy, then rebuild with v6 (live v5 is a different, smaller change)
 - [ ] After the rebuild: run `get_statement_grades`, then decide on the LLM route for grades 2 and 3 (`save_statements` refuses ESEF links, `get_document` returns the reader's own output for them, factors read only ESEF rows)
 - [ ] Next: the 60 MB zip limit (37 filings), rows split by a hair's difference in baseline (SThree, Unite, GPE), footnotes read as lines, HSX's hidden tags
 

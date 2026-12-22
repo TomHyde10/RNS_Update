@@ -704,27 +704,47 @@ details.st .scroll { margin-bottom: 22px; }
 .feed-message { color: var(--muted); padding: 2rem 0.5rem; text-align: center; }
 .feed-error { color: var(--danger); }
 
-/* Statement builds panel (ADR-027) */
-.jobs-progress { width: 100%; height: 0.8rem; }
+/* Background jobs and Data integrity (ADR-043) */
+.primary { background: var(--claret); border-color: var(--claret); color: var(--panel); font-weight: 600; }
+.primary:hover { background: var(--claret); filter: brightness(1.1); }
+.primary:disabled { background: var(--claret); }
+.jobs-progress { display: block; width: 100%; height: 0.6rem; accent-color: var(--line); }
 /* The panel body scrolls inside the card; long error text and links wrap instead of spilling out. */
-#jobs { overflow-y: auto; min-height: 0; overflow-wrap: anywhere; }
-#integrity { overflow-y: auto; min-height: 0; overflow-wrap: anywhere; }
-.integrity-list { margin: 0; }
-.integrity-row { display: grid; grid-template-columns: 9rem 1fr; gap: 0.75rem; padding: 0.55rem 0; border-bottom: 1px solid var(--rule); }
-.integrity-row dt { color: var(--muted); }
-.integrity-row dd { margin: 0; }
-.integrity-row dd strong { margin-right: 0.35rem; }
-.integrity-bad { color: var(--danger); }
-.integrity-pct { font-weight: 600; }
-.integrity-gaps { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-.integrity-gaps th, .integrity-gaps td { padding: 0.35rem 0.75rem 0.35rem 0; text-align: left; border-bottom: 1px solid var(--rule); }
-.integrity-gaps th { white-space: nowrap; }
-.integrity-gaps :is(th, td):nth-child(2) { text-align: right; font-variant-numeric: tabular-nums; }
-.jobs-failed-heading { font-size: 0.9rem; margin: 1rem 0 0.3rem; }
-.jobs-failed { margin: 0; padding-left: 1.2rem; font-size: 0.85rem; }
-.jobs-failed li + li { margin-top: 0.5rem; }
-.jobs-error { display: block; color: var(--muted); }
-.jobs-controls { margin: 0 0 0.6rem; }
+#jobs, #integrity { overflow-y: auto; min-height: 0; overflow-wrap: anywhere; margin-top: 0.75rem; padding: 0 4px 4px 0; }
+:is(#jobs, #integrity) p { margin: 0.35rem 0; }
+:is(#jobs, #integrity) h3 { margin: 0; font-size: 0.95rem; font-weight: 650; }
+:is(#jobs, #integrity) h4 { margin: 0.9rem 0 0.3rem; font-size: 0.85rem; font-weight: 600; }
+.job + .job { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--rule); }
+.job-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.state { flex: none; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+.state::before { content: ""; display: inline-block; width: 0.55rem; height: 0.55rem; margin-right: 0.4rem; border-radius: 50%; background: var(--dot); }
+.state-ok { --dot: var(--up); }
+.state-busy { --dot: var(--line); }
+.state-warn { --dot: var(--c1); }
+.state-bad { --dot: var(--down); }
+.state-idle { --dot: var(--muted); }
+.job-facts { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; margin: 0.75rem 0 0; }
+.job-facts dt { color: var(--muted); font-size: 0.8rem; }
+.job-facts dd { margin: 0; }
+.side-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.65rem 0; border-top: 1px solid var(--rule); }
+.side-row strong { font-weight: 600; }
+.side-row > div { min-width: 0; }
+.side-row button { flex: none; }
+:is(#jobs, #integrity) .side-row div p { margin: 0.1rem 0 0; color: var(--muted); font-size: 0.85rem; }
+.job-facts + .side-row { margin-top: 0.9rem; }
+.job-now { border: 0; padding: 0.35rem 0; }
+.verdict { padding-bottom: 1rem; }
+:is(#jobs, #integrity) .integrity-ask { margin-top: 0.75rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
+.fold { border-top: 1px solid var(--rule); }
+.side-row + #jobs-failed { border-top: 0; padding-bottom: 0.4rem; }
+.fold summary { padding: 0.65rem 0; cursor: pointer; font-weight: 550; }
+#jobs-failed summary { padding: 0 0 0.4rem; color: var(--muted); font-size: 0.85rem; }
+.fold[open] { padding-bottom: 0.75rem; }
+.integrity-gaps { font-size: 0.85rem; }
+.integrity-gaps :is(th, td) { padding: 0.35rem 0.75rem 0.35rem 0; }
+.integrity-gaps :is(th, td):nth-child(3) { text-align: left; padding-left: 0.75rem; }
+.jobs-failed { margin: 0.35rem 0; padding-left: 1.2rem; font-size: 0.85rem; }
+.jobs-failed li + li { margin-top: 0.3rem; }
 
 /* ADR-031: the FCA refresh splash screen, above everything (overlays are z-index 100). */
 .refresh-splash {
@@ -801,8 +821,8 @@ details.st .scroll { margin-bottom: 22px; }
 
 /* Touch screens and phones: every control is at least 44px to tap (review 2026-12-21). */
 @media (max-width: 760px), (pointer: coarse) {
-  button, select, .find, .menu-item, .pop summary, .pop-menu label, .routine, .yoy, .rail a, .search-results a, .tabs a, .menus select, .pick select { min-height: 44px; }
-  .pop summary, .rail a, .search-results a, .tabs a, .mini { align-content: center; }
+  button, select, .find, .menu-item, .pop summary, .fold summary, .pop-menu label, .routine, .yoy, .rail a, .search-results a, .tabs a, .menus select, .pick select { min-height: 44px; }
+  .pop summary, .fold summary, .rail a, .search-results a, .tabs a, .mini { align-content: center; }
   .rail a, .search-results a { align-items: center; }
   .seg button, h1 .star, .remove-company, .history-company, .overlay-close { min-width: 44px; min-height: 44px; }
   .mini { min-height: 44px; }

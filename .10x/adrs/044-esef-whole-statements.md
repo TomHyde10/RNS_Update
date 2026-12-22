@@ -1,4 +1,4 @@
-# ADR-041: Read whole statements: split roles, clip boxes, and a warning when one looks cut short
+# ADR-044: Read whole statements: split roles, clip boxes, and a warning when one looks cut short
 
 **Status:** Proposed
 **Date:** 2026-12-22
@@ -10,7 +10,7 @@ of the lines it read matched. The larger fault was lines not read: of 507 saved 
 statement missing or cut to a few lines, 6 of them with no warning. `esef-eval.js` can't show this: it measures coverage
 against the role the reader picked, and the role was often the wrong one.
 
-## Decision (builder v5)
+## Decision (builder v6)
 1. **Roles.** Links with the same role are joined (some filers split a balance sheet over 5 to 12). Role names are tested
    without punctuation, with `Pnl` and `ProfitLoss` added. A balance sheet or cash flow with no role by name is the largest
    role holding total assets, or operating cash flow (Shell, Weir and CCEP file theirs under comprehensive income).

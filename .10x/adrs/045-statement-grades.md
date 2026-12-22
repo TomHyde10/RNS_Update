@@ -1,4 +1,4 @@
-# ADR-042: Grade each statement 1 to 3 by what the filing can check about itself
+# ADR-045: Grade each statement 1 to 3 by what the filing can check about itself
 
 **Status:** Proposed
 **Date:** 2026-12-22
@@ -16,7 +16,7 @@ comparatives); a misreading usually makes two of them disagree.
 3. New checks: results tagged with the opposite sign; results with the opposite sign in next year's report; a balance sheet
    that doesn't balance; one period split over two columns; footnotes read as lines.
 4. "Adds up 5 tagged items but only 4 are printed" doesn't lower the grade: if it matters, the sum is wrong too.
-5. Rows from a reader before v5 are ungraded: they haven't had every check.
+5. Rows from a reader before v6 are ungraded: they haven't had every check.
 
 ## Measured
 - 64 random filings (192 statements): 168 grade 1, 18 grade 2, 6 grade 3 (two files too large), before the split-column check

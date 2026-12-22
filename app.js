@@ -16,6 +16,8 @@ const THEME_OPTIONS = ['auto', 'light', 'dark'];
 const DAY_OPTIONS = [1, 7, 14, 30, 90, 180, 365, 730, 1825];
 const DEFAULT_DAYS = 30;
 const DEFAULT_COMPANY_DAYS = 365;
+// EU filings are annual and half-year reports only, so a shorter period is mostly empty.
+const DEFAULT_EU_DAYS = 365;
 // A company's own page loads all five years at once: its chart marks filings across them.
 const COMPANY_DAYS = 1825;
 // Rows drawn at a time; five years of filings is tens of thousands.
@@ -1086,7 +1088,7 @@ const decimalsOf = (v) => Math.min(2, (String(Math.abs(v)).split('.')[1] || '').
 const SCALE_WORDS = { 1: '', 1000: 'thousands', 1000000: 'millions', 1000000000: 'billions' };
 const CURRENCY_SIGNS = { GBP: '£', USD: '$', EUR: '€' };
 
-// ADR-042. No words for a statement built by an older reader: it isn't graded yet.
+// ADR-045. No words for a statement built by an older reader: it isn't graded yet.
 const GRADE_WORDS = { 1: ' <span class="st-grade">Checks passed</span>', 2: ' <span class="st-grade st-check">Needs checking</span>' };
 // One filing's three statements exactly as printed (ADR-024), with a picker for the filing.
 function statementsTable(stmts, pick) {
@@ -1160,9 +1162,9 @@ const SHORTLIST = 'Shortlist';
 const ALL_COMPANIES = 'All companies';
 const NO_SECTOR = 'No sector';
 const OWN_GROUP = 'my:'; // a group of the user's own, so one named "Energy" isn't taken for the sector
-const TABS = { overview: 'Overview', filings: 'Filings', financials: 'Financials', factors: 'Factors' };
+const TABS = { overview: 'Overview', filings: 'Filings', financials: 'Financials', valuation: 'Valuation', factors: 'Factors' };
 
-const state = { view: 'companies', trust: null, tab: 'overview', group: '', type: 'all', days: DEFAULT_DAYS, q: '' };
+const state = { view: 'companies', trust: null, tab: 'overview', market: '', group: '', type: 'all', days: DEFAULT_DAYS, q: '' };
 const feedData = { filings: [], meta: null, days: 0, loaded: false, error: null, loading: false };
 const historyData = { lei: null, filings: [], meta: null, loaded: false, error: null, loading: false };
 
@@ -1215,13 +1217,15 @@ function readStateFromUrl() {
   state.tab = !state.trust ? '' : TABS[params.get('tab')] ? params.get('tab') : type !== 'all' ? 'filings' : 'overview';
   state.type = state.view === 'filings' || state.tab === 'filings' ? type : 'all';
   state.group = state.view === 'companies' || state.view === 'filings' ? params.get('group') || '' : '';
-  state.days = parseDays(params.get('days'), state.trust ? DEFAULT_COMPANY_DAYS : loadSettings().days);
+  state.market = state.view === 'filings' && params.get('market') === 'eu' ? 'eu' : '';
+  state.days = parseDays(params.get('days'), state.trust ? DEFAULT_COMPANY_DAYS : state.market ? DEFAULT_EU_DAYS : loadSettings().days);
 }
 
-function pageHref({ trust, tab, view, group, type, days, q }) {
+function pageHref({ trust, tab, view, market, group, type, days, q }) {
   const params = new URLSearchParams();
   if (trust) params.set('trust', trust);
   else if (view === 'filings' || view === 'indices') params.set('view', view);
+  if (market && view === 'filings') params.set('market', market);
   if (trust && tab && tab !== 'overview') params.set('tab', tab);
   if (group && !trust) params.set('group', group);
   if (type && type !== 'all') params.set('type', type);
@@ -1501,12 +1505,15 @@ function filingMatches(f, q) {
     || lower(f.title).includes(q) || lower(f.category).includes(q) || lower(typeLabel(f.category)).includes(q);
 }
 
+const marketOf = (f) => (f.country && f.country !== 'GB' ? 'eu' : '');
 // The filings in the current view, for the page itself, the CSV and "Mark all as seen". `type` false: every type.
+// The Filings page shows UK or EU filings, never both.
 function visibleFilings({ type = true } = {}) {
   const since = Date.now() - state.days * 86400000;
   const q = lower(state.q.trim());
   const members = state.group ? new Set(loadWatchlist().filter((c) => inGroup(c, state.group)).map((c) => c.lei)) : null;
   return (state.trust ? historyData : feedData).filings.filter((f) => (!type || state.type === 'all' || typeOf(f.category) === state.type)
+    && (state.view !== 'filings' || marketOf(f) === state.market)
     && (state.view === 'companies' || !f.publishedAt || Date.parse(f.publishedAt) >= since)
     && (!members || members.has(f.lei))
     && (!q || filingMatches(f, q)));
@@ -1639,6 +1646,7 @@ const COLUMNS = {
   growth: rankColumn('growth', 'Growth'),
   momentum: rankColumn('momentum', 'Momentum'),
   earnings: rankColumn('earnings_momentum', 'Earnings momentum'),
+  pb: { label: 'P/B', value: (c) => factorRow(c).metrics.pb, cell: (c) => { const v = factorRow(c).metrics.pb; return v == null ? DASH : v.toFixed(1); } },
   pe: { label: 'P/E', value: (c) => factorRow(c).metrics.pe, cell: (c) => { const v = factorRow(c).metrics.pe; return v == null ? DASH : v.toFixed(1); } },
   return_1y: { label: '1-year return', value: (c) => factorRow(c).return_1y, cell: (c) => fraction(factorRow(c).return_1y) },
   return_5y: { label: '5-year return', value: (c) => factorRow(c).return_5y, cell: (c) => fraction(factorRow(c).return_5y) },
@@ -1647,7 +1655,7 @@ const COLUMNS = {
 };
 // Which columns each kind of group shows, which "More columns" adds, and which fit on a phone.
 const TABLES = {
-  sector: { cols: ['name', 'price', 'day', 'value', 'growth', 'momentum'], more: ['earnings', 'pe', 'return_1y', 'beta', 'latest'], phone: ['name', 'value', 'growth', 'momentum'], sort: 'momentum' },
+  sector: { cols: ['name', 'price', 'day', 'value', 'growth', 'momentum'], more: ['earnings', 'pb', 'pe', 'return_1y', 'beta', 'latest'], phone: ['name', 'value', 'growth', 'momentum'], sort: 'momentum' },
   returns: { cols: ['name', 'price', 'day', 'return_1y'], more: ['return_5y', 'beta', 'latest'], phone: ['name', 'price', 'return_1y'], sort: 'name' },
   plain: { cols: ['name', 'price', 'day', 'latest'], more: [], phone: ['name', 'price', 'day'], sort: 'name' },
 };
@@ -1801,8 +1809,8 @@ const routineBox = (f) => `<label class="routine"><input type="checkbox" data-ro
 const filingCount = (n) => `${n.toLocaleString()} filing${n === 1 ? '' : 's'}`;
 
 function renderFilings() {
-  const { group, type, days, q } = state;
-  const here = { view: 'filings', group, type, days, q };
+  const { market, group, type, days, q } = state;
+  const here = { view: 'filings', market, group, type, days, q };
   const visible = visibleFilings();
   const counts = {};
   const anyType = visibleFilings({ type: false });
@@ -1812,12 +1820,13 @@ function renderFilings() {
   const groups = [['', 'All groups'], [SHORTLIST, SHORTLIST], ...groupCounts().map(([id]) => [id, groupLabel(id)])];
   put('head', `<h1>Filings</h1><p id="status" aria-live="polite">${!feedData.loaded ? (feedData.error ? '' : 'Loading…') : `${filingCount(visible.length)}${unseen ? `, ${unseen} new` : ''}`}</p>${
     unseen ? '<button type="button" class="link" id="mark-seen">Mark all as seen</button>' : ''}
-    <div class="menus">${periodSelect(here)}<select data-go data-f="group" aria-label="Group">${groups.map(([id, label]) => `<option value="${escapeHtml(pageHref({ ...here, group: id }))}"${id === group ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>
+    <div class="menus"><select data-go data-f="market" aria-label="Market">${[['', 'UK filings'], ['eu', 'EU filings']].map(([id, label]) => `<option value="${escapeHtml(pageHref(id === market ? here : { view: 'filings', market: id, q }))}"${id === market ? ' selected' : ''}>${label}</option>`).join('')}</select>${periodSelect(here)}<select data-go data-f="group" aria-label="Group">${groups.map(([id, label]) => `<option value="${escapeHtml(pageHref({ ...here, group: id }))}"${id === group ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>
     <span class="phone">${routineBox('routine-phone')}</span></div>`);
-  const matching = q ? `<p class="note">Matching “${escapeHtml(q)}”. <a class="more" ${navLink({ ...here, q: '' }, 'id="clear-search"')}>Clear search</a></p>` : '';
+  const other = market ? '' : 'eu';
+  const matching = q ? `<p class="note">Matching “${escapeHtml(q)}”. <a class="more" ${navLink({ view: 'filings', market: other, q })}>Search ${other ? 'EU' : 'UK'} filings</a> <a class="more" ${navLink({ ...here, q: '' }, 'id="clear-search"')}>Clear search</a></p>` : '';
   if (feedData.error) put('body', retry('filings', feedData.error, 'feed'));
   else if (!feedData.loaded || (feedData.loading && feedData.days < feedDays())) put('body', '<p class="note">Loading filings…</p>');
-  else if (!visible.length) put('body', `${matching}<p class="note">No filings match in the ${escapeHtml(periodLabel(days))}. Choose another type or a longer period.</p>`);
+  else if (!visible.length) put('body', `${matching}<p class="note">No filings match in the ${escapeHtml(periodLabel(days))}. Choose another type or a longer period.${market ? ' To add a French or Dutch company, ask Claude.' : ''}</p>`);
   else put('body', matching + filingList(visible, false) + failedNote());
 }
 
@@ -1833,8 +1842,8 @@ function renderCompany() {
   const { years, statements, figures } = companyData;
   const parts = [years, statements, figures];
   const hasFinancials = parts.some((p) => (p.data || []).length || p.error);
-  const tabs = ['overview', 'filings', ...(hasFinancials ? ['financials'] : []), ...(company && kind === 'company' && Object.keys(factorRow(company).ranks).length ? ['factors'] : [])];
-  const waiting = { financials: parts.some((p) => p.loading), factors: factorData.loading }[state.tab];
+  const tabs = ['overview', 'filings', ...(hasFinancials ? ['financials'] : []), ...(company && kind === 'company' && MULTIPLES.some(([m]) => factorRow(company).metrics[m] !== undefined) ? ['valuation'] : []), ...(company && kind === 'company' && Object.keys(factorRow(company).ranks).length ? ['factors'] : [])];
+  const waiting = { financials: parts.some((p) => p.loading), valuation: factorData.loading, factors: factorData.loading }[state.tab];
   const tab = tabs.includes(state.tab) || waiting ? state.tab : 'overview';
   const ticker = tickerFor(lei);
   const price = priceByLei.get(lei);
@@ -1845,7 +1854,7 @@ function renderCompany() {
       <p class="sub">${ticker ? `${escapeHtml(ticker)}, ` : ''}${company ? `<a class="gl" ${navLink({ group: groupOf(company) })}>${escapeHtml(groupOf(company))}</a>${isCompanyEnabled(company) ? '' : ', paused'}` : 'not on your watchlist'}</p></div>
       ${price ? `<div class="price">${escapeHtml(formatClose(price))} <span>${percent(price.change_p)}</span><small>Close, ${escapeHtml(shortDate(price.date))}</small></div>` : ''}</div>
     <nav class="tabs" aria-label="Sections">${tabs.map((t) => `<a ${navLink({ trust: lei, tab: t }, `data-f="tab-${t}"`)}${t === tab ? ' aria-current="page"' : ''}>${TABS[t]}</a>`).join('')}</nav>`);
-  ({ overview: renderCompanyOverview, filings: renderCompanyFilings, financials: renderFinancials, factors: renderFactors })[tab](company, kind);
+  ({ overview: renderCompanyOverview, filings: renderCompanyFilings, financials: renderFinancials, valuation: renderValuation, factors: renderFactors })[tab](company, kind);
 }
 
 function keyFigures(company, kind) {
@@ -1970,10 +1979,55 @@ function renderFinancials(company, kind) {
     ${loading ? '<p class="note">Loading…</p>' : ''}</div>`);
 }
 
+// ---- Valuation (ADR-042) --------------------------------------------------------------------
+
+// Each multiple, its name, and the measure it's ranked by where that isn't itself.
+const MULTIPLES = [['pb', 'P/B', 'book_yield'], ['pe', 'P/E'], ['ev_ebitda', 'EV/EBITDA'], ['ev_ebita', 'EV/EBITA'], ['ev_ebit', 'EV/EBIT'], ['dividend_yield', 'Dividend yield']];
+const EV_MULTIPLES = ['ev_ebitda', 'ev_ebita', 'ev_ebit'];
+const plainRank = (v) => (v == null ? DASH : `<div class="rk${v >= 80 ? ' hi' : ''}"><span>${v}</span><i><b style="width:${v}%"></b></i></div>`);
+
+// The middle of a sector's meaningful figures; too few to say anything below five.
+function sectorMedian(sector, metric) {
+  const values = [...factorData.byLei.values()].filter((r) => r.kind !== 'trust' && r.sector === sector && r.metrics[metric] != null).map((r) => r.metrics[metric]).sort((a, b) => a - b);
+  return values.length < 5 ? null : (values[(values.length - 1) >> 1] + values[values.length >> 1]) / 2;
+}
+
+function renderValuation(company) {
+  const r = company && factorRow(company);
+  if (!r || !r.as_of) { put('body', '<p class="note">Loading…</p>'); return; }
+  const m = r.metrics;
+  const dates = r.as_of;
+  const financial = r.sector === 'Financials';
+  const show = (metric, v) => (metric === 'dividend_yield' ? `${(v * 100).toFixed(1)}%` : v.toFixed(1));
+  const money = (v) => { const [n, unit] = Math.abs(v) >= 1e9 ? [v / 1e9, 'bn'] : [v / 1e6, 'm']; return `${n < 0 ? '−' : ''}${CURRENCY_SIGNS[dates.currency] || `${escapeHtml(dates.currency)} `}${Math.abs(n).toFixed(unit === 'bn' ? 2 : 0)}${unit}`; };
+  const why = m.pb === null ? 'No score: equity is negative.' : 'No score: the report doesn’t give what P/B needs.';
+  const rows = MULTIPLES.filter(([k]) => !(financial && EV_MULTIPLES.includes(k)));
+  const notes = [
+    'The score is the P/B rank alone. Ranks run from 0 to 100; 100 is the cheapest, or the highest yield.',
+    (r.ranked_across || {}).value ? '* Ranked across every company: too few in this group.' : '',
+    rows.some(([k]) => m[k] === null) ? 'n/m: not meaningful, because of a loss or negative equity.' : '',
+    rows.some(([k]) => m[k] === undefined || sectorMedian(r.sector, k) === null) ? 'A dash: the report doesn’t give the figures, or too few in the sector do.' : '',
+    dates.statement ? `Annual report to ${escapeHtml(shortDate(dates.statement))}.` : '', dates.price ? `Close on ${escapeHtml(shortDate(dates.price))}.` : '',
+  ];
+  const method = [
+    financial ? 'Enterprise value isn’t used for financial companies: borrowing is their trade.' : 'EV is market value plus borrowings, leases and minority interests, less cash. Pension deficits are left out. Profits are as reported, one-offs included.',
+    r.sector === 'Real Estate' ? 'Operating profit can include changes in property values, which distorts the EV multiples.' : '',
+    m.dividend_yield != null ? 'Dividend yield uses dividends paid in the year, specials included.' : '',
+  ];
+  put('body', `<div class="narrow"><dl class="kf" id="valuation-score"><div><dt>Valuation score</dt><dd>${r.ranks.value == null ? '–' : `${r.ranks.value}${(r.ranked_across || {}).value ? '*' : ''}<small>out of 100</small>`}</dd></div>${m.market_value ? `<div><dt>Market value</dt><dd>${money(m.market_value)}</dd></div>` : ''}${m.enterprise_value ? `<div><dt>Enterprise value</dt><dd>${money(m.enterprise_value)}</dd></div>` : ''}</dl>
+    ${r.ranks.value == null ? `<p class="note">${why}</p>` : ''}
+    <table id="valuation"><thead><tr><th scope="col">Measure</th><th scope="col">${escapeHtml(displayName(company.lei))}</th><th scope="col">Sector median</th><th scope="col" class="lfc">Rank in ${escapeHtml(groupOf(company))}</th></tr></thead><tbody>${rows.map(([k, label, by]) => {
+    const median = sectorMedian(r.sector, k);
+    return `<tr><th scope="row">${label}</th><td>${m[k] === null ? '<span class="none">n/m</span>' : m[k] === undefined ? DASH : show(k, m[k])}</td><td>${median === null ? DASH : show(k, median)}</td><td class="lfc">${k === 'pb' ? rankCell(company, 'value') : plainRank((r.metric_ranks || {})[by || k])}</td></tr>`;
+  }).join('')}</tbody></table>
+    <p class="note">${notes.filter(Boolean).join(' ')}</p>
+    <details class="about"><summary>How these are worked out</summary><p class="note">${method.filter(Boolean).join(' ')}</p></details></div>`);
+}
+
 // ---- Factors -------------------------------------------------------------------------------
 
 const FACTOR_MEASURES = [
-  ['value', 'Value', [['earnings_yield', 'Earnings yield'], ['book_yield', 'Book value to price']]],
+  ['value', 'Value', [['book_yield', 'Book value to price']]],
   ['growth', 'Growth', [['eps_growth', 'EPS growth, one year'], ['revenue_growth', 'Revenue growth, one year'], ['eps_growth_3y', 'EPS growth a year, over three years']]],
   ['momentum', 'Momentum', [['return_12_1', '12-month return, less the latest month'], ['return_6m', 'Six-month return']]],
   ['earnings_momentum', 'Earnings momentum', [['eps_acceleration', 'Change in EPS growth rate'], ['results_reaction', 'Move on latest results, less the typical move']]],
@@ -1984,12 +2038,11 @@ function renderFactors(company) {
   const r = company && factorRow(company);
   if (!r || !Object.keys(r.ranks).length) { put('body', '<p class="note">Loading…</p>'); return; }
   const group = groupOf(company);
-  const rank = (v) => (v == null ? DASH : `<div class="rk${v >= 80 ? ' hi' : ''}"><span>${v}</span><i><b style="width:${v}%"></b></i></div>`);
   const { beta } = r;
   const dates = r.as_of || {};
   put('body', `<div class="narrow"><table id="factors"><thead><tr><th scope="col">Measure</th><th scope="col">${escapeHtml(displayName(company.lei))}</th><th scope="col" class="lfc">Rank in ${escapeHtml(group)}</th></tr></thead><tbody>${FACTOR_MEASURES.map(([factor, label, measures]) => {
     const got = measures.filter(([m]) => r.metrics[m] != null);
-    return got.length ? `<tr class="total"><th scope="row">${label}</th><td></td><td class="lfc">${rankCell(company, factor)}</td></tr>${got.map(([m, name]) => `<tr><th scope="row">${name}</th><td>${(r.metrics[m] * 100).toFixed(1).replace('-', '−')}%</td><td class="lfc">${rank((r.metric_ranks || {})[m])}</td></tr>`).join('')}` : '';
+    return got.length ? `<tr class="total"><th scope="row">${label}</th><td></td><td class="lfc">${rankCell(company, factor)}</td></tr>${got.map(([m, name]) => `<tr><th scope="row">${name}</th><td>${(r.metrics[m] * 100).toFixed(1).replace('-', '−')}%</td><td class="lfc">${plainRank((r.metric_ranks || {})[m])}</td></tr>`).join('')}` : '';
   }).join('')}</tbody></table>
     <p class="note">Ranks run from 0 to 100; 100 is the best.${Object.keys(r.ranked_across || {}).length ? ' * Ranked across every company: too few in this group.' : ''}${dates.statement ? ` Annual report to ${escapeHtml(shortDate(dates.statement))}.` : ''}${dates.price ? ` Close on ${escapeHtml(shortDate(dates.price))}.` : ''}</p>
     ${beta ? `<h2 class="sec">Beta against the <a class="gl" ${navLink({ view: 'indices' })}>FTSE All-Share</a></h2><dl class="kf" id="beta"><div><dt>Beta</dt><dd>${beta.raw.toFixed(2)}</dd></div><div><dt>Adjusted beta</dt><dd>${beta.adjusted.toFixed(2)}</dd></div><div><dt>Explained by index</dt><dd>${Math.round(beta.explained * 100)}%</dd></div></dl>${beta.explained < 0.2 ? `<p class="note">${ROUGH_BETA}</p>` : ''}` : ''}</div>`);
@@ -2015,7 +2068,7 @@ function renderIndices() {
   const n = data ? data.closes.length - 1 : -1;
   put('head', `<div class="chead"><h1>FTSE All-Share</h1>${n > 0 ? `<div class="price">${level(data.closes[n])} <span>${percent((data.closes[n] / data.closes[n - 1] - 1) * 100, 2)}</span><small>Close, ${escapeHtml(shortDate(data.dates[n]))}</small></div>` : ''}</div>`);
   if (data && n < 1) {
-    put('body', '<p class="note">There are no prices for the FTSE All-Share yet. Settings, Background jobs shows the latest update.</p>');
+    put('body', '<p class="note">There are no prices for the FTSE All-Share yet. Settings, Data integrity shows why if the last update failed.</p>');
     return;
   }
   put('body', '<section class="sheet" id="chart"></section><section id="betas"></section>');
@@ -2150,7 +2203,7 @@ function initControls() {
   main.addEventListener('change', (e) => {
     const { target } = e;
     if (target.matches('[data-go]')) {
-      if (state.view === 'filings' && target.dataset.f === 'period') saveSettings({ ...loadSettings(), days: Number(new URLSearchParams(target.value.split('?')[1]).get('days')) });
+      if (state.view === 'filings' && !state.market && target.dataset.f === 'period') saveSettings({ ...loadSettings(), days: Number(new URLSearchParams(target.value.split('?')[1]).get('days')) });
       navigate(target.value);
     } else if (target.matches('[data-routine]')) {
       localStorage.setItem(ROUTINE_KEY, target.checked ? '1' : '0');
@@ -2260,154 +2313,185 @@ const minutes = (a, b) => {
 };
 const companiesCount = (n) => `${n} ${n === 1 ? 'company' : 'companies'}`;
 
-// The FCA filing refresh (ADR-031): progress of a run, then the last and next.
-function refreshParts(warm, priceJob) {
-  if (!warm) return [];
-  const parts = ['<h3>FCA filing refresh</h3>'];
-  const r = warm.running;
+// What Background jobs and Data integrity share (ADR-043): a state, a row with its state or button on the right,
+// a list that is folded until asked for, and a redraw that keeps folds open and focus in place.
+const stateMark = (tone, word) => `<span class="state state-${tone}">${word}</span>`;
+const sideRow = (title, detail, side) => `<div class="side-row"><div><strong>${title}</strong>${detail ? `<p>${detail}</p>` : ''}</div>${side}</div>`;
+function fold(id, title, body) {
+  const old = document.getElementById(id);
+  return `<details class="fold" id="${id}"${old && old.open ? ' open' : ''}><summary id="${id}-summary">${title}</summary>${body}</details>`;
+}
+function redraw(el, html) {
+  const { id } = document.activeElement;
+  el.innerHTML = html;
+  const focused = id && document.getElementById(id);
+  if (focused) focused.focus({ preventScroll: true });
+}
+const progressBar = (done, total, label) => `<progress class="jobs-progress" max="${Math.max(1, total)}" value="${done}" aria-label="${label}"></progress>`;
+
+// One job: its state, what it is doing or last did, then when it runs. facts: [label, text], empty ones left out.
+function jobCard({ title, about, state, now, facts = [], rest = '' }) {
+  return `<section class="job"><div class="job-head"><h3>${title}</h3>${state}</div>
+    <p class="hint">${about}</p>${now}
+    <dl class="job-facts">${facts.filter(([, text]) => text).map(([label, text]) => `<div><dt>${label}</dt><dd>${escapeHtml(text)}</dd></div>`).join('')}</dl>${rest}</section>`;
+}
+const lastRun = (last) => last && `${jobTime(last.started)}, took ${minutes(last.started, last.finished)}`;
+
+// The FCA filing refresh (ADR-031).
+function refreshCard({ running: r, last, next }) {
+  let state = next ? stateMark('idle', 'Waiting') : stateMark('idle', 'Off');
+  let now = '<p>No run since the server started.</p>';
   if (r) {
-    parts.push(`<p><strong>Now:</strong> Running · started ${escapeHtml(jobTime(r.started))}</p>
-      <progress class="jobs-progress" max="${r.companies}" value="${r.done}" aria-label="Companies refreshed">${r.companies ? Math.round((r.done / r.companies) * 100) : 0}%</progress>
-      <p>${r.step === 'prices' ? `Updating prices: ${r.done} of ${r.companies} requests` : `${r.done} of ${r.companies} companies refreshed`} · ${r.failed} failed</p>`);
-  } else {
-    parts.push('<p><strong>Now:</strong> Idle</p>');
+    state = stateMark('busy', 'Running');
+    now = `<p>${r.step === 'prices' ? `Updating prices: ${r.done} of ${r.companies} requests` : `${r.done} of ${companiesCount(r.companies)} refreshed`}${r.failed ? ` · ${r.failed} failed` : ''}</p>
+      ${progressBar(r.done, r.companies, r.step === 'prices' ? 'Price requests done' : 'Companies refreshed')}`;
+  } else if (last) {
+    state = last.failed ? stateMark('bad', `${last.failed} failed`) : stateMark('ok', 'Up to date');
+    now = `<p>${last.failed ? `${last.companies - last.failed} of ${companiesCount(last.companies)} refreshed. The rest failed:` : `${companiesCount(last.companies)} refreshed, none failed.`}</p>`;
+    // Why companies failed, most common reason first.
+    const reasons = Object.entries(last.errors || {}).sort((a, b) => b[1] - a[1]);
+    if (reasons.length) now += `<ul class="jobs-failed">${reasons.map(([reason, n]) => `<li>${companiesCount(n)}: ${escapeHtml(reason)}</li>`).join('')}</ul>`;
   }
-  if (warm.next) parts.push(`<p><strong>Next run:</strong> ${escapeHtml(jobTime(warm.next))}</p>`);
-  if (warm.last) parts.push(`<p><strong>Last run:</strong> ${escapeHtml(jobTime(warm.last.started))} · ${companiesCount(warm.last.companies)} · ${warm.last.failed} failed · ${minutes(warm.last.started, warm.last.finished)}</p>`);
-  // Why companies failed, most common reason first.
-  const reasons = Object.entries((warm.last && warm.last.errors) || {}).sort((a, b) => b[1] - a[1]);
-  if (reasons.length) {
-    parts.push(`<ul class="jobs-failed">${reasons.map(([reason, n]) => `<li>${companiesCount(n)}<span class="jobs-error">${escapeHtml(reason)}</span></li>`).join('')}</ul>`);
-  }
-  parts.push(...priceParts(priceJob), '<h3>Statement builds</h3>');
-  return parts;
+  return jobCard({
+    title: 'FCA filing refresh',
+    about: 'Looks for new filings at startup, and at 07:15 and 13:15 UK on weekdays.',
+    state, now,
+    facts: [r ? ['Started', jobTime(r.started)] : ['Last run', lastRun(last)], ['Next run', jobTime(next)]],
+  });
 }
 
-// Closing prices from EODHD (ADR-034): brought up to date after each filing refresh.
-function priceParts(job) {
-  if (!job) return [];
-  const parts = ['<h3>Closing prices</h3>'];
-  if (!job.enabled) return [...parts, '<p>Off: needs EODHD_API_KEY and the database.</p>'];
-  if (job.running) parts.push(`<p><strong>Now:</strong> Updating · started ${escapeHtml(jobTime(job.running.started))}</p>`);
-  const cov = job.coverage;
-  if (cov) {
-    parts.push(`<p><strong>Coverage:</strong> ${cov.withHistory} of ${companiesCount(cov.companies)} have prices${cov.from && cov.to ? ` from ${escapeHtml(shortDate(cov.from))} to ${escapeHtml(shortDate(cov.to))}` : ''}${
-      cov.noData.length ? ` · no prices on EODHD: ${escapeHtml(cov.noData.join(', '))}` : ''}</p>`);
+// Failed reports under each reason, most common first.
+function failedReports(failed) {
+  const byError = new Map();
+  for (const f of failed) (byError.get(f.error) || byError.set(f.error, []).get(f.error)).push(f);
+  return [...byError].sort((a, b) => b[1].length - a[1].length).map(([error, list]) => `<h4>${escapeHtml(error)} (${list.length})</h4><ul class="jobs-failed">${list.map((f) => {
+    const href = safeHref(f.url);
+    return `<li>${escapeHtml(f.name)}${f.period_end ? `, annual to ${escapeHtml(shortDate(f.period_end))}` : ''}${href ? ` · <a class="link" href="${escapeHtml(href)}" target="_blank" rel="noopener">Filing</a>` : ''}</li>`;
+  }).join('')}</ul>`).join('');
+}
+
+// The ESEF statement builds (ADR-027).
+function buildsCard({ enabled, esef }) {
+  const title = 'Statement builds';
+  const about = 'Reads the figures from annual reports (ESEF) at startup, and at 02:30 UK each night.';
+  if (!enabled) return jobCard({ title, about, state: stateMark('idle', 'Off'), now: '<p>Needs the database (DATABASE_URL).</p>' });
+  const { running: r, last, next, failed, paused, builder } = esef;
+  const outdated = builder ? builder.outdated : 0;
+  let state;
+  if (paused) state = stateMark('warn', r && r.busy ? 'Pausing' : 'Paused');
+  else if (r) state = stateMark('busy', 'Running');
+  else if (failed.length) state = stateMark('bad', `${failed.length} failed`);
+  else state = outdated ? stateMark('warn', 'Rebuild needed') : stateMark('ok', 'Up to date');
+
+  const toggle = `<button type="button" id="jobs-pause"${paused ? ' class="primary"' : ''} data-action="${paused ? 'resume' : 'pause'}">${paused ? 'Resume' : 'Pause'}</button>`;
+  const cur = r && r.current;
+  const report = cur ? `${escapeHtml(cur.name)}${cur.period_end ? `, annual to ${escapeHtml(shortDate(cur.period_end))}` : ''}` : '';
+  let doing;
+  if (paused) doing = r && r.busy ? `Finishing ${report}, then pausing.` : 'Nothing is built until you resume.';
+  else if (r) doing = report ? `Building ${report}` : 'Starting…';
+  else doing = last ? `The last run built ${last.built} report${last.built === 1 ? '' : 's'}; ${last.failed || 'none'} failed.` : 'No run since the server started.';
+  const now = `<div class="side-row job-now"><p>${doing}</p>${toggle}</div>${r ? `${progressBar(r.done, r.companies, 'Companies done')}
+    <p class="hint">${r.done} of ${companiesCount(r.companies)} done · ${r.built} built · ${r.failed} failed</p>` : ''}`;
+
+  // Retry and rebuild start a run, so they wait while one is going (ADR-030).
+  const busy = r ? ' disabled' : '';
+  let rest = '';
+  if (failed.length) {
+    rest += sideRow(`${failed.length} report${failed.length === 1 ? '' : 's'} couldn't be built`, '', `<button type="button" id="jobs-retry" data-action="retry-failed"${busy}>Retry failed</button>`)
+      + fold('jobs-failed', 'Which reports, and why', failedReports(failed));
   }
-  const idx = cov && cov.index;
-  if (idx && idx.withHistory) parts.push(`<p><strong>FTSE All-Share:</strong> ${escapeHtml(shortDate(idx.from))} to ${escapeHtml(shortDate(idx.to))}</p>`);
-  if (job.indexError) parts.push(`<p><strong>FTSE All-Share:</strong> <span class="jobs-error">couldn't be updated: ${escapeHtml(job.indexError)}</span></p>`);
-  const last = job.last;
-  if (!last) return [...parts, job.running ? '' : '<p>No update yet: runs after the next filing refresh.</p>'];
-  const days = last.days.length > 3 ? `${last.days.length} days filled` : last.days.length ? `days ${last.days.map(shortDate).join(', ')}` : '';
-  const did = last.upToDate ? 'already up to date' : [`${last.saved.toLocaleString()} closes saved`, days, last.backfilled && `${last.backfilled} backfilled`, last.splits && `${last.splits} splits`].filter(Boolean).join(' · ');
-  parts.push(`<p><strong>Last update:</strong> ${escapeHtml(jobTime(last.started))} (${escapeHtml(last.trigger)}) · ${did} · ${last.calls} API call${last.calls === 1 ? '' : 's'}</p>`);
-  if (last.notListed.length) parts.push(`<p>Not on EODHD's London list: ${escapeHtml(last.notListed.join(', '))}</p>`);
-  if (last.unusual.length) parts.push(`<p>Matched a non-share listing (check the ticker): ${escapeHtml(last.unusual.join(', '))}</p>`);
-  if (last.errors.length) parts.push(`<ul class="jobs-failed">${last.errors.map((e) => `<li><span class="jobs-error">${escapeHtml(e)}</span></li>`).join('')}</ul>`);
-  return parts;
+  if (outdated) {
+    rest += sideRow(`${outdated.toLocaleString()} statement${outdated === 1 ? '' : 's'} from an older version`,
+      `The oldest used v${builder.oldest}; the current version is v${builder.version}.${r && /rebuild$/.test(r.trigger) ? ' This run rebuilds them.' : ''}`,
+      `<button type="button" id="jobs-rebuild" data-action="rebuild-outdated"${busy}>Rebuild with v${builder.version}</button>`);
+  }
+  if (rest && r) rest += `<p class="hint">${failed.length && outdated ? 'Retry and rebuild are' : failed.length ? 'Retry is' : 'Rebuild is'} available once this run has finished.</p>`;
+  return jobCard({
+    title, about, state, now, rest,
+    facts: [r ? ['Started', jobTime(r.started)] : ['Last run', lastRun(last)], ['Next run', next && `${jobTime(next)}${paused ? ', if resumed' : ''}`]],
+  });
 }
 
 function renderJobs(data) {
-  const el = document.getElementById('jobs');
-  const parts = refreshParts(data.refresh, data.prices);
-  if (!data.enabled) { el.innerHTML = `${parts.join('')}<p>Statement builds need the database (DATABASE_URL).</p>`; return; }
-  const { running, last, next, failed, paused, builder } = data.esef;
-  const now = paused ? (running && running.busy ? 'Pausing after this filing…' : 'Paused') : running ? 'Running' : 'Idle';
-  // Retry and rebuild start a run, so they wait while one is going (ADR-030).
-  const busy = running ? ' disabled title="A build is running"' : '';
-  parts.push(`<p class="jobs-controls"><button type="button" id="jobs-pause" data-action="${paused ? 'resume' : 'pause'}">${paused ? 'Resume' : 'Pause'}</button>${
-    failed.length ? ` <button type="button" id="jobs-retry" data-action="retry-failed"${busy}>Retry failed (${failed.length})</button>` : ''}</p>`);
-  if (builder) {
-    parts.push(`<p><strong>Builder:</strong> v${builder.version}${builder.outdated
-      ? ` · ${builder.outdated} statement${builder.outdated === 1 ? '' : 's'} built by an older version (from v${builder.oldest}) <button type="button" id="jobs-rebuild" data-action="rebuild-outdated"${busy}>Rebuild with v${builder.version}</button>`
-      : failed.length ? ` · up to date apart from ${failed.length} failed (below)` : ' · all ESEF statements are up to date'}</p>`);
-  }
-  if (running) {
-    const pct = running.companies ? Math.round((running.done / running.companies) * 100) : 0;
-    const cur = running.current;
-    parts.push(`<p><strong>Now:</strong> ${now} · ${escapeHtml(running.trigger)} · started ${escapeHtml(jobTime(running.started))}</p>
-      <progress class="jobs-progress" max="${running.companies}" value="${running.done}" aria-label="Companies done">${pct}%</progress>
-      <p>${running.done} of ${running.companies} companies${cur ? ` · building ${escapeHtml(cur.name)}${cur.period_end ? ` (annual to ${escapeHtml(shortDate(cur.period_end))})` : ''}` : ''}</p>
-      <p>${running.built} filings built · ${running.failed} failed</p>`);
-  } else {
-    parts.push(`<p><strong>Now:</strong> ${now}${paused ? ' · the next run waits until you resume' : ''}</p>`);
-  }
-  if (next) parts.push(`<p><strong>Next run:</strong> ${escapeHtml(jobTime(next))}</p>`);
-  if (last) parts.push(`<p><strong>Last run:</strong> ${escapeHtml(jobTime(last.started))} (${escapeHtml(last.trigger)}) · ${companiesCount(last.companies)} · ${last.built} built · ${last.failed} failed · ${minutes(last.started, last.finished)}</p>`);
-  if (failed.length) {
-    parts.push(`<h3 class="jobs-failed-heading">Failed</h3><ul class="jobs-failed">${failed.map((f) =>
-      `<li>${escapeHtml(f.name)}${f.period_end ? ` · annual to ${escapeHtml(shortDate(f.period_end))}` : ''}${safeHref(f.url) ? ` · <a href="${escapeHtml(safeHref(f.url))}" target="_blank" rel="noopener">filing</a>` : ''}<span class="jobs-error">${escapeHtml(f.error)}</span></li>`).join('')}</ul>`);
-  }
-  el.innerHTML = parts.join('');
+  redraw(document.getElementById('jobs'), refreshCard(data.refresh) + buildsCard(data));
 }
 
 // Data integrity (ADR-040): live checks, how complete the stored data is, and a button that requests what is missing.
 const REQUEST_TRIGGER = 'missing data'; // lib/integrity.js: this run doesn't bring up the splash screen
 const listNames = (names) => escapeHtml(names.slice(0, 10).join(', ')) + (names.length > 10 ? ` and ${names.length - 10} more` : '');
 function integrityRow(label, ok, text, bad = 'Problem') {
-  const word = ok === null ? 'Off' : ok ? 'OK' : bad;
-  return `<div class="integrity-row"><dt>${label}</dt><dd><strong class="${ok === false ? 'integrity-bad' : ''}">${word}</strong> ${text}</dd></div>`;
+  return sideRow(label, text, ok === null ? stateMark('idle', 'Off') : ok ? stateMark('ok', 'OK') : stateMark(bad === 'Incomplete' ? 'warn' : 'bad', bad));
 }
 function reachRow(label, check, ready, off = '') {
   if (!check) return integrityRow(label, null, off);
   return integrityRow(label, check.ok, check.ok ? `Answered in ${(check.ms / 1000).toFixed(1)} s. ${ready}` : `Can't be used now: ${escapeHtml(check.error)}`);
 }
 function requestProgress(r) {
-  return `<p>${r.step === 'prices' ? `Requesting prices: ${r.done} of ${r.companies} requests` : `Refreshing filings: ${r.done} of ${r.companies} companies`}</p>
-    <progress class="jobs-progress" max="${Math.max(1, r.companies)}" value="${r.done}" aria-label="Requests done"></progress>`;
+  return `<p>${r.step === 'prices' ? `Requesting prices: ${r.done} of ${r.companies} requests` : `Refreshing filings: ${r.done} of ${companiesCount(r.companies)}`}</p>
+    ${progressBar(r.done, r.companies, 'Requests done')}`;
 }
 function lastRequestText(last) {
   if (!last) return '';
   const f = last.filings;
   const p = last.prices;
   const errors = [...Object.keys((f && f.errors) || {}), ...((p && p.errors) || [])];
-  return `<p><strong>Last request:</strong> ${escapeHtml(jobTime(last.started))}${f ? ` · filings refreshed for ${f.companies - f.failed} of ${companiesCount(f.companies)}` : ''}${
-    p ? ` · ${p.saved.toLocaleString()} close${p.saved === 1 ? '' : 's'} saved · ${p.unavailable.toLocaleString()} not available · ${p.calls} API call${p.calls === 1 ? '' : 's'}` : ''}</p>${
-    errors.length ? `<ul class="jobs-failed">${errors.map((e) => `<li><span class="jobs-error">${escapeHtml(e)}</span></li>`).join('')}</ul>` : ''}`;
+  return `<p class="hint">Last request ${escapeHtml(jobTime(last.started))}${f ? ` · filings refreshed for ${f.companies - f.failed} of ${companiesCount(f.companies)}` : ''}${
+    p ? ` · ${p.saved.toLocaleString()} close${p.saved === 1 ? '' : 's'} saved · ${p.unavailable.toLocaleString()} not available` : ''}</p>${
+    errors.length ? `<ul class="jobs-failed">${errors.map((e) => `<li>${escapeHtml(e)}</li>`).join('')}</ul>` : ''}`;
 }
+// The answer first (is anything missing, and the button for it), then each check, then the lists behind them.
 function renderIntegrity({ checks, filings, prices, statementsFailed, running, last }) {
+  const pricesOk = !prices || !(prices.missing || prices.unfetched.length || prices.notListed.length || prices.noTicker.length);
+  const allOk = checks.fca.ok && (!checks.prices || checks.prices.ok) && !filings.missing.length && pricesOk && !statementsFailed && !(prices && prices.indexError);
+  const needed = filings.missing.length || (prices && prices.calls);
+  let verdict;
+  if (running) {
+    verdict = `<h3>${running.trigger === REQUEST_TRIGGER ? 'Requesting missing data' : 'An update is running'}</h3><div id="integrity-progress">${requestProgress(running)}</div>`;
+  } else if (needed) {
+    const missing = [
+      prices && prices.missing && `${prices.missing.toLocaleString()} closing price${prices.missing === 1 ? '' : 's'} across ${companiesCount(prices.gaps.length)}`,
+      prices && prices.unfetched.length && `the price history of ${companiesCount(prices.unfetched.length)}`,
+      filings.missing.length && `filings for ${companiesCount(filings.missing.length)}`,
+    ].filter(Boolean);
+    verdict = `<h3>Some data is missing</h3>${missing.length ? `<ul class="jobs-failed">${missing.map((m) => `<li>${m}</li>`).join('')}</ul>` : ''}
+      <p class="integrity-ask"><button type="button" class="primary" id="integrity-request">Request missing data</button>${prices && prices.calls ? ` <span class="hint">Uses about ${prices.calls.toLocaleString()} EODHD calls</span>` : ''}</p>`;
+  } else {
+    verdict = `<h3>${allOk ? 'Everything is up to date' : 'Nothing to request'}</h3>${allOk ? '' : '<p>The checks marked below need a look.</p>'}`;
+  }
   const rows = [
-    reachRow('FCA filings', checks.fca, filings.refreshed ? `Last refreshed ${escapeHtml(jobTime(filings.refreshed))}.` : ''),
-    reachRow('Price feed', checks.prices, '', 'Needs EODHD_API_KEY and the database.'),
     integrityRow('Filings stored', !filings.missing.length, `${filings.companies - filings.missing.length} of ${companiesCount(filings.companies)} up to date`, 'Incomplete'),
   ];
   if (prices) {
-    rows.push(integrityRow('Prices stored', !(prices.missing || prices.unfetched.length || prices.notListed.length || prices.noTicker.length), prices.pct === null ? 'None yet'
-      : `<span class="integrity-pct">${prices.pct}%</span> of historical dates: ${prices.stored.toLocaleString()} of ${prices.expected.toLocaleString()} closes since ${escapeHtml(shortDate(prices.from))}`, 'Incomplete'));
+    rows.push(integrityRow('Prices stored', pricesOk, prices.pct === null ? 'None yet'
+      : `${prices.pct}% of closing prices since ${escapeHtml(shortDate(prices.from))}`, 'Incomplete'));
   }
-  rows.push(integrityRow('Statement builds', !statementsFailed, statementsFailed ? `${statementsFailed} failed: see Background jobs` : 'None failed'));
-  const parts = [`<dl class="integrity-list">${rows.join('')}</dl>`, '<h3>Missing data</h3>'];
-  if (prices && prices.missing) parts.push(`<p>${prices.missing.toLocaleString()} closes are missing, across ${companiesCount(prices.gaps.length)}.</p>`);
-  if (prices && prices.unfetched.length) parts.push(`<p>Price history not fetched yet: ${listNames(prices.unfetched)}</p>`);
+  rows.push(
+    integrityRow('Statement builds', !statementsFailed, statementsFailed ? `${statementsFailed} failed. Settings, Background jobs lists them.` : 'None failed'),
+    reachRow('FCA connection', checks.fca, filings.refreshed ? `Last refreshed ${escapeHtml(jobTime(filings.refreshed))}.` : ''),
+    reachRow('Price feed connection', checks.prices, '', 'Needs EODHD_API_KEY and the database.'),
+  );
+  if (prices && prices.indexError) rows.push(integrityRow('FTSE All-Share', false, `Couldn't be updated: ${escapeHtml(prices.indexError)}`));
+
+  const lists = [];
   if (filings.missing.length) {
-    parts.push(`<p>Filings to refresh:</p><ul class="jobs-failed">${filings.missing.slice(0, 10).map((c) => `<li>${escapeHtml(c.name)}: ${escapeHtml(c.reason)}</li>`).join('')}${
-      filings.missing.length > 10 ? `<li>and ${filings.missing.length - 10} more</li>` : ''}</ul>`);
+    lists.push(fold('integrity-filings', `Filings to refresh (${filings.missing.length})`, `<ul class="jobs-failed">${filings.missing.map((c) => `<li>${escapeHtml(c.name)}: ${escapeHtml(c.reason)}</li>`).join('')}</ul>`));
   }
-  const needed = filings.missing.length || (prices && prices.calls);
-  if (running) {
-    parts.push(`<div id="integrity-progress">${requestProgress(running)}</div>`);
-  } else if (needed) {
-    const cost = [filings.missing.length && `filings for ${companiesCount(filings.missing.length)}`, prices && prices.calls && `about ${prices.calls.toLocaleString()} EODHD calls`].filter(Boolean).join(' and ');
-    parts.push(`<p class="jobs-controls"><button type="button" id="integrity-request">Request missing data</button> <span class="hint">Uses ${cost}</span></p>`);
-  } else {
-    parts.push('<p>Nothing to request.</p>');
-  }
-  parts.push(lastRequestText(last));
   if (prices) {
     if (prices.gaps.length) {
-      parts.push(`<h3>Most gaps in prices</h3><table class="integrity-gaps"><thead><tr><th scope="col">Company</th><th scope="col">Missing</th><th scope="col">Between</th></tr></thead><tbody>${
-        prices.gaps.slice(0, 10).map((g) => `<tr><td>${escapeHtml(g.name)}</td><td>${g.missing.toLocaleString()}</td><td>${escapeHtml(g.from === g.to ? shortDate(g.from) : `${shortDate(g.from)} and ${shortDate(g.to)}`)}</td></tr>`).join('')}</tbody></table>`);
+      lists.push(fold('integrity-prices', `Price gaps by company (${prices.gaps.length})`, `<table class="integrity-gaps"><thead><tr><th scope="col">Company</th><th scope="col">Missing</th><th scope="col">Between</th></tr></thead><tbody>${
+        prices.gaps.map((g) => `<tr><td>${escapeHtml(g.name)}</td><td>${g.missing.toLocaleString()}</td><td>${escapeHtml(g.from === g.to ? shortDate(g.from) : `${shortDate(g.from)} and ${shortDate(g.to)}`)}</td></tr>`).join('')}</tbody></table>`));
     }
+    if (prices.unfetched.length) lists.push(fold('integrity-unfetched', `Price history not fetched yet (${prices.unfetched.length})`, `<p>${escapeHtml(prices.unfetched.join(', '))}</p>`));
     const cant = [
-      prices.unavailable && `<li>${prices.unavailable.toLocaleString()} closes EODHD doesn't have, such as days a share was suspended. They count against the percentage.</li>`,
-      prices.noData.length && `<li>No prices on EODHD: ${listNames(prices.noData)}</li>`,
       prices.notListed.length && `<li>Not on EODHD's London list (check the ticker): ${listNames(prices.notListed)}</li>`,
+      prices.unusual.length && `<li>Matched a listing that isn't a share (check the ticker): ${listNames(prices.unusual)}</li>`,
       prices.noTicker.length && `<li>No ticker, so no prices: ${listNames(prices.noTicker)}</li>`,
+      prices.noData.length && `<li>No prices on EODHD: ${listNames(prices.noData)}</li>`,
+      prices.unavailable && `<li>${prices.unavailable.toLocaleString()} closes EODHD doesn't have, such as days a share was suspended. They count against the percentage.</li>`,
     ].filter(Boolean);
-    if (cant.length) parts.push(`<h3>Can't be requested</h3><ul class="jobs-failed">${cant.join('')}</ul>`);
+    if (cant.length) lists.push(fold('integrity-cant', "What a request can't fix", `<ul class="jobs-failed">${cant.join('')}</ul>`));
   }
-  document.getElementById('integrity').innerHTML = parts.join('');
+  redraw(document.getElementById('integrity'), `<section class="verdict">${verdict}${lastRequestText(last)}</section>${rows.join('')}${lists.join('')}`);
 }
 
 // While an update runs, its progress is read from /api/refresh; the full report is read again when it ends.

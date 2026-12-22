@@ -210,6 +210,13 @@ ${tr(['Profit for the year', `&minus;${fact('ProfitLoss', 'c1', '5.0')}`, fact('
     assert.deepEqual(find('Profit for the year').values, [-5, 36]);
     assert.deepEqual(find('Revenue').values, [100, 90]);
   });
+
+  it('takes the period from the latest column when the oldest year is printed first (ASML 2025)', () => {
+    const swapped = report.replace(/contextRef="c1"/g, 'contextRef="cx"').replace(/contextRef="c2"/g, 'contextRef="c1"').replace(/contextRef="cx"/g, 'contextRef="c2"');
+    const b = buildStatements(swapped, incomeLinks);
+    assert.equal(b.statements.income.columns[0].period_end, '2024-12-31');
+    assert.equal(b.period_end, '2025-12-31');
+  });
 });
 
 // ADR-039: faults found by comparing saved statements with 41 printed reports, on made-up tables with the printed values.

@@ -86,7 +86,7 @@ describe('checkSizes', () => {
   });
 });
 
-// ADR-042.
+// ADR-045.
 describe('checkContent', () => {
   const sheet = (...lines) => ({ columns: [{ label: 'At 2025-12-31' }], lines: lines.map(([label, v, concept]) => ({ label, kind: 'line', values: [v], concept: concept && `ifrs-full:${concept}` })) });
 
@@ -112,7 +112,7 @@ describe('checkContent', () => {
 });
 
 describe('gradeStatements', () => {
-  const row = (extra) => ({ source: 'esef', builder_version: 5, statements: { income: {}, balance: {} }, warnings: [], ...extra });
+  const row = (extra) => ({ source: 'esef', builder_version: 6, statements: { income: {}, balance: {} }, warnings: [], ...extra });
   const grades = (r) => Object.values(gradeStatements(r)).map((g) => g.grade);
 
   it('grades each statement on its own warnings; one that is missing is 3', () => {
@@ -124,7 +124,7 @@ describe('gradeStatements', () => {
 
   it('ignores untagged parts of a total, and leaves rows from an older reader ungraded', () => {
     assert.equal(grades(row({ warnings: ['Income statement: "Total" adds up 5 tagged items but only 4 are printed lines.'] }))[0], 1);
-    assert.deepEqual(grades(row({ builder_version: 4 })), [null, null, null]);
+    assert.deepEqual(grades(row({ builder_version: 5 })), [null, null, null]);
     assert.equal(grades(row({ source: 'claude', builder_version: null }))[0], 1);
   });
 });
