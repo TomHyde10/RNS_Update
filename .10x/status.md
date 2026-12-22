@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Data integrity window (`data-integrity`): ADR-040, built, tested and pushed; deploy to be confirmed.
+**Phase:** Background jobs and Data integrity windows laid out again: ADR-042, on branch `claude/quirky-gates-l3tlas`.
 **Last updated:** 2026-12-22
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -19,6 +19,10 @@ Remove the tag once the user confirms or corrects each one.
 | `ticker-sidebar` | Ticker-only sidebar, feed fills width (supersedes ADR-016 cap) | Built + verified; on main, awaiting deploy |
 | `mcp-endpoint` | Read-only MCP server for Claude at `/mcp/<token>` | Live, 2026-12-19 |
 | `gilt-ladder` | Gilt ladder planner | Removed 2026-12-19 (ADR-005); `gilt_plans` table left in Postgres |
+
+## Settings windows (2026-12-22, ADR-042)
+- [x] Background jobs and Data integrity: state first, details folded, closing prices section removed
+- [ ] User reviews, then merge and deploy
 
 ## European filings (2026-12-22, `eu-filings`)
 - [x] Phase 0: Netherlands works, France works with the AMF database added, Norway stopped on its terms: `reviews/2026-12-22-eu-filings-phase0.md`

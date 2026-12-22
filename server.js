@@ -382,10 +382,9 @@ async function handleRequest(req, res) {
   // Progress of the ESEF statement builds (ADR-027), for the menu's "Statement builds" panel.
   if (parsed.pathname === '/api/jobs' && req.method === 'GET') {
     const { running, last, paused } = backgroundJobs.esefStatus;
-    const { failed, outdated, coverage } = await jobsDetails();
+    const { failed, outdated } = await jobsDetails();
     sendJson(req, res, 200, {
       refresh: refreshState(),
-      prices: { enabled: prices.enabled(), running: prices.status.running, last: prices.status.last, indexError: prices.status.indexError, coverage },
       enabled: Boolean(statementsStore.enabled && esefSchedule),
       esef: {
         running, last, failed, paused, next: esefSchedule && esefSchedule.next,
@@ -1040,12 +1039,12 @@ function refreshState() {
     || (p && { step: 'prices', trigger: p.trigger, started: p.started, companies: p.total, done: p.done, failed: p.errors.length });
   return { ...backgroundJobs.refreshStatus, running, next: refreshSchedule ? refreshSchedule.next : null };
 }
-// The panel polls every 3 seconds; the build log, outdated statements and price coverage change only when a run
+// The panel polls every 3 seconds; the build log and outdated statements change only when a run
 // finishes, a filing fails or the panel acts, so they are read again then, or after 30 seconds.
 let jobsCache = null;
 function jobsDetails() {
   const e = backgroundJobs.esefStatus;
-  const key = [e.last && e.last.finished, e.running && e.running.failed, e.running && e.running.built, prices.status.last && prices.status.last.finished].join('|');
+  const key = [e.last && e.last.finished, e.running && e.running.failed, e.running && e.running.built].join('|');
   if (jobsCache && jobsCache.key === key && Date.now() - jobsCache.at < 30 * 1000) return jobsCache.value;
   const value = (async () => {
     let failed = [];
@@ -1059,14 +1058,7 @@ function jobsDetails() {
       }
       try { outdated = await statementsStore.outdated(BUILDER_VERSION); } catch (err) { console.error('Loading outdated statements failed:', err.message || err); }
     }
-    let coverage = null;
-    if (prices.enabled()) {
-      try {
-        const codes = [...new Set((await codesByLei()).values())];
-        coverage = { companies: codes.length, ...(await priceStore.coverage(codes)), index: await priceStore.coverage([prices.INDEX_CODE]) };
-      } catch (err) { console.error('Loading price coverage failed:', err.message || err); }
-    }
-    return { failed, outdated, coverage };
+    return { failed, outdated };
   })();
   jobsCache = { key, at: Date.now(), value };
   return value;

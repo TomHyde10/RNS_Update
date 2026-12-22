@@ -441,18 +441,22 @@ describe('frontend (browser)', () => {
       await page.waitForSelector('#jobs progress');
       assert.equal(await page.getAttribute('#jobs progress', 'value'), '112');
       const text = await page.textContent('#jobs');
-      assert.match(text, /112 of 300 companies · building TESCO PLC \(annual to Feb 24, 2024\)/);
-      assert.match(text, /41 filings built · 2 failed/);
-      assert.match(text, /90 companiesNSM search API returned 403/);
-      assert.match(text, /3 companiesNSM search API returned 404/);
-      assert.match(text, /300 companies · 57 built · 1 failed · 6 min/);
-      assert.match(text, /SHELL PLC · annual to Dec 31, 2025 · filingThe ESEF package is too large to read\./);
+      assert.deepEqual(await page.locator('#jobs .job-head .state').allTextContents(), ['93 failed', 'Running']);
+      assert.match(text, /Building TESCO PLC, annual to Feb 24, 2024/);
+      assert.match(text, /112 of 300 companies done · 41 built · 2 failed/);
+      assert.match(text, /207 of 300 companies refreshed/);
+      assert.match(text, /90 companies: NSM search API returned 403/);
+      assert.match(text, /3 companies: NSM search API returned 404/);
+      assert.match(text, /The ESEF package is too large to read\. \(1\)SHELL PLC, annual to Dec 31, 2025 · Filing/);
+      assert.doesNotMatch(text, /Closing prices/);
       assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("jobs")).overflowY), "auto", "the panel body scrolls inside its card");
       // ADR-030: builder version line; retry and rebuild wait while a build runs.
-      assert.match(text, /Builder: v2 · 37 statements built by an older version \(from v1\)/);
+      assert.match(text, /37 statements from an older version\s*The oldest used v1; the current version is v2\./);
+      assert.match(text, /available once this run has finished/);
       assert.equal(await page.isDisabled('#jobs-rebuild'), true);
-      assert.equal(await page.textContent('#jobs-retry'), 'Retry failed (1)');
+      assert.equal(await page.textContent('#jobs-retry'), 'Retry failed');
       assert.equal(await page.isDisabled('#jobs-retry'), true);
+      await page.click('#jobs-failed summary');
       // Pause posts the action; the panel then shows the paused state from /api/jobs.
       assert.equal(await page.textContent('#jobs-pause'), 'Pause');
       let posted;
@@ -464,7 +468,8 @@ describe('frontend (browser)', () => {
       await page.click('#jobs-pause');
       await page.waitForFunction(() => document.querySelector('#jobs-pause').textContent === 'Resume');
       assert.deepEqual(posted, { action: 'pause' });
-      assert.match(await page.textContent('#jobs'), /Pausing after this filing…/);
+      assert.match(await page.textContent('#jobs'), /Finishing TESCO PLC, annual to Feb 24, 2024, then pausing\./);
+      assert.equal(await page.evaluate(() => document.getElementById('jobs-failed').open), true, 'an opened list stays open when the panel is redrawn');
       await page.unroute('**/api/jobs/esef');
       await page.keyboard.press('Escape');
       assert.equal(await page.isHidden('#jobs-overlay'), true);
@@ -484,7 +489,7 @@ describe('frontend (browser)', () => {
       checks: { fca: { ok: true, ms: 420, at: '2026-12-22T10:00:00Z' }, prices: { ok: false, ms: 90, error: 'EODHD rejected the API key (HTTP 401).' } },
       filings: { companies: 367, refreshed: '2026-12-22T07:16:00Z', missing: posted ? [] : [{ lei: 'X', name: 'TESCO <b>PLC</b>', reason: 'last refresh failed' }] },
       prices: { from: '2021-12-22', to: '2026-12-21', pct: posted ? 99.9 : 98.2, stored: 440000, expected: 448000, unavailable: 210, missing: posted ? 0 : 7790,
-        gaps: posted ? [] : [{ name: 'AEP Plantations', code: 'AEP', missing: 7790, from: '2024-03-01', to: '2026-12-21' }], unfetched: [], notListed: ['Pacific Assets'], noData: [], noTicker: [], calls: posted ? 0 : 2 },
+        gaps: posted ? [] : [{ name: 'AEP Plantations', code: 'AEP', missing: 7790, from: '2024-03-01', to: '2026-12-21' }], unfetched: [], notListed: ['Pacific Assets'], unusual: ['LIVE (ETF)'], indexError: 'EODHD returned no closes', noData: [], noTicker: [], calls: posted ? 0 : 2 },
       statementsFailed: 3, running, last: posted && !running ? { started: '2026-12-22T10:00:00Z', filings: { companies: 1, failed: 0, errors: {} }, prices: { saved: 7580, unavailable: 210, calls: 2, errors: [] } } : null,
     });
     await page.route('**/api/integrity', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(report()) }));
@@ -500,7 +505,7 @@ describe('frontend (browser)', () => {
       await page.click('#integrity-button');
       await page.waitForSelector('#integrity-request');
       const text = await page.textContent('#integrity');
-      for (const part of [/FCA filings\s*OK/, /Price feed\s*Problem.*rejected the API key/, /366 of 367 companies/, /98\.2% of historical dates/, /TESCO <b>PLC<\/b>: last refresh failed/, /AEP Plantations/, /about 2 EODHD calls/, /Pacific Assets/]) assert.match(text, part);
+      for (const part of [/Some data is missing/, /7,790 closing prices across 1 company/, /FCA connection\s*Answered in 0\.4 s.*?OK/, /Price feed connection.*rejected the API key.*?Problem/, /366 of 367 companies/, /98\.2% of closing prices/, /FTSE All-Share.*EODHD returned no closes/, /LIVE \(ETF\)/, /TESCO <b>PLC<\/b>: last refresh failed/, /AEP Plantations/, /about 2 EODHD calls/, /Pacific Assets/]) assert.match(text, part);
       await page.click('#integrity-request');
       await page.waitForSelector('#integrity progress');
       assert.match(await page.textContent('#integrity'), /Requesting prices: 1 of 2 requests/);
