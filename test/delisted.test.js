@@ -1,4 +1,4 @@
-// De-listed companies in the factor history (ADR-048).
+// De-listed companies in the factor history (ADR-049).
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL; // before anything loads lib/db

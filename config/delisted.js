@@ -1,4 +1,4 @@
-// UK main-market operating companies that left the London market since December 2021, for the factor history (ADR-048),
+// UK main-market operating companies that left the London market since December 2021, for the factor history (ADR-049),
 // oldest first. Drafted by Claude: found from the cancellation and scheme notices in the FCA archive, with the last trading
 // day worked out from them (the day before the shares were suspended or cancelled); tickers and GICS sectors from memory.
 // Check them in Edit companies, where a change overrides this.

@@ -329,7 +329,7 @@ details.st .scroll { margin-bottom: 22px; }
   padding: 0;
   margin: 0.5rem 0 0;
 }
-/* Active or de-listed companies (ADR-048), one list at a time. */
+/* Active or de-listed companies (ADR-049), one list at a time. */
 #edit-company-tabs { flex: none; align-self: flex-start; margin-bottom: 0.5rem; }
 #edit-company-tabs span { color: var(--muted); font-weight: 400; }
 #edit-company-tabs[hidden],

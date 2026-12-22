@@ -1,4 +1,4 @@
-# SDE: delisted-companies (ADR-048)
+# SDE: delisted-companies (ADR-049)
 - `config/delisted.js` (draft), `lib/delistedStore.js`, `updateDelisted()` in `lib/prices.js`, `copyCode`/`deleteCode` in
   `lib/priceStore.js`, the month cut-off in `lib/factorHistory.js`, `/api/delisted`, `renderDelisted()` in `app.js`.
 - Drafted from the FCA archive: 29 headline searches and about 100 names, each checked against its own filings. Last trading

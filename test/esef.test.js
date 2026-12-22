@@ -449,6 +449,15 @@ describe('lib/esef.js readZip', () => {
     }
   });
 
+  it('reads a package too large to hold in parts, asking only for what it needs', async () => {
+    const zip = zipOf({ 'x/pictures.bin': 'z'.repeat(200000), 'x/reports/r.xhtml': '<html>£1</html>', 'x/a_pre.xml': 'P', 'x/a_def.xml': 'D' }, { deflate: false });
+    let asked = 0;
+    const part = async (from, to) => { asked += to - from; return zip.subarray(from, to); };
+    const z = await readZip({ size: zip.length, read: part, stream: async (from, to) => [await part(from, to)] });
+    assert.deepEqual([Buffer.from(z.report, 'latin1').toString(), z.pre], ['<html>£1</html>', ['P']]);
+    assert.ok(asked < 70000, `${asked} of ${zip.length} bytes`);
+  });
+
   it('refuses a zip with no report, and non-zip data', async () => {
     await assert.rejects(() => readZip(zipOf({ 'a_pre.xml': 'P' })), /No inline XBRL report/);
     await assert.rejects(() => readZip(Buffer.from('not a zip at all, just text')), /Not a zip/);

@@ -44,6 +44,7 @@ const prices = require('./lib/prices');
 const factorsLib = require('./lib/factors');
 const factorHistory = require('./lib/factorHistory');
 const delistedStore = require('./lib/delistedStore');
+const shareCounts = require('./lib/shareCount');
 const market = require('./lib/market');
 const { BUILDER_VERSION, isEsefUrl } = require('./lib/esef');
 
@@ -624,7 +625,7 @@ async function handleRequest(req, res) {
     return;
   }
 
-  // De-listed companies, for the factor history only (ADR-048). Each change is saved, then the past months are worked out again.
+  // De-listed companies, for the factor history only (ADR-049). Each change is saved, then the past months are worked out again.
   if (parsed.pathname === '/api/delisted' && req.method === 'GET') {
     if (!delistedStore.enabled) { sendJson(req, res, 200, { enabled: false }); return; }
     try {
@@ -1052,7 +1053,7 @@ function delistedChange(body) {
   } };
 }
 
-// ADR-048: looks for the closes of de-listed companies not asked about yet; costs nothing once each has been. Returns how
+// ADR-049: looks for the closes of de-listed companies not asked about yet; costs nothing once each has been. Returns how
 // many were found.
 async function updateDelistedPrices() {
   if (!prices.enabled()) return 0;
@@ -1198,7 +1199,7 @@ function startBackgroundJobs() {
   buildNight = async (trigger = 'nightly') => {
     const watched = (await enabledCompanies()).filter((c) => c.kind === 'company' && (c.country || 'GB') === 'GB'); // ADR-041
     const have = new Set(watched.map((c) => c.lei));
-    const companies = [...watched, ...(await delistedStore.list()).companies.filter((c) => c.included && !have.has(c.lei))]; // ADR-048
+    const companies = [...watched, ...(await delistedStore.list()).companies.filter((c) => c.included && !have.has(c.lei))]; // ADR-049
     const names = Object.fromEntries(companies.map((c) => [c.lei, c.name || c.lei]));
     const all = companies.map((c) => c.lei);
     await statementsStore.ensureSchema();
@@ -1214,6 +1215,11 @@ function startBackgroundJobs() {
         ...(await buildLogStore.listLog({ status: 'plan_failed' })).map((r) => r.lei),
       ]) : new Set(),
     });
+    // Share counts first: a few minutes, and the figures from every statement rest on them.
+    const counts = await shareCounts.readNew(all, { cacheStore, whilePaused: backgroundJobs.whilePaused })
+      .catch((err) => console.error("Couldn't read the share counts:", err.message || err)); // the builds go on without them
+    if (counts && (counts.read || counts.unclear || counts.failed)) console.log(`Share counts (${trigger}): ${counts.read} read, ${counts.unclear} unclear, ${counts.failed} not downloaded`);
+    if (counts && counts.read) mcpServer.refreshFactors();
     let built = 0;
     const planned = await runEsef(trigger, { leis: plan.leis, names, refresh: false });
     if (planned) {

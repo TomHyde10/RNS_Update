@@ -1,6 +1,8 @@
 # Project status
 
-**Phase:** De-listed companies in the factor history: ADR-048, built and tested; not pushed.
+**The plan is now [`ROADMAP.md`](../ROADMAP.md).** This file is the history of work up to 2026-12-22.
+
+**Phase:** ROADMAP Phase 1 built (ADR-048: share counts, EPS units, large reports, eligibility); live check still to do. De-listed companies in the factor history (ADR-049) merged with it.
 **Last updated:** 2026-12-22
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -30,12 +32,12 @@ Remove the tag once the user confirms or corrects each one.
 - [x] User approved the push to main
 - [ ] Deploy; first run reads about 2,200 half-year reports (roughly an hour)
 - [ ] User checks a few half-year based figures
-- [x] De-listed companies: see below (ADR-048)
+- [x] De-listed companies: see below (ADR-049)
 
-## De-listed companies (2026-12-22, ADR-048)
+## De-listed companies (2026-12-22, ADR-049)
 - [x] Design approved; 122 drafted (`config/delisted.js`), own list in Edit companies, main switch (off to start) and a tick each
 - [x] Prices by EODHD's de-listed list with a date check; reports by the nightly build; cut off at the last trading day
-- [ ] Push (needs the user's go-ahead) and deploy; first run about 240 EODHD calls and 350 or so annual reports
+- [ ] Pushed 2026-12-22; deploy; first run about 240 EODHD calls and 350 or so annual reports
 - [ ] User checks the list, and which have no prices, then switches it on
 
 ## Valuation (2026-12-22, ADR-042)

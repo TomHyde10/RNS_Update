@@ -568,8 +568,8 @@ describe('frontend (browser)', () => {
       '/api/companies': { enabled: true, companies: [{ lei: TESCO, name: 'Tesco', ticker: 'TSCO', kind: 'company', sector: 'Consumer Staples' }, { lei: ED, name: 'Greggs', ticker: 'GRG', kind: 'company', sector: 'Consumer Staples' }, { lei: FE, name: 'Merchants Trust', ticker: 'MRCH', kind: 'trust', starred: true }] },
       '/api/prices': { enabled: true, prices: { [TESCO]: { close: 529.4, currency: 'GBX', change_p: -0.75, date: '2026-12-18' } } },
       '/api/factors': { companies: [
-        factor(TESCO, { as_of: { statement: '2026-02-28', price: '2026-12-18', currency: 'GBP' }, metrics: { pe: 11.98, pb: 3, book_yield: 0.3333, market_value: 34.4e9, enterprise_value: 45.53e9, ev_ebit: 15.25, ev_ebitda: 9.33, dividend_yield: 0.0272, eps_growth: 0.4211 }, ranks: { value: 40, growth: 70, momentum: 60 }, metric_ranks: { book_yield: 40, ev_ebit: 62, eps_growth: 81 }, medians: { pe: 14.2 }, return_1y: 0.2, beta: { raw: 0.6, adjusted: 0.73, explained: 0.12, weeks: 104 } }),
-        factor(ED, { metrics: { pe: 5, pb: null }, ranks: { value: 90, momentum: 20 }, ranked_across: { momentum: 'watchlist' } }),
+        factor(TESCO, { eligible: true, issues: [], as_of: { statement: '2026-02-28', price: '2026-12-18', currency: 'GBP', shares: { count: 6412345678, filed: '2026-11-30', url: 'https://data.fca.org.uk/artefacts/NSM/RNS/1.html' } }, metrics: { pe: 11.98, pb: 3, book_yield: 0.3333, market_value: 34.4e9, enterprise_value: 45.53e9, ev_ebit: 15.25, ev_ebitda: 9.33, dividend_yield: 0.0272, eps_growth: 0.4211 }, ranks: { value: 40, growth: 70, momentum: 60 }, metric_ranks: { book_yield: 40, ev_ebit: 62, eps_growth: 81 }, medians: { pe: 14.2 }, return_1y: 0.2, beta: { raw: 0.6, adjusted: 0.73, explained: 0.12, weeks: 104 } }),
+        factor(ED, { eligible: false, issues: ['Market value under £100m', 'Under £250,000 of shares traded on a typical day'], metrics: { pe: 5, pb: null }, ranks: { value: 90, momentum: 20 }, ranked_across: { momentum: 'watchlist' } }),
         factor(FE, { kind: 'trust', sector: 'Financials', return_1y: 0.153, return_5y: -0.04, beta: { raw: 1.1, adjusted: 1.07, explained: 0.5, weeks: 104 } }),
       ] },
       '/api/chart': (req) => (/lei=/.test(req.url()) ? { enabled: true, dates, closes: wave(20), index: wave(5), average: { name: 'Consumer Staples', closes: wave(10) } } : { enabled: true, dates, closes: wave(5) }),
@@ -591,7 +591,7 @@ describe('frontend (browser)', () => {
     return { p, context };
   }
 
-  it('keeps de-listed companies in their own section, switched on or off together or one by one (ADR-048)', async () => {
+  it('keeps de-listed companies in their own section, switched on or off together or one by one (ADR-049)', async () => {
     const gone = (lei, over) => ({ lei, name: 'Dechra Pharmaceuticals', ticker: 'DPH', sector: 'Health Care', last_day: '2024-01-15', included: true, drafted: true, reports: 5, prices: { ticker: 'DPH', closes: 530, first: '2021-12-22', last: '2024-01-15' }, ...over });
     let list = { enabled: true, included: false, companies: [gone('213800J4UVB5OWG8VX82'), gone('213800J2J3TOOI176M73', { name: 'Cineworld <b>', ticker: 'CINE', drafted: false, prices: { error: 'EODHD has no de-listed share with this ticker or name' } })] };
     const sent = [];
@@ -671,8 +671,11 @@ describe('frontend (browser)', () => {
       assert.match(p.url(), /tab=valuation/);
       assert.match(await p.textContent('#valuation-score'), /Valuation score40out of 100Market value£34\.40bnEnterprise value£45\.53bn/);
       assert.match(await p.textContent('#valuation'), /P\/B3\.0–40P\/E12\.014\.2–EV\/EBITDA9\.3––EV\/EBITA–––EV\/EBIT15\.3–62Dividend yield2\.7%––/);
+      assert.match(await p.textContent('#measures'), /Market value uses the 6,412\.3m shares it announced on/);
+      assert.equal(await p.locator('#issues').count(), 0);
       await p.goto(`${BASE}/?trust=${ED}&tab=valuation`);
       await p.waitForSelector('#valuation');
+      assert.equal(await p.textContent('#issues'), 'Use these figures with care. Market value under £100m. Under £250,000 of shares traded on a typical day.');
       assert.match(await p.textContent('#valuation'), /P\/Bn\/m/);
 
       await p.goto(`${BASE}/?trust=${FE}&tab=factors`);

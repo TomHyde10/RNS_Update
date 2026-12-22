@@ -47,4 +47,4 @@
 - [data-integrity](data-integrity.md) — the Data integrity window (ADR-040)
 - [valuation](valuation.md) — the Valuation tab, P/B as the value rank (ADR-042)
 - [eu-filings](eu-filings.md) — French and Dutch filings (ADR-041), 2026-12-22
-- [delisted-companies](delisted-companies.md) — de-listed companies in the factor history (ADR-048), 2026-12-22
+- [delisted-companies](delisted-companies.md) — de-listed companies in the factor history (ADR-049), 2026-12-22

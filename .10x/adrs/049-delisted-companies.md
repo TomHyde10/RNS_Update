@@ -1,4 +1,4 @@
-# ADR-048: De-listed companies in the factor history
+# ADR-049: De-listed companies in the factor history
 
 **Status:** Accepted (extends ADR-046; design approved by the user 2026-12-22)
 **Date:** 2026-12-22
