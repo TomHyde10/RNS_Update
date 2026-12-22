@@ -245,13 +245,22 @@ changing forecasts. That is weaker, and the page must not call it estimate revis
 ### Stage 10: Test it, then the top-down scores
 
 - [x] **10.0** Wrong dividends from EODHD put right from the announcements: Antofagasta (all since 2022), British Land (three),
-      Investec (one stored twice) and Lancashire (one). The list is `DIVIDEND_FIXES` in `lib/priceStore.js`. Still by hand: check
-      each held company's new dividend, and Antofagasta's, against its announcement.
+      Investec (one stored twice), Johnson Matthey (a special beside a consolidation) and Lancashire (one). The list is `DIVIDEND_FIXES` in `lib/priceStore.js`.
+- [x] **10.0b** New dividends of companies held are checked against their announcements (ADR-059). Still by hand: Antofagasta's,
+      while it isn't held.
 - [ ] **10.1** The owner checks the de-listed list and switches it on. Then the whole process quarter by quarter, after costs,
       against the All-Share fund and an equal-weight portfolio of every eligible company. About 16 quarters, without past
       revisions: enough to find something broken, not to prove an edge.
-- [ ] **10.2** Compare with Artemis SmartGARP UK Equity, which runs the real process on UK shares: how many of its published
-      top holdings score above 80 here. The best outside check there is.
+- [x] **10.2** Compared with Artemis SmartGARP UK Equity, which runs the real process on UK shares, on 22 December 2026.
+      Its top ten at 30 November (artemisfunds.com): Shell 86, GSK 34, Standard Chartered 62, London Stock Exchange 44,
+      Glencore 4, Man Group 59, Imperial Brands 85, BP 76; Lion Finance has no score here and Repsol isn't covered. Two of
+      eight are above 80, average 56. With four more from an undated autumn list (hl.co.uk): NatWest 88, HSBC 51, Lloyds 42, Barclays 29.
+      Of the 60 largest companies the fund's average 55 and the rest 41: the right direction, but one time in
+      fourteen by chance. The agreement is in value (66 against 32); there is none in growth or momentum.
+- [x] **10.2a** Accruals left out where it rested on directors' dealings alone: 63 Financials and Real Estate companies (ADR-060).
+- [x] **10.2b** Lion Finance and TBC Bank report in lari, for which there was no exchange rate: added (ADR-060). Check live that EODHD has it.
+- [ ] **10.2c** Glencore's half-year announcement has only highlights; the statements are in a PDF elsewhere. 48 companies are still
+      on accounts to December 2025, 42 of them scored. Find how many are like Glencore, whose profit has since risen by over $5bn.
 - [ ] **10.3** Value's moving weight, by a fixed rule from how far apart cheap and dear shares are.
 - [ ] **10.4** Macro, sentiment, ESG: each only if a sound source is found. They need surveys, judgement or paid scores, so the
       default is to leave them out and say so.

@@ -1084,6 +1084,9 @@ function startBackgroundJobs() {
       console.log(`Reports to read (${trigger}): ${planned.companies} companies checked, ${planned.failed} failed`);
       await buildLogStore.setPlannedAt({ full: plan.full }).catch((err) => console.error("Couldn't record the plan time:", err.message || err));
     }
+    // ADR-059: a few announcements a month.
+    const paid = await mcpServer.checkDividends().catch((err) => console.error("Couldn't check the dividends:", err.message || err));
+    if (paid && (paid.confirmed || paid.unconfirmed || paid.failed)) console.log(`Dividends of companies held (${trigger}): ${paid.confirmed} confirmed, ${paid.unconfirmed} not confirmed, ${paid.failed} not downloaded`);
     const counts = await shareCounts.readNew(all, { cacheStore, whilePaused: backgroundJobs.whilePaused })
       .catch((err) => console.error("Couldn't read the share counts:", err.message || err)); // the rest goes on without them
     if (counts && (counts.read || counts.unclear || counts.failed)) console.log(`Share counts (${trigger}): ${counts.read} read, ${counts.unclear} unclear, ${counts.failed} not downloaded`);

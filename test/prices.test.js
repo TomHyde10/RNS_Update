@@ -185,7 +185,7 @@ describe('update', () => {
 });
 
 describe('updateFx (ADR-037)', () => {
-  it('stores 5 years of GBP/USD and GBP/EUR once, then 10 days a call, and reports a failure without throwing', async () => {
+  it('stores 5 years of the exchange rates once, then 10 days a call, and reports a failure without throwing', async () => {
     const store = fakeStore();
     const asked = [];
     const get = async (path, calls) => {
@@ -195,11 +195,11 @@ describe('updateFx (ADR-037)', () => {
       return [{ date: '2021-12-22', close: 1.33 }, { date: '2026-12-21', close: 1.26 }];
     };
     const r = await prices.updateFx({ now: new Date('2026-12-22T10:00:00Z'), get, store });
-    assert.deepEqual(asked, ['eod/GBPUSD.FOREX?from=2021-12-22', 'eod/GBPEUR.FOREX?from=2021-12-22']);
-    assert.equal(r.calls, 2);
-    assert.deepEqual(store.db.closes.map((c) => [c.code, c.date, c.close]), [['GBPUSD.FOREX', '2021-12-22', 1.33], ['GBPUSD.FOREX', '2026-12-21', 1.26]]);
+    assert.deepEqual(asked, ['eod/GBPUSD.FOREX?from=2021-12-22', 'eod/GBPEUR.FOREX?from=2021-12-22', 'eod/GBPGEL.FOREX?from=2021-12-22']);
+    assert.equal(r.calls, 3);
+    assert.deepEqual(store.db.closes.map((c) => [c.code, c.date, c.close]), [['GBPUSD.FOREX', '2021-12-22', 1.33], ['GBPUSD.FOREX', '2026-12-21', 1.26], ['GBPGEL.FOREX', '2021-12-22', 1.33], ['GBPGEL.FOREX', '2026-12-21', 1.26]]);
     assert.match(r.errors[0], /GBPEUR\.FOREX: HTTP 500/);
-    assert.equal(r.saved, 2);
+    assert.equal(r.saved, 4);
     // Next run: GBP/USD has Monday's rate (the last weekday), so only GBP/EUR is asked for again.
     asked.length = 0;
     const again = await prices.updateFx({ now: new Date('2026-12-22T13:00:00Z'), get, store });

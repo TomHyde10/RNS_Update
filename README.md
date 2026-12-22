@@ -27,7 +27,7 @@ Everything the app does. If it isn't in this table, it isn't in the app.
 | **Companies** | Shortlist (starred), companies with new filings, and a table for each sector, trusts and your own groups | `app.js` |
 | **Company page** | Price chart with filings marked on it, filings, statements, valuation, factors, five years of history | `app.js`, `chart.js` |
 | **Screener** | Every eligible company by combined score; filters, factor weights, CSV | `app.js`, `score.js` |
-| **Portfolio** | Up to 40 holdings built from the screener, a proposal each month, a check on every new company, trades and costs, the track record. Never trades | `lib/portfolio.js`, `portfolioStore.js`, `portfolioChecks.js` |
+| **Portfolio** | Up to 40 holdings built from the screener, a proposal each month, a check on every new company, trades and costs, the track record, dividends that don't match their announcement. Never trades | `lib/portfolio.js`, `portfolioStore.js`, `portfolioChecks.js`, `dividendCheck.js` |
 | **Filings** | Everything filed, by type, group and period; routine ones hidden unless ticked | `lib/fetchReports.js`, `cacheStore.js` |
 | **Indices** | A FTSE All-Share tracker fund, and every company's beta against it | `lib/market.js` |
 | **Email digests** | New filings on a schedule, results from companies held, and holdings that can't be kept | `lib/sendDigest.js`, `digestScheduler.js`, `subscriptionStore.js`, `emailLayout.js` |
@@ -71,17 +71,19 @@ being best. A factor is the average of its figures' ranks, ranked again (ADR-057
 | Accruals | (Profit less cash from operations) / total assets, lower being better; shares directors bought less sold in the market over six months / shares in issue |
 
 - **Left out where they mean little**: for Financials, anything on assets, cash flow or enterprise value; for Real Estate,
-  profit less cash (revaluations). A factor needs two figures, accruals one.
+  profit less cash (revaluations). A factor needs two figures; accruals needs profit less cash,
+  so those two sectors have no accruals rank (ADR-060).
 - **Cash from operations** is after rent, which IFRS 16 counts as repaying a debt.
 - **Directors' dealings** are read from their notices. Share plans, awards, options and sales to pay tax don't count.
-- **Score**: the average of growth, value, momentum and accruals. All four are needed (ADR-051).
+- **Score**: the average of growth, value, momentum and accruals. Growth, value and momentum are needed (ADR-051); without
+  accruals it is the average of those three.
 - **Eligible**: accounts under 18 months old and readable, a price in the last 10 days, a known share count, no compulsory
   redemption, at least £100m market value and £250,000 traded on a middling day (ADR-048). The page says what failed.
 - **Earnings** are as reported in the tagged annual report, brought up to the latest twelve months from the half-year
   report where its figures pass their checks (ADR-046). EPS is basic, from continuing operations where tagged.
 - **Shares** come from the latest Total Voting Rights announcement, else from profit / EPS (ADR-048).
 - **Enterprise value** leaves pensions out.
-- **Prices** are closes adjusted for splits. Returns in the ranks count dividends; the 1- and 5-year returns shown don't. A pence price EODHD gives in pounds is put right (ADR-055). Dividends it has wrong are listed with the announced amount in `DIVIDEND_FIXES` in `lib/priceStore.js`.
+- **Prices** are closes adjusted for splits. Returns in the ranks count dividends; the 1- and 5-year returns shown don't. A pence price EODHD gives in pounds is put right (ADR-055). Dividends it has wrong are listed with the announced amount in `DIVIDEND_FIXES` in `lib/priceStore.js`; add those the Portfolio page lists under **Dividends to check** (ADR-059).
 - **Beta** is on weekly moves over up to two years; adjusted beta is 0.67 x beta + 0.33.
 
 **Portfolio** (ADR-058): bought at a score of 90 or more, sold below 50, at most 40 companies and 5% in one. Size follows the
@@ -99,7 +101,7 @@ UK time. `BACKGROUND_JOBS=0` turns it all off.
 | When | What |
 |---|---|
 | Startup; 07:15 and 13:15 on weekdays | New filings for every company, behind a splash screen; then prices, dividends (weekly), exchange rates and the fund; then factors. "As they occur" digests go out |
-| Startup and 02:30 daily | The list of reports waiting for Claude, share counts, half-year figures, directors' dealings, de-listed companies, factor history |
+| Startup and 02:30 daily | The list of reports waiting for Claude, dividends of companies held against their announcements, share counts, half-year figures, directors' dealings, de-listed companies, factor history |
 | Every 5 minutes | Daily and monthly digests that are due |
 
 - A new annual report reaches the screener only once Claude has read it: ask Claude to "read the reports waiting".

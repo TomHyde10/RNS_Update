@@ -1985,7 +1985,7 @@ function renderFactors(company) {
     const got = measures.filter(([m]) => r.metrics[m] != null);
     return got.length ? `<tr class="total"><th scope="row">${label}</th><td></td><td class="lfc">${rankCell(company, factor, r)}</td></tr>${got.map(([m, name]) => `<tr><th scope="row">${name}</th><td>${measureText(m, r.metrics[m])}</td><td class="lfc">${plainRank((r.metric_ranks || {})[m])}</td></tr>`).join('')}` : '';
   }).join('')}</tbody></table>
-    <p class="note">Ranks compare every company, whatever its sector, and run from 0 to 100; 100 is the best. Each score is the average of its measures, ranked again. For accruals, less is better: profit that is already cash is safer. Returns include dividends. ${reportLine(dates, FACTOR_MEASURES.flatMap(([, , list]) => list))}${dates.price ? ` Close on ${escapeHtml(shortDate(dates.price))}.` : ''}</p>
+    <p class="note">Ranks compare every company, whatever its sector, and run from 0 to 100; 100 is the best. Each score is the average of its measures, ranked again. For accruals, less is better: profit that is already cash is safer. Where that can’t be measured, as for Financials and Real Estate, there is no accruals score and the combined score rests on the other three. Returns include dividends. ${reportLine(dates, FACTOR_MEASURES.flatMap(([, , list]) => list))}${dates.price ? ` Close on ${escapeHtml(shortDate(dates.price))}.` : ''}</p>
     ${beta ? `<h2 class="sec">Beta against the <a class="gl" ${navLink({ view: 'indices' })}>${ALL_SHARE}</a></h2><dl class="kf" id="beta"><div><dt>Beta</dt><dd>${beta.raw.toFixed(2)}</dd></div><div><dt>Adjusted beta</dt><dd>${beta.adjusted.toFixed(2)}</dd></div><div><dt>Explained by index</dt><dd>${Math.round(beta.explained * 100)}%</dd></div></dl>${beta.explained < 0.2 ? `<p class="note">${ROUGH_BETA}</p>` : ''}` : ''}`);
 }
 
@@ -1994,7 +1994,7 @@ function renderFactors(company) {
 const SCREEN_SIZES = [['', 'Any size'], ['250', 'Over £250m'], ['1000', 'Over £1bn'], ['5000', 'Over £5bn']]; // £m
 const SCREEN_MINIMUMS = ['', '20', '30', '40', '50'];
 const MAX_WEIGHT = 4;
-const NO_RANK = { growth: 'No growth score: too few figures in its reports', value: 'No value score: too few figures in its reports', momentum: 'No momentum score: too short a price history', accruals: 'No accruals score: no cash flow or directors’ dealings the app can read' };
+const NO_RANK = { growth: 'No growth score: too few figures in its reports', value: 'No value score: too few figures in its reports', momentum: 'No momentum score: too short a price history', accruals: 'No accruals score: no cash flow to compare its profit with' };
 const pounds = (v) => (v == null ? DASH : v >= 1e9 ? `£${(v / 1e9).toFixed(1)}bn` : `£${Math.round(v / 1e6)}m`);
 const SCREEN_COLUMNS = {
   place: { label: 'No.', lg: true, value: (c) => c.place, cell: (c) => `<span class="none">${c.place}</span>` },
@@ -2038,8 +2038,8 @@ function screenRows() {
   const scored = all.filter((c) => c.place);
   return {
     scored,
-    shown: scored.filter((c) => inSector(c) && (!size || c.r.market_value_gbp >= size * 1e6) && (!min || used.every((f) => c.r.ranks[f] >= min))),
-    excluded: all.filter((c) => !c.place && inSector(c)).map((c) => Object.assign(c, { why: c.r.issues && c.r.issues.length ? c.r.issues.join('. ') : used.filter((f) => c.r.ranks[f] == null).map((f) => NO_RANK[f]).join('. ') })),
+    shown: scored.filter((c) => inSector(c) && (!size || c.r.market_value_gbp >= size * 1e6) && (!min || used.every((f) => c.r.ranks[f] == null || c.r.ranks[f] >= min))),
+    excluded: all.filter((c) => !c.place && inSector(c)).map((c) => Object.assign(c, { why: c.r.issues && c.r.issues.length ? c.r.issues.join('. ') : used.filter((f) => c.r.ranks[f] == null && (f !== 'accruals' || used.length === 1)).map((f) => NO_RANK[f]).join('. ') })),
   };
 }
 const sortedScreen = (rows) => { const { key, dir } = screenSort(state.screen.sort); return sortRows(rows, SCREEN_COLUMNS[key], dir); };
@@ -2185,7 +2185,7 @@ function renderPortfolio() {
   const screener = `<a class="gl" ${navLink({ view: 'screener' })}>Screener</a>`;
   const line = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
   const track = p === saved[0] ? data.track : null;
-  put('body', `<div id="portfolio">${track ? `${trackSection(track, company, data.old_rules)}<h2 class="sec">Rebalance on ${escapeHtml(shortDate(p.price_date))}</h2>` : ''}
+  put('body', `<div id="portfolio">${track ? `${trackSection(track, company, data.old_rules)}${doubtsSection(data.dividend_doubts || [], company)}<h2 class="sec">Rebalance on ${escapeHtml(shortDate(p.price_date))}</h2>` : ''}
     <dl class="kf">${line('Portfolio', inPounds(p.amount))}${line('To buy', inPounds(p.bought))}${first ? '' : line('To sell', inPounds(p.sold)) + line('Turnover', `${(p.turnover * 100).toFixed(0)}%`)}${line('Estimated costs', inPounds(p.cost))}${line('Left in cash', inPounds(p.cash))}</dl>
     ${waiting ? checksSection(p, data.rejected, company, enabled, saving) : ''}
     ${(byOld ? p.holdings.length < used.holdings : p.cash > p.amount * 0.02) ? `<p class="note" role="alert">Only ${p.holdings.length} companies could be held${byOld ? '' : ' within the limits'}, so the rest stays in cash.</p>` : ''}
@@ -2223,6 +2223,13 @@ function checksSection(p, rejected, company, enabled, saving) {
   if (!p.new_companies.length && !rejected.length) return '';
   return `<h2 class="sec">New companies to check</h2>${p.new_companies.length ? `<ul id="checks">${p.new_companies.map(row).join('')}</ul>` : '<p class="note">None left.</p>'}
     ${rejected.length ? `<h2 class="sec">Rejected this month</h2><ul id="rejected">${rejected.map((r) => `<li>${company(r)}: ${escapeHtml(r.reason)} ${button(r.lei, 'undo', 'Undo')}</li>`).join('')}</ul>` : ''}`;
+}
+
+// Dividends of companies held whose announcement doesn't give the same amount (ADR-059).
+function doubtsSection(list, company) {
+  if (!list.length) return '';
+  return `<h2 class="sec">Dividends to check</h2><ul id="doubts" class="flags">${list.map((d) => `<li>${company(d)}: ${pencePrice(d.gbp)}, ex-dividend ${escapeHtml(shortDate(d.ex_date))}. ${d.url ? `<a class="gl" href="${escapeHtml(safeHref(d.url) || '#')}" target="_blank" rel="noopener">Announcement</a>` : 'No announcement found.'}</li>`).join('')}</ul>
+    <p class="note">The app couldn’t find these amounts in the company’s announcements. The record counts them as they are until they are corrected.</p>`;
 }
 
 // The record since the first saved portfolio (ADR-053). company(c): its link. old: the old rules' record (ADR-058).
