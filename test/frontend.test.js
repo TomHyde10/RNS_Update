@@ -538,13 +538,13 @@ describe('frontend (browser)', () => {
     for (let d = Date.now() - 1840 * DAY; d <= Date.now(); d += DAY) if (![0, 6].includes(new Date(d).getUTCDay())) dates.push(new Date(d).toISOString().slice(0, 10));
     const wave = (size) => dates.map((_, i) => 400 + i / 10 + size * Math.sin(i / 9));
     const figures = (revenue, was) => ({ revenue: revenue * 1e6, operating_profit: revenue * 4e4, operating_cash_flow: revenue * 5e4, dividends: 1e8, eps: 0.2, ...(was ? { was: figures(was) } : {}) });
-    const factor = (lei, over) => ({ lei, name: '', ticker: '', kind: 'company', sector: 'Consumer Staples', metrics: {}, ranks: {}, metric_ranks: {}, ranked_across: {}, as_of: { statement: '2026-02-28', price: '2026-12-18' }, return_1y: null, return_5y: null, beta: null, ...over });
+    const factor = (lei, over) => ({ lei, name: '', ticker: '', kind: 'company', sector: 'Consumer Staples', metrics: {}, ranks: {}, metric_ranks: {}, as_of: { statement: '2026-02-28', price: '2026-12-18' }, return_1y: null, return_5y: null, beta: null, ...over });
     const all = {
       '/api/companies': { enabled: true, companies: [{ lei: TESCO, name: 'Tesco', ticker: 'TSCO', kind: 'company', sector: 'Consumer Staples' }, { lei: ED, name: 'Greggs', ticker: 'GRG', kind: 'company', sector: 'Consumer Staples' }, { lei: FE, name: 'Merchants Trust', ticker: 'MRCH', kind: 'trust', starred: true }] },
       '/api/prices': { enabled: true, prices: { [TESCO]: { close: 529.4, currency: 'GBX', change_p: -0.75, date: '2026-12-18' } } },
       '/api/factors': { companies: [
-        factor(TESCO, { eligible: true, issues: [], as_of: { statement: '2026-02-28', price: '2026-12-18', currency: 'GBP', shares: { count: 6412345678, filed: '2026-11-30', url: 'https://data.fca.org.uk/artefacts/NSM/RNS/1.html' } }, metrics: { pe: 11.98, pb: 3, book_yield: 0.3333, market_value: 34.4e9, enterprise_value: 45.53e9, ev_ebit: 15.25, ev_ebitda: 9.33, dividend_yield: 0.0272, eps_growth: 0.4211, return_on_capital: 0.1015, equity_ratio: 0.296 }, ranks: { value: 40, quality: 55, growth: 70, momentum: 60 }, metric_ranks: { book_yield: 40, ev_ebit: 62, eps_growth: 81 }, medians: { pe: 14.2 }, return_1y: 0.2, beta: { raw: 0.6, adjusted: 0.73, explained: 0.12, weeks: 104 } }),
-        factor(ED, { eligible: false, issues: ['Market value under £100m', 'Under £250,000 of shares traded on a typical day'], metrics: { pe: 5, pb: null }, ranks: { value: 90, momentum: 20 }, ranked_across: { momentum: 'watchlist' } }),
+        factor(TESCO, { eligible: true, issues: [], as_of: { statement: '2026-02-28', price: '2026-12-18', currency: 'GBP', shares: { count: 6412345678, filed: '2026-11-30', url: 'https://data.fca.org.uk/artefacts/NSM/RNS/1.html' } }, metrics: { pe: 11.98, pb: 3, book_yield: 0.3333, market_value: 34.4e9, enterprise_value: 45.53e9, ev_ebit: 15.25, ev_ebitda: 9.33, dividend_yield: 0.0272, eps_growth: 0.4211, return_on_capital: 0.1015, director_buying: 0.000012 }, ranks: { value: 40, accruals: 55, growth: 70, momentum: 60 }, metric_ranks: { book_yield: 40, ev_ebit: 62, eps_growth: 81 }, medians: { pe: 14.2 }, return_1y: 0.2, beta: { raw: 0.6, adjusted: 0.73, explained: 0.12, weeks: 104 } }),
+        factor(ED, { eligible: false, issues: ['Market value under £100m', 'Under £250,000 of shares traded on a typical day'], metrics: { pe: 5, pb: null }, ranks: { value: 90, momentum: 20 } }),
         factor(FE, { kind: 'trust', sector: 'Financials', return_1y: 0.153, return_5y: -0.04, beta: { raw: 1.1, adjusted: 1.07, explained: 0.5, weeks: 104 } }),
       ] },
       '/api/chart': (req) => (/lei=/.test(req.url()) ? { enabled: true, dates, closes: wave(20), index: wave(5), average: { name: 'Consumer Staples', closes: wave(10) } } : { enabled: true, dates, closes: wave(5) }),
@@ -615,16 +615,16 @@ describe('frontend (browser)', () => {
     }
   });
 
-  it('ranks a sector, sorts by any column, and gives trusts returns in place of ranks (ADR-037, ADR-038)', async () => {
+  it('shows a sector’s ranks, sorts by any column, and gives trusts returns in place of ranks (ADR-037, ADR-038)', async () => {
     const { p, context } = await storedPage();
     try {
       await p.goto(`${BASE}/?group=Consumer+Staples`);
       await p.waitForSelector('.rk');
       const order = () => p.$$eval('table.rt tbody tr', (tr) => tr.map((r) => r.dataset.lei));
       const heads = () => p.$$eval('table.rt thead th', (th) => th.map((x) => x.textContent.replace(/\s*[↑↓]/, '')));
-      assert.deepEqual(await heads(), ['Company', 'Price', 'Day', 'Value', 'Quality', 'Growth', 'Momentum']);
+      assert.deepEqual(await heads(), ['Company', 'Price', 'Day', 'Growth', 'Value', 'Momentum', 'Accruals']);
       assert.deepEqual(await order(), [TESCO, ED], 'momentum, highest first');
-      assert.match(await p.textContent(`tr[data-lei="${ED}"]`), /20\*/);
+      assert.match(await p.textContent(`tr[data-lei="${ED}"]`), /9020/);
       await p.click('[data-sort="value"]');
       assert.deepEqual(await order(), [ED, TESCO]);
       await p.click('[data-sort="value"]');
@@ -639,13 +639,13 @@ describe('frontend (browser)', () => {
 
       await p.goto(`${BASE}/?trust=${TESCO}&tab=factors`);
       await p.waitForSelector('#factors');
-      assert.match(await p.textContent('#factors'), /Rank in Consumer Staples.*Value40.*Book value to price33\.3%40.*Quality55.*Return on capital10\.2%.*Equity to total assets29\.6%.*Growth70.*EPS growth, one year42\.1%81/);
+      assert.match(await p.textContent('#factors'), /Growth70.*Return on capital10\.2%.*EPS growth, one year42\.1%81.*Value40.*Book value to price33\.3%40.*Accruals55.*Directors’ purchases less sales in six months, to all shares0\.0012%/);
       assert.match(await p.textContent('#beta'), /Beta0\.60Adjusted beta0\.73Explained by index12%/);
       await p.click('.tabs a[data-f="tab-valuation"]');
       await p.waitForSelector('#valuation');
       assert.match(p.url(), /tab=valuation/);
       assert.match(await p.textContent('#valuation-score'), /Valuation score40out of 100Market value£34\.40bnEnterprise value£45\.53bn/);
-      assert.match(await p.textContent('#valuation'), /P\/B3\.0–40P\/E12\.014\.2–EV\/EBITDA9\.3––EV\/EBITA–––EV\/EBIT15\.3–62Dividend yield2\.7%––/);
+      assert.match(await p.textContent('#valuation'), /P\/E12\.014\.2–P\/CF–––P\/B3\.0–40EV\/EBITDA9\.3––Dividend yield2\.7%––EV\/EBITA–––EV\/EBIT15\.3––/);
       assert.match(await p.textContent('#measures'), /Market value uses the 6,412\.3m shares it announced on/);
       assert.equal(await p.locator('#issues').count(), 0);
       await p.goto(`${BASE}/?trust=${ED}&tab=valuation`);
@@ -663,13 +663,13 @@ describe('frontend (browser)', () => {
   });
 
   it('screens: scores, weights, filters, reasons, CSV, all kept in the address (ADR-051)', async () => {
-    const row = (lei, name, ranks, over) => ({ lei, name, ticker: name, kind: 'company', sector: 'Energy', eligible: true, issues: [], metrics: { pb: 1.2, pe: 9 }, market_value_gbp: 2e9, ranks, metric_ranks: {}, ranked_across: {}, as_of: { statement: '2026-06-30', price: '2026-12-18' }, return_1y: 0.1, ...over });
-    const all = (n) => ({ value: n, quality: n, momentum: n, growth: n });
+    const row = (lei, name, ranks, over) => ({ lei, name, ticker: name, kind: 'company', sector: 'Energy', eligible: true, issues: [], metrics: { pb: 1.2, pe: 9 }, market_value_gbp: 2e9, ranks, metric_ranks: {}, as_of: { statement: '2026-06-30', price: '2026-12-18' }, return_1y: 0.1, ...over });
+    const all = (n) => ({ value: n, accruals: n, momentum: n, growth: n });
     const companies = [
-      row(TESCO, 'Tesco', { value: 90, quality: 30, momentum: 60, growth: 60 }, { sector: 'Consumer Staples' }),
+      row(TESCO, 'Tesco', { value: 90, accruals: 30, momentum: 60, growth: 60 }, { sector: 'Consumer Staples' }),
       row(ED, 'Greggs', all(70), { market_value_gbp: 3e8, metrics: { pb: 4, pe: null } }),
       row('213800J4UVB5OWG8VX82', '=Bad <b>', all(40), { metrics: { pb: 0.5 } }),
-      row('213800J2J3TOOI176M73', 'NoGrowth', { value: 9, quality: 9, momentum: 9 }),
+      row('213800J2J3TOOI176M73', 'NoGrowth', { value: 9, accruals: 9, momentum: 9 }),
       row('213800LBQA1Y9L22JB70', 'Tiny', all(99), { eligible: false, issues: ['Market value under £100m'] }),
       row(FE, '', {}, { kind: 'trust', eligible: undefined }),
     ];
@@ -685,7 +685,7 @@ describe('frontend (browser)', () => {
 
       await p.focus('[data-f="screen-value"]');
       await p.selectOption('[data-f="screen-value"]', { label: 'Value × 4' });
-      assert.match(p.url(), /weights=4%2C1%2C1%2C1/);
+      assert.match(p.url(), /weights=1%2C4%2C1%2C1/);
       assert.deepEqual(await names(), ['Tesco', 'Greggs', '=Bad <b>']);
       assert.equal(await p.evaluate(() => document.activeElement.dataset.f), 'screen-value', 'keyboard focus stays');
       await p.selectOption('[data-f="screen-size"]', { label: 'Over £1bn' });
@@ -705,7 +705,7 @@ describe('frontend (browser)', () => {
       await p.selectOption('[data-f="screen-min"]', { label: 'Every rank 50 or more' });
       assert.deepEqual(await names(), ['Greggs']);
       await p.click('[data-f="screen-show"]');
-      assert.deepEqual(await p.$$eval('.left-out tbody tr', (tr) => tr.map((r) => [r.querySelector('.nm').textContent, r.lastElementChild.textContent])), [['NoGrowth', 'No growth rank: no earlier profit or sales to compare with'], ['Tiny', 'Market value under £100m']]);
+      assert.deepEqual(await p.$$eval('.left-out tbody tr', (tr) => tr.map((r) => [r.querySelector('.nm').textContent, r.lastElementChild.textContent])), [['NoGrowth', 'No growth score: too few figures in its reports'], ['Tiny', 'Market value under £100m']]);
       await p.goto(`${BASE}/?view=screener&weights=0,0,0,0&sort=constructor&sector=x`);
       await p.waitForSelector('#screen');
       assert.deepEqual(await names(), ['Greggs', 'Tesco', '=Bad <b>'], 'nonsense in the address is ignored');
@@ -721,7 +721,7 @@ describe('frontend (browser)', () => {
     const base = { enabled: true, rules: RULES, next: '2027-04' };
     const proposed = (amount) => ({ id: `id${amount || ''}`, quarter: '2027-Q1', price_date: '2027-01-04', ...rebalance({ rows: rows.map((r) => ({ ...r, place: 61 - r.place })), held: old.holdings, cash: old.cash, amount }) });
     const saved = [{ quarter: '2026-Q4', price_date: '2026-12-21', rules: RULES, ...old }];
-    const track = { from: '2026-12-21', to: '2027-01-04', value: 41000, gain: 1000, costs: 300, added: 0, return: 0.026, index_return: -0.01, dates: ['2026-12-21', '2026-12-22', '2027-01-04'], levels: [100, 99.3, 102.6], index: [100, 100.5, 99],
+    const track = { from: '2026-12-21', to: '2027-01-04', value: 41000, gain: 1000, costs: 300, added: 0, dividends: 123.4, return: 0.026, index_return: -0.01, dates: ['2026-12-21', '2026-12-22', '2027-01-04'], levels: [100, 99.3, 102.6], index: [100, 100.5, 99],
       holdings: [{ lei: 'L1', name: '=Bad <b>', ticker: 'C1', sector: 'Sector 1', gain: 1500, held: false }, { lei: 'L2', name: 'Company 2', ticker: 'C2', sector: 'Sector 2', gain: -199.5, held: true }], sectors: [{ sector: 'Sector 1', gain: 1500 }, { sector: 'Sector 2', gain: -200.4 }] };
     const sent = [];
     const { p, context } = await storedPage({ '/api/portfolio': (req) => {
@@ -753,7 +753,7 @@ describe('frontend (browser)', () => {
       await p.waitForFunction(() => /Saved for quarter 1 of 2027. The next rebalance is ready after the first trading day of/.test(document.querySelector('#head p').textContent));
       assert.deepEqual(sent, [{ id: 'id90000', amount: 90000 }]);
       const record = await p.textContent('#record');
-      for (const part of ['£41,000', '+£1,000', '+2.6%', '−1.0%', '£300']) assert.ok(record.includes(part), part);
+      for (const part of ['£41,000', '+£1,000', '+2.6%', '−1.0%', '£300', '£123']) assert.ok(record.includes(part), part);
       assert.match(await p.textContent('#chart .leg'), /Portfolio \+3%.*FTSE All-Share fund −1%/s);
       assert.deepEqual(await p.locator('#holding-gains tbody tr').allTextContents(), ['=Bad <b> C1Sold+£1,500', 'Company 2 C2−£200']);
       assert.equal(await p.locator('#portfolio-save, #amount').count(), 0);
@@ -768,7 +768,7 @@ describe('frontend (browser)', () => {
   it('charts a measure month by month and shows the tables as they stood in a picked month (ADR-046)', async () => {
     const months = Array.from({ length: 40 }, (_, i) => {
       const month = new Date(Date.UTC(2023, 7 + i + 1, 0)).toISOString().slice(0, 10);
-      return { month, sector: 'Consumer Staples', metrics: { pb: i === 5 ? null : 1 + i / 20, book_yield: 0.5, pe: 10 + i / 10, eps_growth: i / 100 }, ranks: { value: i, growth: 2 * i }, metric_ranks: { book_yield: i }, ranked_across: {}, medians: { pb: 2, pe: 15 }, as_of: { statement: '2025-06-30', half_year: true, price: month, currency: 'GBP', annual: '2024-12-31', annual_metrics: ['pe', 'eps_growth'] } };
+      return { month, sector: 'Consumer Staples', metrics: { pb: i === 5 ? null : 1 + i / 20, book_yield: 0.5, pe: 10 + i / 10, eps_growth: i / 100 }, ranks: { value: i, growth: 2 * i }, metric_ranks: { book_yield: i }, medians: { pb: 2, pe: 15 }, as_of: { statement: '2025-06-30', half_year: true, price: month, currency: 'GBP', annual: '2024-12-31', annual_metrics: ['pe', 'eps_growth'] } };
     });
     const { p, context } = await storedPage({ '/api/factor-history': { months, reading: { done: 120, total: 2234 } } });
     try {
@@ -792,7 +792,7 @@ describe('frontend (browser)', () => {
       await p.click('.tabs a[data-f="tab-factors"]');
       await p.waitForSelector('#factors');
       assert.match(await p.textContent('#chart h2'), /Value rank/);
-      assert.match(await p.textContent('#factors'), /Value0.*Growth0/, 'the picked month is kept');
+      assert.match(await p.textContent('#factors'), /Growth0.*Value0/, 'the picked month is kept');
       assert.equal(await p.locator('#beta').count(), 0, 'beta is today’s only');
       await p.selectOption('#month', '');
       assert.match(await p.textContent('#factors'), /Value40/);

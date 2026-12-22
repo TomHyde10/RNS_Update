@@ -53,10 +53,9 @@ Defaults, so work doesn't stop to ask. The owner can change any of them here.
 |---|---|
 | Companies | UK operating companies on the watchlist. No trusts, no European companies |
 | Size and trading | Market value at least £100m; median daily trading over 60 days at least £250,000 |
-| Factors | Value, quality, momentum, growth: 25% each, ranked within sector |
-| Value | P/B only, as decided in ADR-042 |
-| Loss-making companies | Stay in the ranking; their growth rank may rest on sales alone |
-| Earnings momentum | Shown, but outside the combined score |
+| Factors | Growth, value, momentum, accruals: 25% each, ranked against every company (ADR-057) |
+| Value | Earnings, cash flow, dividends, book value and EBITDA (ADR-057) |
+| Loss-making companies | Stay in the ranking; a loss ranks low on returns and earnings yield |
 | Portfolio | Long only, 25 holdings, equal weight, at most 6 from one sector |
 | Rebalance | Quarterly. A holding stays until it falls out of the top 50, to limit trading |
 | Costs | 0.5% stamp duty on purchases, plus 0.25% per trade for the spread |
@@ -204,17 +203,19 @@ would leave most of the money in cash. Stage 9 scales both.
 
 ### Stage 7: The score from our own data
 
-- [ ] **7.1** Growth, value, momentum and accruals as in the table, on reported figures. Quality joins growth. Accruals:
+- [x] **7.1** Growth, value, momentum and accruals as in the table, on reported figures. Quality joins growth. Accruals:
       profit less operating cash flow, over assets; and directors' market purchases less sales over six months, read from
       their filings (about 440 a month; awards, options and tax sales don't count).
-- [ ] **7.2** Rank against the whole market, not within sector, as SmartGARP does. Measures that mean nothing for a sector
+- [x] **7.2** Rank against the whole market, not within sector, as SmartGARP does. Measures that mean nothing for a sector
       (EV/EBITDA for banks) are left out for it, and the rest averaged. **Changes ADR-042 and section 3.**
-- [ ] **7.3** Dividends from EODHD (listed in its basic plan), stored by ex-date: for momentum on total return, and for the
+- [x] **7.3** Dividends from EODHD (listed in its basic plan), stored by ex-date: for momentum on total return, and for the
       portfolio record, so that it compares fairly with the fund.
-- [ ] **7.4** Old and new scores side by side over the past months: top fifth less bottom fifth, next three months.
+- [x] **7.4** Old and new scores side by side over the past months: top fifth less bottom fifth, next three months.
 
 **Done when:** ten companies' scores match a hand calculation, five companies' dividends match their announcements, and the
 new top tenth has been read against the accounts. It doesn't touch the saved portfolio.
+
+**Built 22 December 2026 (ADR-057).** The dividends check needs the live prices, so it is done once deployed.
 
 ### Stage 8: Forecasts
 

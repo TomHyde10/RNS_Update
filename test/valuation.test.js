@@ -22,24 +22,41 @@ describe('lib/valuation.js', () => {
     assert.equal(m.ev_ebit.toFixed(2), '14.50');
     assert.equal(m.ev_ebitda.toFixed(2), '7.74');
     assert.equal(m.ev_ebita.toFixed(2), '14.14');
+    assert.equal(m.ebitda_yield.toFixed(4), '0.1292');
     assert.deepEqual(Object.keys(multiples(v, 2260, { financial: true })), ['dividend_yield']);
+    assert.deepEqual(multiples({ operatingCash: 226 }, 2260), { cash_yield: 0.1, pcf: 10 });
+    assert.equal(multiples({ operatingCash: -226 }, 2260).pcf, null);
+    assert.ok(multiples({ ...v, ebit: -500 }, 2260).ebitda_yield < 0, 'a loss ranks last, and has no multiple');
   });
 
-  it('works out quality for Tesco (no total assets printed, liabilities negative), and return on equity alone for a bank (ADR-050)', () => {
-    const v = inputs([
+  it('works out returns, growth and accruals for Tesco (no total assets printed, liabilities negative), a bank and a property company (ADR-057)', () => {
+    const v = { ...inputs([
       line('income', 'ProfitLossFromOperatingActivities', 2711, 'Operating profit', 'subtotal'),
       line('balance', 'NoncurrentAssets', 30000, '', 'total'), line('balance', 'CurrentAssets', 8000, '', 'total'), line('balance', 'CurrentLiabilities', -14000, '', 'total'),
-      line('cashflow', 'CashFlowsFromUsedInOperatingActivities', 2922, '', 'total'),
-    ]);
-    const of = (x, o) => Object.fromEntries(Object.entries(quality(x, { equity: 11400, earnings: 1626 }, o)).map(([k, n]) => [k, Math.round(n * 1e4) / 1e4]));
-    assert.deepEqual(of(v), { return_on_capital: 0.113, cash_return: 0.0769, equity_ratio: 0.3 });
-    assert.deepEqual(of(v, { financial: true }), { return_on_equity: 0.1426 });
-    assert.deepEqual(of({ ...v, currentLiabilities: undefined }), { cash_return: 0.0769, equity_ratio: 0.3 }, 'left out, not guessed');
+      line('cashflow', 'CashFlowsFromUsedInOperatingActivities', 2922, '', 'total'), line('cashflow', 'DividendsPaidClassifiedAsFinancingActivities', -864),
+    ]), was: { operatingCash: 3839, dividends: 778 } };
+    const of = (x, sector) => Object.fromEntries(Object.entries(quality(x, { equity: 11400, earnings: 1626, profit: 1630 }, { sector })).map(([k, n]) => [k, Math.round(n * 1e4) / 1e4]));
+    const all = { return_on_equity: 0.1426, dividend_growth: 0.1105, cash_growth: -0.2389, return_on_capital: 0.113, return_on_assets: 0.0428, accrual_ratio: -0.034 };
+    assert.deepEqual(of(v), all);
+    assert.deepEqual(of(v, 'Financials'), { return_on_equity: 0.1426, dividend_growth: 0.1105 });
+    assert.equal(of(v, 'Real Estate').accrual_ratio, undefined, 'its profit has revaluations in it');
+    assert.equal(of({ ...v, currentLiabilities: undefined }).return_on_capital, undefined, 'left out, not guessed');
+    assert.equal(of({ ...v, dividends: undefined }).dividend_growth, -1, 'paid last year, not this');
+    assert.equal(of({ ...v, was: { operatingCash: -5 } }).cash_growth, undefined);
     assert.deepEqual(quality(undefined, {}), {});
     const totals = (...list) => inputs(list.map(([s, c, n]) => line(s, c, n, '', 'total')));
     assert.equal(totals(['balance', 'Assets', 275.1], ['balance', 'NoncurrentAssets', 480], ['balance', 'CurrentAssets', 99.5]).assets, 579.5, 'net assets tagged as the total (Johnson Service 2025)');
-    const ceres = totals(['balance', 'Assets', 145796], ['cashflow', 'CashFlowsFromUsedInOperatingActivities', -20070]);
-    assert.ok(quality(ceres, {}).cash_return < 0, 'a loss bigger than the cash burned is no sign of quality (Ceres Power 2025)');
+  });
+
+  it('takes rent off cash from operations, whatever the company calls it, and nothing else with "lease" in it', () => {
+    const v = inputs([
+      line('cashflow', 'CashFlowsFromUsedInOperatingActivities', 1433, '', 'total'),
+      line('cashflow', 'kingfisherplc:PrincipalElement', -379, 'Principal element of lease rental payments'), line('cashflow', 'kingfisherplc:InterestElement', -118, 'Interest element of lease rental payments'),
+      line('cashflow', 'kingfisherplc:SubleaseReceipts', 2, 'Principal element of sublease rental receipts'),
+      line('cashflow', 'x:InterestPaidOnLeaseLiabilitiesClassifiedAsOperatingActivities', -9, 'Interest paid on lease liabilities'), // already taken off
+      line('cashflow', 'x:InterestPaidOther', -47, 'Interest paid excluding interest on lease liabilities'), line('cashflow', 'x:Gain', 4, 'Profit on termination of leases'),
+    ]);
+    assert.equal(v.operatingCash, 936);
   });
 
   it('counts no look-alikes, and leaves a figure out rather than guess', () => {
@@ -71,10 +88,12 @@ describe('lib/valuation.js', () => {
     prices: new Map([...all.keys()].map((lei) => [lei, { latest: { date: '2026-12-18', close: 100, currency: 'GBX' }, splits: [] }])),
   });
 
-  it('scores on P/B alone, lowest best, and leaves negative equity unscored', () => {
-    const rows = run(new Map([['A', company('A', 2000)], ['B', company('B', 1000)], ['C', company('C', 500)], ['D', company('D', 250)], ['E', company('E', 125)], ['NEG', company('NEG', -50)]]));
-    assert.deepEqual(rows.map((r) => r.metrics.pb), [0.5, 1, 2, 4, 8, null]);
-    assert.deepEqual(rows.map((r) => r.ranks.value), [100, 75, 50, 25, 0, undefined]);
+  it('scores value on every measure there is, cheapest best; negative equity only loses P/B', () => {
+    const rows = run(new Map([['A', company('A', 2000)], ['B', company('B', 1000)], ['C', company('C', 500)], ['NEG', company('NEG', -50)]]));
+    assert.deepEqual(rows.map((r) => r.metrics.pb), [0.5, 1, 2, null]);
+    assert.deepEqual(rows.map((r) => r.metric_ranks.book_yield), [100, 50, 0, undefined]);
+    assert.deepEqual(rows.map((r) => r.metric_ranks.earnings_yield), [50, 50, 50, 50]);
+    assert.deepEqual(rows.map((r) => r.ranks.value), [100, 50, 0, undefined], 'one measure is too few');
     assert.equal(rows[0].metrics.market_value, 1e9);
   });
 
@@ -87,11 +106,11 @@ describe('lib/valuation.js', () => {
     assert.equal(run(new Map([['R', coarse]]))[0].metrics.pb, undefined);
   });
 
-  it('ranks the other multiples in a sector for information, lower first', () => {
-    const rows = run(new Map([50, 40, 30, 20, 10].map((ebit, i) => [`C${i}`, company(`C${i}`, 1000, [['income', 'ProfitLossFromOperatingActivities', ebit], ['balance', 'CashAndCashEquivalents', 0]])])));
-    assert.deepEqual(rows.map((r) => r.metrics.ev_ebit), [20, 25, 33.33, 50, 100]);
-    assert.deepEqual(rows.map((r) => r.metric_ranks.ev_ebit), [100, 75, 50, 25, 0]);
-    assert.deepEqual(rows.map((r) => r.ranks.value), [50, 50, 50, 50, 50]);
+  it('reads the year before’s cash flow from the same report', () => {
+    const columns = [{ period_end: '2025-12-31' }, { period_end: '2024-12-31' }];
+    const row = (concept, values, kind) => ({ lei: 'L', period_end: '2025-12-31', scale: 10, statement: 'cashflow', columns, line: { concept: `ifrs-full:${concept}`, values, kind } });
+    const v = reportsOf([row('CashFlowsFromUsedInOperatingActivities', [12, 10], 'total'), row('DividendsPaidClassifiedAsFinancingActivities', [null, -4], 'line')]).get('L|2025-12-31');
+    assert.deepEqual([v.operatingCash, v.dividends, v.was], [120, undefined, { operatingCash: 100, dividends: 40 }]);
   });
 });
 

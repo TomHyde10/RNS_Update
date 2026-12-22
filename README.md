@@ -1,7 +1,7 @@
 # RNS Update
 
 A UK stock screener for one person. It reads companies' filings from the FCA's **National Storage Mechanism** (NSM),
-works out value, quality, momentum and growth, ranks the companies, and builds a model portfolio from the best. It also
+works out growth, value, momentum and accruals, ranks the companies, and builds a model portfolio from the best. It also
 follows investment trusts and emails you about new filings.
 
 One Node server (`server.js`), Postgres, and a page with no build step. Live on Northflank. What is planned next:
@@ -60,32 +60,34 @@ without a database the watchlist stays in the browser and there are no factors, 
 
 ## How the figures are worked out
 
-**Factors** (operating companies only). Each figure is ranked 0 to 100 within its sector, 100 being best; a factor is the
-average of its figures. With under 5 companies in a sector it is ranked across all of them, marked `*`.
+**Factors** (operating companies only). Each figure is ranked 0 to 100 against every company, whatever its sector, 100
+being best. A factor is the average of its figures' ranks, ranked again (ADR-057).
 
 | Factor | Figures |
 |---|---|
-| Value | Equity / market value, the inverse of P/B (ADR-042) |
-| Quality | Return on capital, operating cash flow / total assets, equity / total assets; for Financials, return on equity alone (ADR-050) |
-| Growth | EPS, revenue, and EPS over three years |
-| Momentum | Price over 12 months less the last one, and over 6 months |
-| Earnings momentum | EPS growth speeding up, and the two-day move after results. Shown, not scored |
+| Growth | Return on assets, on capital and on equity; growth in EPS (one and three years), sales, cash from operations and dividends |
+| Value | Earnings, cash from operations, dividends and equity, each / market value; EBITDA / enterprise value |
+| Momentum | Return with dividends over 12 months less the last one, and over 6 months; the two-day move after results |
+| Accruals | (Profit less cash from operations) / total assets, lower being better; shares directors bought less sold in the market over six months / shares in issue |
 
-- **Score**: the average of value, quality, momentum and growth. All four are needed (ADR-051).
+- **Left out where they mean little**: for Financials, anything on assets, cash flow or enterprise value; for Real Estate,
+  profit less cash (revaluations). A factor needs two figures, accruals one.
+- **Cash from operations** is after rent, which IFRS 16 counts as repaying a debt.
+- **Directors' dealings** are read from their notices. Share plans, awards, options and sales to pay tax don't count.
+- **Score**: the average of growth, value, momentum and accruals. All four are needed (ADR-051).
 - **Eligible**: accounts under 18 months old and readable, a price in the last 10 days, a known share count, no compulsory
   redemption, at least £100m market value and £250,000 traded on a middling day (ADR-048). The page says what failed.
 - **Earnings** are as reported in the tagged annual report, brought up to the latest twelve months from the half-year
   report where its figures pass their checks (ADR-046). EPS is basic, from continuing operations where tagged.
 - **Shares** come from the latest Total Voting Rights announcement, else from profit / EPS (ADR-048).
-- **EV multiples and dividend yield** are shown, not ranked. EV leaves pensions out. Financials get none.
-- **Prices** are closes adjusted for splits, without dividends. A pence price EODHD gives in pounds is put right (ADR-055).
+- **Enterprise value** leaves pensions out.
+- **Prices** are closes adjusted for splits. Returns in the ranks count dividends; the 1- and 5-year returns shown don't. A pence price EODHD gives in pounds is put right (ADR-055).
 - **Beta** is on weekly moves over up to two years; adjusted beta is 0.67 x beta + 0.33.
 
 **Portfolio** (ADR-052): 25 companies in equal parts, at most 6 from one sector. A holding stays while it is in the top 50.
 Costs are 0.5% stamp duty on purchases and 0.25% a trade. A proposal appears after the first trading day of January,
 April, July and October; nothing is saved until you accept it, and a saved quarter never changes. The record is after
-costs. The fund it is compared with reinvests dividends and the portfolio counts none, so the comparison favours the
-fund by about the market's dividend yield a year (ADR-053, ADR-054).
+costs and counts dividends from the ex-date, spent at the next rebalance (ADR-053, ADR-054, ADR-057).
 
 **Statement grades** (ADR-045): 1 passed every check, 2 needs checking, 3 couldn't be read. 1 doesn't mean it is right.
 
@@ -95,8 +97,8 @@ UK time. `BACKGROUND_JOBS=0` turns it all off.
 
 | When | What |
 |---|---|
-| Startup; 07:15 and 13:15 on weekdays | New filings for every company, behind a splash screen; then prices, exchange rates and the fund; then factors. "As they occur" digests go out |
-| Startup and 02:30 daily | Share counts, new annual reports, half-year reports, de-listed companies, factor history |
+| Startup; 07:15 and 13:15 on weekdays | New filings for every company, behind a splash screen; then prices, dividends (weekly), exchange rates and the fund; then factors. "As they occur" digests go out |
+| Startup and 02:30 daily | Share counts, new annual reports, half-year reports, directors' dealings, de-listed companies, factor history |
 | Every 5 minutes | Daily and monthly digests that are due |
 
 - A failed statement isn't tried again until the reader's version goes up, or you press **Retry all**.

@@ -110,7 +110,7 @@ describe('lib/factors.js trailing (ADR-046)', () => {
     assert.equal(p.eps, undefined);
     const [r] = compute({ companies: [{ lei: 'A' }], lines: new Map([['A', sold]]), reports: new Map([['A|2025-12-31', inputs()]]), halves: new Map([['A', [p]]]), prices: new Map([['A', { latest: { date: '2026-12-18', close: 340, currency: 'GBX' }, splits: [] }]]) });
     assert.equal(r.metrics.pe, 17);
-    assert.deepEqual([r.as_of.statement, r.as_of.annual, r.as_of.annual_metrics], ['2026-06-30', '2025-12-31', ['eps', 'earnings_yield', 'pe', 'eps_growth', 'revenue_growth']]);
+    assert.deepEqual([r.as_of.statement, r.as_of.annual, r.as_of.annual_metrics], ['2026-06-30', '2025-12-31', ['eps', 'earnings_yield', 'pe', 'eps_growth', 'revenue_growth', 'return_on_equity']]);
     // Continuing and total the same: nothing was sold, so the plain EPS will do.
     const same = sold.map((r2) => (r2.line.concept === CONCEPTS.epsContinuing ? { ...r2, line: { ...r2.line, per_share: { currency: 'GBP', values: [0.31, 0.28] } } } : r2));
     close(trailing(same, [half()], inputs)[0].eps, 0.34);

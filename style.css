@@ -823,7 +823,10 @@ details.st .scroll { margin-bottom: 22px; }
   .rk i { display: none; }
   td .tk { display: none; }
   .nm { display: inline-block; max-width: 150px; padding: 3px 0; white-space: normal; font-size: 15px; }
-  .rt th { white-space: normal; }
+  .rt th { white-space: normal; font-size: 12px; }
+  .rt .nm { max-width: min(150px, 100vw - 254px); font-size: 14px; overflow-wrap: break-word; }
+  .rt :is(td, th) { padding-right: 3px; }
+  .rt :is(td, th):not(:first-child) { padding-left: 3px; }
   /* A company is starred from its own page; a starred one still shows its star here. */
   td .star[aria-pressed="false"] { display: none; }
   td .star { padding: 0; margin: 0 4px 0 0; min-width: 0; }

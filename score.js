@@ -1,5 +1,5 @@
 // The screener's combined score (ADR-051). The page loads this file and the server requires it, so both give the same order.
-const SCORED = ['value', 'quality', 'momentum', 'growth'];
+const SCORED = ['growth', 'value', 'momentum', 'accruals'];
 
 // rows: /api/factors rows. weights: { value: 1, ... }, relative to each other; 0 leaves a factor out.
 // Returns Map(lei -> { score, place }) for every eligible row with all the weighted ranks: a missing one is never taken as

@@ -211,6 +211,24 @@ describe('updateFx (ADR-037)', () => {
   });
 });
 
+describe('updateDividends (ADR-057)', () => {
+  it('asks for the codes due, adds a special to the ordinary of the same day, and carries on after a failure', async () => {
+    const saved = {};
+    const store = { dividendsDue: async (codes, before) => { assert.equal(before.toISOString().slice(0, 10), '2026-12-15'); return codes.filter((c) => c !== 'FRESH'); }, saveDividends: async (code, rows) => { saved[code] = rows; return rows.length; } };
+    const asked = [];
+    const get = async (path) => {
+      asked.push(path);
+      if (/BAD/.test(path)) throw new Error('EODHD div/BAD.LSE: HTTP 500');
+      if (/NONE/.test(path)) throw new Error('EODHD div/NONE.LSE: HTTP 404');
+      return [{ date: '2026-05-14', value: 0.05, unadjustedValue: 0.5, currency: 'GBP' }, { date: '2026-05-14', unadjustedValue: 0.25, currency: 'GBP' }, { date: '2026-10-08', value: 12, currency: 'GBX' }, { date: '2026-11-01', value: 0, currency: 'GBX' }];
+    };
+    const r = await prices.updateDividends({ codes: ['VOD', 'BAD', 'NONE', 'FRESH', 'VOD', ''], now: new Date('2026-12-22T10:00:00Z'), get, store });
+    assert.deepEqual(asked, ['div/VOD.LSE?from=2021-12-22', 'div/BAD.LSE?from=2021-12-22', 'div/NONE.LSE?from=2021-12-22']);
+    assert.deepEqual(saved, { VOD: [{ date: '2026-05-14', amount: 0.75, currency: 'GBP' }, { date: '2026-10-08', amount: 12, currency: 'GBX' }], NONE: [] });
+    assert.deepEqual([r.saved, r.errors.length], [2, 1]);
+  });
+});
+
 describe('updateIndex (ADR-038)', () => {
   it('fetches 5 years of the All-Share fund once, then only from the day after the last close, and reports a failure', async () => {
     const store = fakeStore();

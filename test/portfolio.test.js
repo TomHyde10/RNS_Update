@@ -2,7 +2,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL; // before anything loads lib/db
-const { RULES, rebalance, quarterOf, nextQuarter, track, ineligible } = require('../lib/portfolio');
+const { RULES, rebalance, quarterOf, nextQuarter, track, ineligible, dividendsOn } = require('../lib/portfolio');
 
 const SECTORS = ['Energy', 'Materials', 'Industrials', 'Utilities', 'Real Estate', 'Health Care', 'Financials', 'Consumer Staples', 'Information Technology', 'Communication Services'];
 const lei = (n) => `L${String(n).padStart(3, '0')}`;
@@ -89,6 +89,16 @@ describe('lib/portfolio.js', () => {
     assert.deepEqual(t.holdings.map((h) => [h.ticker, h.gain, h.held]), [['C1', 220, true], ['C2', 10, false], ['C3', 0, true]]);
     assert.deepEqual(t.sectors, [{ sector: 'Materials', gain: 230 }, { sector: 'Energy', gain: 0 }]);
     assert.equal(t.holdings.reduce((n, h) => n + h.gain, 0) - t.costs, t.gain);
+  });
+
+  it('counts dividends from the ex-date, on the shares held then, in the value and the level', () => {
+    const saved = [{ price_date: '2026-10-01', amount: 1000, cost: 0, cash: 0, holdings: [{ lei: 'A', name: 'A', ticker: 'A', sector: 'Energy', shares: 100, price_gbp: 10 }] }];
+    const series = new Map([['A', { dates: ['2026-10-01', '2026-10-02', '2026-10-05', '2026-10-06'], closes: [10, 10, 5, 5] }]]); // 2 for 1 on the 5th
+    const dividends = [{ date: '2026-10-01', gbp: 9 }, { date: '2026-10-02', gbp: 0.2 }, { date: '2026-10-06', gbp: 0.1 }, { date: '2026-10-07', gbp: 9 }]; // the first went ex before it was bought, the last hasn't yet
+    const splits = [{ date: '2026-10-05', ratio: 2 }];
+    const t = track({ saved, series, splits: new Map([['A', splits]]), dividends: new Map([['A', dividends]]), index: { dates: [], closes: [] } });
+    assert.deepEqual([t.levels, t.value, t.gain, t.dividends, t.holdings[0].gain], [[100, 102, 102, 104], 1040, 40, 40, 40]);
+    assert.equal(dividendsOn(saved[0].holdings[0], { from: '2026-10-01', to: '2026-10-06', splits, dividends }), 40, 'the same money goes into the next rebalance');
   });
 
   it('has a first day with only the costs, and copes without an index', () => {

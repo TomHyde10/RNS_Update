@@ -3,7 +3,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { scoreCompanies } = require('../score');
 
-const row = (lei, value, quality, momentum, growth, eligible = true) => ({ lei, eligible, ranks: { value, quality, momentum, growth, earnings_momentum: 1 } });
+const row = (lei, value, growth, momentum, accruals, eligible = true) => ({ lei, eligible, ranks: { value, growth, momentum, accruals } });
 const order = (rows, weights) => [...scoreCompanies(rows, weights)].map(([lei, { score, place }]) => `${place} ${lei} ${score}`);
 
 describe('score.js', () => {
@@ -16,7 +16,7 @@ describe('score.js', () => {
     const rows = [row('A', undefined, 90, 90, 90), row('B', 20, 20, 20, 20)];
     assert.deepEqual(order(rows), ['1 B 100']);
     assert.deepEqual(order(rows, { value: 0 }), ['1 A 100', '2 B 0']);
-    assert.deepEqual(order(rows, { value: 0, quality: 0, momentum: 0, growth: 0 }), []);
+    assert.deepEqual(order(rows, { value: 0, growth: 0, momentum: 0, accruals: 0 }), []);
   });
   it('weighs the factors, and settles ties the same way whatever order the rows come in', () => {
     const rows = [row('A', 90, 10, 50, 50), row('B', 50, 50, 50, 50), row('C', 10, 90, 50, 50)];

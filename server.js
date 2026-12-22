@@ -41,6 +41,7 @@ const factorHistory = require('./lib/factorHistory');
 const delistedStore = require('./lib/delistedStore');
 const portfolioStore = require('./lib/portfolioStore');
 const shareCounts = require('./lib/shareCount');
+const directorDeals = require('./lib/directorDeals');
 const market = require('./lib/market');
 const { BUILDER_VERSION, isEsefUrl } = require('./lib/esef');
 
@@ -909,7 +910,9 @@ async function updatePrices(trigger, codes, { fillGaps = false } = {}) {
     if (fx.errors.length) console.error(`Exchange rates (${trigger}): ${fx.errors.join('; ')}`);
     const index = await prices.updateIndex();
     if (index.error) console.error(`FTSE All-Share fund (${trigger}): ${index.error}`);
-    if ((run && run.saved) || gone || fixed || fx.saved || index.saved) await mcpServer.refreshFactors(); // ADR-037: only on new closes or rates
+    const dividends = await prices.updateDividends({ codes: [...codes.values()] });
+    if (dividends.calls) console.log(`Dividends (${trigger}): ${dividends.calls} API calls, ${dividends.saved} saved, ${dividends.errors.length} errors${dividends.errors.length ? `: ${dividends.errors[0]}` : ''}`);
+    if ((run && run.saved) || gone || fixed || fx.saved || index.saved || dividends.saved) await mcpServer.refreshFactors(); // ADR-037: only on new closes or rates
   } catch (err) {
     console.error('Price update failed:', err.message || err);
   }
@@ -1131,6 +1134,10 @@ function startBackgroundJobs() {
     const halves = await factorHistory.readHalfYears(all, { cacheStore, whilePaused: backgroundJobs.whilePaused });
     if (halves && (halves.read || halves.unreadable || halves.failed)) console.log(`Half-year reports (${trigger}): ${halves.read} read, ${halves.unreadable} without readable statements, ${halves.failed} not downloaded`);
     if (halves && halves.read) mcpServer.refreshFactors();
+    const deals = await directorDeals.readNew(watched.map((c) => c.lei), { cacheStore, whilePaused: backgroundJobs.whilePaused })
+      .catch((err) => console.error("Couldn't read the directors' dealings:", err.message || err));
+    if (deals && (deals.read || deals.unclear || deals.failed)) console.log(`Directors' dealings (${trigger}): ${deals.read} read, ${deals.unclear} unclear, ${deals.failed} not downloaded`);
+    if (deals && (deals.read || deals.unclear)) mcpServer.refreshFactors();
   };
   // After the startup refresh, so the plans read fresh filings from the cache.
   Promise.all([startupRefresh, buildLogStore.getPaused()
