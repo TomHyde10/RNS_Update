@@ -177,7 +177,8 @@ Take one by hand before changing data by hand. Restore one into a new, temporary
 
 These can't be rebuilt, so check they are in the restored copy: **`portfolio_rebalances`**, `portfolio_checks`, `watchlist_companies`,
 `delisted_companies`, `filing_figures`, `notification_subscriptions`, `seen_reports`. Everything else comes back from the
-FCA and EODHD, slowly. `push_subscriptions` and `eu_documents` belong to removed features and are no longer used.
+FCA and EODHD, slowly. `push_subscriptions`, `eu_documents`, `gilt_plans` and `nsm_cache` belong to removed features and are
+no longer used.
 
 ## Testing
 

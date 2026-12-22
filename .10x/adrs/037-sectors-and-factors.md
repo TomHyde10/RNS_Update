@@ -4,7 +4,6 @@
 **Date:** 2026-12-21
 **Feature:** sectors-factors
 **Author:** 10x-Team (Architect + Staff Engineer)
-**Spec:** .10x/specs/2026-12-21-sectors-factors-design.md
 
 ## Context
 The user wants companies split into GICS sectors and value, growth and momentum (price and earnings) measures,
