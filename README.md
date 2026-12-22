@@ -81,7 +81,7 @@ being best. A factor is the average of its figures' ranks, ranked again (ADR-057
   report where its figures pass their checks (ADR-046). EPS is basic, from continuing operations where tagged.
 - **Shares** come from the latest Total Voting Rights announcement, else from profit / EPS (ADR-048).
 - **Enterprise value** leaves pensions out.
-- **Prices** are closes adjusted for splits. Returns in the ranks count dividends; the 1- and 5-year returns shown don't. A pence price EODHD gives in pounds is put right (ADR-055).
+- **Prices** are closes adjusted for splits. Returns in the ranks count dividends; the 1- and 5-year returns shown don't. A pence price EODHD gives in pounds is put right (ADR-055). Dividends it has wrong are listed with the announced amount in `DIVIDEND_FIXES` in `lib/priceStore.js`.
 - **Beta** is on weekly moves over up to two years; adjusted beta is 0.67 x beta + 0.33.
 
 **Portfolio** (ADR-058): bought at a score of 90 or more, sold below 50, at most 40 companies and 5% in one. Size follows the

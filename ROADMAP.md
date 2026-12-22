@@ -244,10 +244,9 @@ changing forecasts. That is weaker, and the page must not call it estimate revis
 
 ### Stage 10: Test it, then the top-down scores
 
-- [ ] **10.0** Correct wrong dividends from EODHD, before the score's test and before held companies next go ex-dividend.
-      Found 22 December 2026 against the announcements: Lancashire 12 Nov 2026 is 75 US cents, stored as 75p; British Land
-      has only the non-PID part on 19 Jun 2025, 18 Jun 2026 (10.80p, stored as 1.46p) and 3 Dec 2026 (12.88p, stored as 1.66p);
-      Investec's 18.5p is stored twice, on 3 and 10 Dec 2026. Check each held company's new dividend with its announcement.
+- [x] **10.0** Wrong dividends from EODHD put right from the announcements: Antofagasta (all since 2022), British Land (three),
+      Investec (one stored twice) and Lancashire (one). The list is `DIVIDEND_FIXES` in `lib/priceStore.js`. Still by hand: check
+      each held company's new dividend, and Antofagasta's, against its announcement.
 - [ ] **10.1** The owner checks the de-listed list and switches it on. Then the whole process quarter by quarter, after costs,
       against the All-Share fund and an equal-weight portfolio of every eligible company. About 16 quarters, without past
       revisions: enough to find something broken, not to prove an edge.

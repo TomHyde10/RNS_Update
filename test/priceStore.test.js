@@ -43,6 +43,23 @@ it('gives dividends in pounds at the ex-date’s rate, puts pence given as pound
   await pool().query("DELETE FROM price_closes WHERE code IN ($1, 'GBPUSD.FOREX') AND date IN ('2001-01-02', '2001-01-20')", [CODE]);
 });
 
+it('uses the announced dividend where EODHD’s is wrong, however often it is fetched', { skip }, async () => {
+  const codes = ['BLND', 'INVP', 'LRE'];
+  try {
+    await store.saveCloses([{ code: 'GBPUSD.FOREX', date: '2026-11-12', close: 1.25, currency: '' }]);
+    const row = (date, amount) => ({ date, amount, currency: 'GBX' });
+    await store.saveDividends('BLND', [row('2025-12-04', 12.32), row('2026-12-03', 1.66)]);
+    await store.saveDividends('INVP', [row('2026-12-03', 18.5), row('2026-12-10', 18.5)]);
+    await store.saveDividends('LRE', [row('2026-11-12', 75)]);
+    assert.deepEqual((await store.dividendsFor(codes)).map((d) => [d.code, d.date, d.gbp]),
+      [['BLND', '2025-12-04', 0.1232], ['BLND', '2026-12-03', 0.1288], ['INVP', '2026-12-10', 0.185], ['LRE', '2026-11-12', 0.6]]);
+  } finally {
+    await pool().query('DELETE FROM price_dividends WHERE code = ANY($1)', [codes]);
+    await pool().query('DELETE FROM price_dividend_codes WHERE code = ANY($1)', [codes]);
+    await pool().query("DELETE FROM price_closes WHERE code = 'GBPUSD.FOREX' AND date = '2026-11-12'");
+  }
+});
+
 it('puts closes given in pounds back into pence, and leaves splits and other currencies alone', { skip }, async () => {
   const put = (code, currency, ...values) => values.map((v, i) => ({ code, date: `2001-01-${String(i + 10)}`, close: v, volume: 1, currency }));
   await store.saveCloses([
