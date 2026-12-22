@@ -1,3 +1,8 @@
+# Handoff: eu-filings, 2026-12-22
+
+Phase 0 done, no adapters written. Read `reviews/2026-12-22-eu-filings-phase0.md`. Waiting for the user's go-ahead per country.
+Don't call the French or Norwegian hosts again until the user has decided.
+
 # Handoff — as-written-statements (ADR-024), 2026-12-21
 
 Built, verified, pushed to main. Next: user deploys on Northflank, refreshes the MCP connector in Claude (new tools:

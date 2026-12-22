@@ -20,6 +20,10 @@ Remove the tag once the user confirms or corrects each one.
 | `mcp-endpoint` | Read-only MCP server for Claude at `/mcp/<token>` | Live, 2026-12-19 |
 | `gilt-ladder` | Gilt ladder planner | Removed 2026-12-19 (ADR-005); `gilt_plans` table left in Postgres |
 
+## European filings (2026-12-22, `eu-filings`)
+- [x] Phase 0: Netherlands works, France partly, Norway stopped on its terms: `reviews/2026-12-22-eu-filings-phase0.md`
+- [ ] User decides on each country; then the ADR and Phase 1
+
 ## ESEF accuracy fixes (2026-12-22, ADR-039)
 - [x] Size check between a company's reports; reader v4 (decimal points, split brackets, fullest table, no changes in equity)
 - [x] Tests: 270 pass with the database, 2 skipped
