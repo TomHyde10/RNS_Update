@@ -896,7 +896,7 @@ async function updatePrices(trigger, codes) {
     if (fx.errors.length) console.error(`Exchange rates (${trigger}): ${fx.errors.join('; ')}`);
     const index = await prices.updateIndex();
     if (index.error) console.error(`FTSE All-Share (${trigger}): ${index.error}`);
-    if ((run && run.saved) || fx.saved) await mcpServer.refreshFactors(); // ADR-037: only on new closes or rates
+    if ((run && run.saved) || fx.saved || index.saved) await mcpServer.refreshFactors(); // ADR-037: only on new closes or rates
   } catch (err) {
     console.error('Price update failed:', err.message || err);
   }
