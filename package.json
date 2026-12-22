@@ -13,7 +13,6 @@
   "dependencies": {
     "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.0",
-    "resend": "^6.27.0",
-    "web-push": "^3.6.7"
+    "resend": "^6.27.0"
   }
 }

@@ -18,13 +18,11 @@ const { fetchReports, lookupCompanies, refreshCompany, LEI_RE } = require('./lib
 const LOOKUP_TTL_MS = 10 * 60 * 1000;
 const lookupCache = new Map();
 const integrity = require('./lib/integrity');
-const { buildRssFeed } = require('./lib/buildFeed');
 const watchlist = require('./config/watchlist');
 const defaultTickers = require('./config/tickers');
 const sectors = require('./config/sectors');
 const { normaliseTicker } = require('./lib/ticker');
 const { checkBasicAuth, REALM, clientKey, retryAfterSeconds, recordFailure, recordSuccess } = require('./lib/basicAuth');
-const { sealView, openView, resolveReportQuery } = require('./lib/viewToken');
 const subscriptionStore = require('./lib/subscriptionStore');
 const { digestSendAllowed, sendDigestForSubscription, sendTestDigest } = require('./lib/sendDigest');
 const digestScheduler = require('./lib/digestScheduler');
@@ -32,9 +30,6 @@ const watchlistStore = require('./lib/watchlistStore');
 const figuresStore = require('./lib/figuresStore');
 const statementsStore = require('./lib/statementsStore');
 const seenStore = require('./lib/seenStore');
-const pushStore = require('./lib/pushStore');
-const webPush = require('./lib/webPush');
-const { sendPushForSubscription } = require('./lib/sendPush');
 const mcpServer = require('./lib/mcpServer');
 const backgroundJobs = require('./lib/backgroundJobs');
 const buildLogStore = require('./lib/buildLogStore');
@@ -42,6 +37,12 @@ const cacheStore = require('./lib/cacheStore');
 const priceStore = require('./lib/priceStore');
 const prices = require('./lib/prices');
 const factorsLib = require('./lib/factors');
+const factorHistory = require('./lib/factorHistory');
+const delistedStore = require('./lib/delistedStore');
+const portfolioStore = require('./lib/portfolioStore');
+const portfolioChecks = require('./lib/portfolioChecks');
+const shareCounts = require('./lib/shareCount');
+const directorDeals = require('./lib/directorDeals');
 const market = require('./lib/market');
 const { BUILDER_VERSION, isEsefUrl } = require('./lib/esef');
 
@@ -88,11 +89,9 @@ const STATIC_FILES = {
   '/index.html': { file: 'index.html', type: 'text/html' },
   '/style.css': { file: 'style.css', type: 'text/css' },
   '/app.js': { file: 'app.js', type: 'text/javascript' },
+  '/score.js': { file: 'score.js', type: 'text/javascript' },
   '/chart.js': { file: 'chart.js', type: 'text/javascript' },
   '/archivo.woff2': { file: 'archivo.woff2', type: 'font/woff2' },
-  // Must be served from the root (not e.g. /js/sw.js) for its default scope
-  // to cover the whole site - see app.js's registerServiceWorker().
-  '/sw.js': { file: 'sw.js', type: 'text/javascript' },
 };
 
 // Read, hashed and gzipped once at startup: the files only change with a
@@ -157,15 +156,6 @@ function handleFailure(res, err) {
   }
   console.error('Request failed:', err);
   sendError(res, 500, 'Internal error.');
-}
-
-// Public URL for links inside feeds: APP_URL when set, otherwise the scheme
-// Northflank's proxy reports (the app itself only ever sees plain http).
-function publicBaseUrl(req) {
-  const configured = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
-  if (configured) return configured;
-  const proto = (req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' ? 'https' : 'http';
-  return `${proto}://${req.headers.host}`;
 }
 
 // Reads a POST's JSON body and passes it to onBody, or responds with an error
@@ -276,10 +266,7 @@ async function handleRequest(req, res) {
   if (parsed.pathname === '/api/reports') {
     const answer = async (get) => {
       // ADR-031: served from the cache, which only the scheduled refresh brings up to date.
-      const resolved = resolveReportQuery(get);
-      const { status, body } = resolved.error
-        ? { status: resolved.status, body: { error: resolved.error } }
-        : await fetchReports(resolved.query);
+      const { status, body } = await fetchReports({ leis: get('leis'), days: get('days'), categories: get('categories'), keyword: get('keyword') || '', allTypes: get('all') === '1', exclude: get('exclude') || '' });
       // The main list passes scanned=0: scannedItems (every filing in the
       // window, ~93% of the payload) is only needed by Diagnostics and the
       // per-company history, which ask for it.
@@ -297,31 +284,6 @@ async function handleRequest(req, res) {
     } else {
       await answer((key) => parsed.searchParams.get(key));
     }
-    return;
-  }
-
-  if (parsed.pathname === '/api/feed') {
-    const resolved = resolveReportQuery((key) => parsed.searchParams.get(key));
-    const { status, body } = resolved.error
-      ? { status: resolved.status, body: { error: resolved.error } }
-      : await fetchReports(resolved.query);
-
-    if (status !== 200) {
-      res.writeHead(status, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(body));
-      return;
-    }
-
-    const siteUrl = `${publicBaseUrl(req)}/`;
-    const feedUrl = `${publicBaseUrl(req)}${req.url}`;
-    const xml = buildRssFeed({
-      reports: body.reports,
-      feedUrl,
-      siteUrl,
-      title: 'RNS Update',
-      description: `Report disclosures for ${body.leis.length} compan${body.leis.length === 1 ? 'y' : 'ies'}, matching: ${body.allTypes ? 'all report types' : body.categories.join(', ')}`,
-    });
-    sendCompressible(req, res, 200, 'application/rss+xml; charset=utf-8', xml);
     return;
   }
 
@@ -437,7 +399,7 @@ async function handleRequest(req, res) {
           ...outdated.map((r) => ({ ...r, kind: 'annual', filed: null })),
         ].map((r) => ({ lei: r.lei, url: r.filing_url, kind: r.kind, period_end: r.period_end, filed: r.filed }));
         const all = watchlistStore.enabled ? await watchlistStore.listCompanies() : watchlist;
-        const names = Object.fromEntries(all.map((c) => [c.lei, c.name || c.lei]));
+        const names = Object.fromEntries([...(await delistedStore.list()).companies, ...all].map((c) => [c.lei, c.name || c.lei]));
         // Checked after the awaits and started in the same tick, so no other run can slip in between.
         if (backgroundJobs.esefStatus.running) { sendJson(req, res, 409, { error: 'A build is running; try again when it has finished.' }); return; }
         if (targets.length) {
@@ -483,6 +445,66 @@ async function handleRequest(req, res) {
     return;
   }
 
+  // ADR-052: the saved portfolio and any rebalance waiting. ?amount= sizes the proposal.
+  if (parsed.pathname === '/api/portfolio' && req.method === 'GET') {
+    const asked = parsed.searchParams.get('amount');
+    const amount = asked ? mcpServer.portfolioAmount(asked) : undefined;
+    if (amount === null) { sendJson(req, res, 400, { error: 'Enter an amount from £1,000 to £1,000,000,000.' }); return; }
+    try {
+      sendJson(req, res, 200, await mcpServer.portfolioNow(amount));
+    } catch (err) {
+      console.error('Portfolio failed:', err.message || err);
+      sendJson(req, res, 503, { error: "The portfolio couldn't be worked out just now." });
+    }
+    return;
+  }
+  // { id, amount }: accepts the proposal with that id. Saved once a month and never changed.
+  if (parsed.pathname === '/api/portfolio' && req.method === 'POST') {
+    readJsonBody(req, res, async (body) => {
+      if (!portfolioStore.enabled) { sendJson(req, res, 503, { error: 'Saving a portfolio needs the database (DATABASE_URL).' }); return; }
+      const amount = body.amount === undefined ? undefined : mcpServer.portfolioAmount(body.amount);
+      if (amount === null || typeof body.id !== 'string') { sendJson(req, res, 400, { error: 'Send the id and amount of the proposal.' }); return; }
+      try {
+        const { proposal, rules } = await mcpServer.portfolioNow(amount);
+        if (!proposal) { sendJson(req, res, 409, { error: 'This month already has a portfolio.' }); return; }
+        if (proposal.problem) { sendJson(req, res, 400, { error: proposal.problem }); return; }
+        if (proposal.id !== body.id) { sendJson(req, res, 409, { error: 'Prices or ranks have changed since you opened this. Check the new version, then save it.' }); return; }
+        const left = proposal.new_companies.filter((lei) => proposal.checks[lei].verdict !== 'pass').length;
+        if (left) { sendJson(req, res, 409, { error: `${left} new ${left === 1 ? 'company is' : 'companies are'} still to be checked.` }); return; }
+        const { id, quarter, price_date, ...result } = proposal;
+        const old = await mcpServer.oldRulesNow(); // before this one is saved, at the same prices
+        if (!await portfolioStore.save({ quarter, price_date, rules, result })) { sendJson(req, res, 409, { error: 'This month already has a portfolio.' }); return; }
+        // Only a comparison: if it fails, the next one accepted this quarter saves it.
+        if (old) await portfolioStore.save(old).catch((err) => console.error('Saving the old rules’ portfolio failed:', err.message || err));
+        sendJson(req, res, 200, await mcpServer.portfolioNow());
+      } catch (err) {
+        console.error('Saving the portfolio failed:', err.message || err);
+        sendJson(req, res, 502, { error: "Couldn't save the portfolio." });
+      }
+    });
+    return;
+  }
+  // { lei, verdict: 'pass' | 'reject' | null, reason, amount }: the owner's decision on a new company (ADR-058). Null takes it back.
+  if (parsed.pathname === '/api/portfolio/check' && req.method === 'POST') {
+    readJsonBody(req, res, async (body) => {
+      if (!portfolioStore.enabled) { sendJson(req, res, 503, { error: 'Checking a purchase needs the database (DATABASE_URL).' }); return; }
+      const amount = body.amount === undefined ? undefined : mcpServer.portfolioAmount(body.amount);
+      const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : '';
+      if (amount === null || ![null, 'pass', 'reject'].includes(body.verdict)) { sendJson(req, res, 400, { error: 'Pass or reject the company.' }); return; }
+      if (body.verdict === 'reject' && !reason) { sendJson(req, res, 400, { error: 'Say why you are rejecting it.' }); return; }
+      try {
+        const { proposal, rejected } = await mcpServer.portfolioNow(amount);
+        if (!proposal || ![...(proposal.new_companies || []), ...rejected.map((r) => r.lei)].includes(body.lei)) { sendJson(req, res, 409, { error: 'That company is no longer in the proposal.' }); return; }
+        await portfolioChecks.decide({ month: proposal.quarter, lei: body.lei, verdict: body.verdict, reason });
+        sendJson(req, res, 200, await mcpServer.portfolioNow(amount));
+      } catch (err) {
+        console.error('Saving a check failed:', err.message || err);
+        sendJson(req, res, 502, { error: "Couldn't save the check." });
+      }
+    });
+    return;
+  }
+
   // ADR-037: the factor table for the Screen view and the company page.
   if (parsed.pathname === '/api/factors' && req.method === 'GET') {
     try {
@@ -491,6 +513,23 @@ async function handleRequest(req, res) {
     } catch (err) {
       console.error('Factors failed:', err.message || err);
       sendJson(req, res, 503, { error: "Factors couldn't be calculated just now." });
+    }
+    return;
+  }
+
+  // ADR-046: a company's factors and multiples at each past month end, then today's.
+  if (parsed.pathname === '/api/factor-history' && req.method === 'GET') {
+    const company = await watchedCompany(req, res, parsed);
+    if (!company) return;
+    try {
+      const months = await factorHistory.history(company.lei);
+      const { running, done, total } = factorHistory.reading;
+      const today = months.length && (await mcpServer.factorTable()).rows.find((r) => r.lei === company.lei);
+      if (today && today.as_of.price > months[months.length - 1].month) months.push({ ...today, month: today.as_of.price });
+      sendJson(req, res, 200, { months, delisted: (await delistedStore.forHistory()).length, reading: running && total ? { done, total } : null });
+    } catch (err) {
+      console.error('Loading the factor history failed:', err.message || err);
+      sendJson(req, res, 500, { error: "Couldn't load the history." });
     }
     return;
   }
@@ -605,6 +644,47 @@ async function handleRequest(req, res) {
     return;
   }
 
+  // De-listed companies, for the factor history only (ADR-049). Each change is saved, then the past months are worked out again.
+  if (parsed.pathname === '/api/delisted' && req.method === 'GET') {
+    if (!delistedStore.enabled) { sendJson(req, res, 200, { enabled: false }); return; }
+    try {
+      sendJson(req, res, 200, { enabled: true, ...await delistedList() });
+    } catch (err) {
+      console.error('Loading the de-listed companies failed:', err.message || err);
+      sendJson(req, res, 502, { error: "Couldn't load the de-listed companies." });
+    }
+    return;
+  }
+  // { included } (the main switch), { company: { lei, … } } (adds it or changes the fields given), { move: lei } (from the
+  // watchlist, with its closes) or { remove: lei } (one that isn't in the draft).
+  if (parsed.pathname === '/api/delisted' && req.method === 'POST') {
+    readJsonBody(req, res, async (body) => {
+      if (!delistedStore.enabled) { sendJson(req, res, 503, { error: 'De-listed companies need the database (DATABASE_URL).' }); return; }
+      const { company, error } = delistedChange(body);
+      if (error) { sendJson(req, res, 400, { error }); return; }
+      try {
+        if (typeof body.included === 'boolean') await delistedStore.setIncluded(body.included);
+        else if (body.remove) await delistedStore.remove(body.remove);
+        else if (body.move) {
+          const c = (await mcpServer.listCompanies()).find((x) => x.lei === body.move);
+          if (!c) { sendJson(req, res, 404, { error: 'That company is not on the watchlist.' }); return; }
+          const ticker = normaliseTicker(c.ticker);
+          const r = ticker ? await priceStore.copyCode(prices.eodhdCode(ticker), delistedStore.priceCode(c.lei)) : { closes: 0 };
+          await delistedStore.save({ lei: c.lei, name: c.name, ticker, sector: c.sector, last_day: r.last || new Date().toISOString().slice(0, 10), included: true, prices: r.closes ? { ticker, ...r } : null });
+          await watchlistStore.saveCompanies([], [c.lei]);
+          codesCache = null;
+        } else await delistedStore.save(company);
+        sendJson(req, res, 200, { enabled: true, ...await delistedList() });
+        // Not awaited: the closes of a new company, then the months.
+        updateDelistedPrices().catch((err) => console.error('De-listed prices failed:', err.message || err)).then(() => mcpServer.refreshFactors());
+      } catch (err) {
+        console.error('Saving a de-listed company failed:', err.message || err);
+        sendJson(req, res, 502, { error: "Couldn't save that change." });
+      }
+    });
+    return;
+  }
+
   // Which report keys have already been shown to someone, shared across
   // every visitor once DATABASE_URL is set - the same "New" badge, but
   // reflecting what the team has seen rather than just this one browser.
@@ -643,103 +723,6 @@ async function handleRequest(req, res) {
         console.error('Failed to save seen reports:', err);
         res.end(JSON.stringify({ error: 'Failed to save seen reports.' }));
       }
-    });
-    return;
-  }
-
-  // Whether Web Push is usable at all on this deployment (both a database
-  // to store subscriptions in and a VAPID key pair configured - see
-  // lib/pushStore.js/lib/webPush.js) and, if so, the public key the browser
-  // needs to create a subscription (PushManager.subscribe's
-  // applicationServerKey - see app.js's subscribeToPush()). The private key
-  // never leaves the server.
-  if (parsed.pathname === '/api/push/public-key' && req.method === 'GET') {
-    sendJson(req, res, 200, { enabled: pushStore.enabled && webPush.configured, publicKey: webPush.publicKey });
-    return;
-  }
-
-  // Creates or updates this browser's push subscription - an upsert keyed
-  // by the endpoint URL itself (see lib/pushStore.js), so re-subscribing
-  // after the watchlist/search settings change (app.js's
-  // syncPushSubscription()) just replaces its prefs rather than piling up
-  // duplicate rows for the same browser.
-  if (parsed.pathname === '/api/push/subscribe' && req.method === 'POST') {
-    readJsonBody(req, res, async (body) => {
-      if (!pushStore.enabled || !webPush.configured) {
-        sendJson(req, res, 503, { error: 'Push notifications need a database (DATABASE_URL) and VAPID keys (VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY) configured on this deployment.' });
-        return;
-      }
-      const sub = body.subscription;
-      if (!sub || typeof sub.endpoint !== 'string' || !sub.keys || typeof sub.keys.p256dh !== 'string' || typeof sub.keys.auth !== 'string') {
-        sendJson(req, res, 400, { error: 'Invalid push subscription.' });
-        return;
-      }
-      // The server later POSTs to this address, so it must be a real https
-      // push service URL, never an internal or plain-http one (S6).
-      let endpointUrl;
-      try {
-        endpointUrl = new URL(sub.endpoint);
-      } catch {
-        endpointUrl = null;
-      }
-      if (!endpointUrl || endpointUrl.protocol !== 'https:') {
-        sendJson(req, res, 400, { error: 'Invalid push subscription.' });
-        return;
-      }
-      const leis = Array.isArray(body.leis) ? body.leis.map((l) => String(l).trim().toUpperCase()).filter((l) => LEI_RE.test(l)) : [];
-      const categories = Array.isArray(body.categories) ? body.categories.map((c) => String(c).trim()).filter(Boolean).slice(0, 20) : [];
-      const keyword = normalizeKeyword(body.keyword);
-      try {
-        const subscription = await pushStore.upsertPushSubscription({ endpoint: sub.endpoint, keys: sub.keys, leis, categories, keyword });
-        sendJson(req, res, 200, { subscription });
-      } catch (err) {
-        res.writeHead(502, { 'Content-Type': 'application/json' });
-        console.error('Failed to save push subscription:', err);
-        res.end(JSON.stringify({ error: 'Failed to save push subscription.' }));
-      }
-    });
-    return;
-  }
-
-  // Turning push off in a browser (or the subscription having gone stale
-  // client-side) removes its row entirely - unlike email subscriptions
-  // there's no "paused" state to fall back to, since there's no address to
-  // keep around for later; re-enabling just creates a fresh subscription.
-  if (parsed.pathname === '/api/push/subscribe' && req.method === 'DELETE') {
-    readJsonBody(req, res, async (body) => {
-      if (!pushStore.enabled) {
-        sendJson(req, res, 200, { ok: true });
-        return;
-      }
-      const endpoint = typeof body.endpoint === 'string' ? body.endpoint : '';
-      if (!endpoint) {
-        sendJson(req, res, 400, { error: 'Missing endpoint.' });
-        return;
-      }
-      try {
-        await pushStore.deletePushSubscription(endpoint);
-        sendJson(req, res, 200, { ok: true });
-      } catch (err) {
-        res.writeHead(502, { 'Content-Type': 'application/json' });
-        console.error('Failed to remove push subscription:', err);
-        res.end(JSON.stringify({ error: 'Failed to remove push subscription.' }));
-      }
-    });
-    return;
-  }
-
-  if (parsed.pathname === '/api/view' && req.method === 'GET') {
-    const { view, status, error } = openView(parsed.searchParams.get('v'));
-    res.writeHead(error ? status : 200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(error ? { error } : view));
-    return;
-  }
-
-  if (parsed.pathname === '/api/view' && req.method === 'POST') {
-    readJsonBody(req, res, (body) => {
-      const { token, status, error } = sealView(body);
-      res.writeHead(error ? status : 200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(error ? { error } : { token }));
     });
     return;
   }
@@ -836,9 +819,9 @@ async function handleRequest(req, res) {
       const subscription = (await subscriptionStore.listSubscriptions()).find((s) => s.id === id);
       if (!subscription) { sendJson(req, res, 404, { error: 'No subscription with that id.' }); return; }
       if (test) { sendJson(req, res, 200, await sendTestDigest(subscription)); return; }
-      const result = await sendDigestForSubscription(subscription);
+      const result = await sendDigestForSubscription(subscription, await mcpServer.digestHoldings());
       const sentAt = new Date();
-      await subscriptionStore.markSent(subscription.id, sentAt, result.until || null);
+      await subscriptionStore.markSent(subscription.id, sentAt, result.until || null, result.told);
       sendJson(req, res, 200, { ...result, lastSentAt: sentAt.toISOString() });
     } catch (err) {
       sendJson(req, res, 502, { error: `Failed to send${test ? ' test' : ''}: ${err.message || err}` });
@@ -899,16 +882,10 @@ async function handleRequest(req, res) {
 // lib/digestScheduler.js (unit-tested there against a fake store and
 // sender) - this just supplies the real ones.
 function runDueDigests(opts) {
-  return digestScheduler.runDueDigests({ subscriptionStore, sendDigestForSubscription, ...opts });
+  return digestScheduler.runDueDigests({ subscriptionStore, sendDigestForSubscription: async (s) => sendDigestForSubscription(s, await mcpServer.digestHoldings()), ...opts });
 }
 
-// Web Push (lib/pushStore.js/lib/sendPush.js): every push subscription is
-// checked, since there's no per-subscription schedule to be "due" against.
-function runDuePush() {
-  return digestScheduler.runDuePush({ pushStore, sendPushForSubscription });
-}
-
-// ADR-032: new filings only arrive with a refresh, so push and "as they occur" digests run once at the end of
+// ADR-032: new filings only arrive with a refresh, so "as they occur" digests run once at the end of
 // each one (refreshFilings). This timer only sends the daily and monthly digests at their times.
 const DIGEST_CHECK_MS = 5 * 60 * 1000;
 function startDigestTimer() {
@@ -942,10 +919,9 @@ async function refreshFilings(trigger) {
   const r = await backgroundJobs.refreshAll({ leis, refreshCompany, trigger });
   if (!r) return;
   console.log(`FCA refresh (${trigger}): ${r.companies} companies, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
-  // Not awaited: the splash still covers it (refreshState), but digests, push and the startup builds don't wait on EODHD.
+  // Not awaited: the splash still covers it (refreshState), but digests and the startup builds don't wait on EODHD.
   updatePrices(trigger, codes);
   await runDueDigests({ immediate: true });
-  await runDuePush();
 }
 
 // ADR-034: fills every empty price date; costs nothing when they're all filled. Never throws.
@@ -954,14 +930,56 @@ async function updatePrices(trigger, codes, { fillGaps = false } = {}) {
   try {
     const run = await prices.update({ codes: [...codes.values()], trigger, fillGaps });
     if (run && run.calls) console.log(`Prices (${trigger}): ${run.calls} API calls, ${run.saved} closes saved, ${run.backfilled} backfilled, ${run.splits} splits, ${run.errors.length} errors`);
+    const gone = await updateDelistedPrices();
+    const fixed = await priceStore.fixPounds();
     const fx = await prices.updateFx();
     if (fx.errors.length) console.error(`Exchange rates (${trigger}): ${fx.errors.join('; ')}`);
     const index = await prices.updateIndex();
-    if (index.error) console.error(`FTSE All-Share (${trigger}): ${index.error}`);
-    if ((run && run.saved) || fx.saved || index.saved) await mcpServer.refreshFactors(); // ADR-037: only on new closes or rates
+    if (index.error) console.error(`FTSE All-Share fund (${trigger}): ${index.error}`);
+    const dividends = await prices.updateDividends({ codes: [...codes.values()] });
+    if (dividends.calls) console.log(`Dividends (${trigger}): ${dividends.calls} API calls, ${dividends.saved} saved, ${dividends.errors.length} errors${dividends.errors.length ? `: ${dividends.errors[0]}` : ''}`);
+    if ((run && run.saved) || gone || fixed || fx.saved || index.saved || dividends.saved) await mcpServer.refreshFactors(); // ADR-037: only on new closes or rates
   } catch (err) {
     console.error('Price update failed:', err.message || err);
   }
+}
+
+// The list for the Edit companies window, with how many annual and half-year reports have been read for each.
+async function delistedList() {
+  const list = await delistedStore.list();
+  const counts = await factorHistory.reportCounts(list.companies.map((c) => c.lei));
+  return { ...list, companies: list.companies.map((c) => ({ ...c, reports: counts.get(c.lei) || 0 })) };
+}
+// Checks a POST to /api/delisted: { company } with only valid fields (undefined leaves one alone), or { error }.
+function delistedChange(body) {
+  if (typeof body.included === 'boolean') return {};
+  const lei = body.remove || body.move || (body.company && body.company.lei);
+  if (typeof lei !== 'string' || !/^[A-Z0-9]{20}$/.test(lei)) return { error: 'That is not a valid LEI.' };
+  if (body.remove || body.move) return {};
+  const { name, ticker, sector, last_day: day, included } = body.company;
+  const today = new Date().toISOString().slice(0, 10);
+  if (day !== undefined && !(typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) && new Date(`${day}T00:00:00Z`).toJSON()?.startsWith(day) && day <= today)) return { error: 'Give the last trading day as a past date.' };
+  if (sector !== undefined && !sectors.SECTORS.includes(sector)) return { error: 'Choose a GICS sector.' };
+  if (ticker !== undefined && !normaliseTicker(ticker)) return { error: 'That is not a valid ticker.' };
+  return { company: {
+    lei,
+    name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 200) : undefined,
+    ticker: ticker === undefined ? undefined : normaliseTicker(ticker),
+    sector,
+    last_day: day,
+    included: typeof included === 'boolean' ? included : undefined,
+  } };
+}
+
+// ADR-049: looks for the closes of de-listed companies not asked about yet; costs nothing once each has been. Returns how
+// many were found.
+async function updateDelistedPrices() {
+  if (!prices.enabled()) return 0;
+  const { companies } = await delistedStore.list();
+  const todo = companies.filter((c) => c.included && c.last_day && c.ticker && !c.prices).map((c) => ({ ...c, code: delistedStore.priceCode(c.lei) }));
+  const r = await prices.updateDelisted({ companies: todo, save: (lei, outcome) => delistedStore.save({ lei, prices: outcome }) });
+  if (r.calls) console.log(`De-listed prices: ${r.calls} API calls, ${r.found} found, ${r.notFound} not found, ${r.errors.length} errors${r.errors.length ? `: ${r.errors[0]}` : ''}`);
+  return r.found;
 }
 
 // ADR-040. The trigger's name keeps this run from bringing up the splash screen (app.js).
@@ -1051,7 +1069,7 @@ function jobsDetails() {
     let outdated = [];
     if (statementsStore.enabled) {
       try {
-        const names = Object.fromEntries((await enabledCompanies()).map((c) => [c.lei, c.name || c.lei]));
+        const names = Object.fromEntries([...(await delistedStore.list()).companies, ...await enabledCompanies()].map((c) => [c.lei, c.name || c.lei]));
         failed = (await buildLogStore.listLog({ status: 'failed' })).map((r) => ({ ...r, name: names[r.lei] || r.lei, url: r.filing_url }));
       } catch (err) {
         console.error('Loading the build log failed:', err.message || err);
@@ -1097,7 +1115,9 @@ function startBackgroundJobs() {
   // failed with this one. Each built filing is saved before the next starts (by filing link). A Rebuild cut short by
   // a restart finishes here too.
   buildNight = async (trigger = 'nightly') => {
-    const companies = (await enabledCompanies()).filter((c) => c.kind === 'company' && (c.country || 'GB') === 'GB'); // ADR-041
+    const watched = (await enabledCompanies()).filter((c) => c.kind === 'company');
+    const have = new Set(watched.map((c) => c.lei));
+    const companies = [...watched, ...(await delistedStore.list()).companies.filter((c) => c.included && !have.has(c.lei))]; // ADR-049
     const names = Object.fromEntries(companies.map((c) => [c.lei, c.name || c.lei]));
     const all = companies.map((c) => c.lei);
     await statementsStore.ensureSchema();
@@ -1113,6 +1133,11 @@ function startBackgroundJobs() {
         ...(await buildLogStore.listLog({ status: 'plan_failed' })).map((r) => r.lei),
       ]) : new Set(),
     });
+    // Share counts first: a few minutes, and the figures from every statement rest on them.
+    const counts = await shareCounts.readNew(all, { cacheStore, whilePaused: backgroundJobs.whilePaused })
+      .catch((err) => console.error("Couldn't read the share counts:", err.message || err)); // the builds go on without them
+    if (counts && (counts.read || counts.unclear || counts.failed)) console.log(`Share counts (${trigger}): ${counts.read} read, ${counts.unclear} unclear, ${counts.failed} not downloaded`);
+    if (counts && counts.read) mcpServer.refreshFactors();
     let built = 0;
     const planned = await runEsef(trigger, { leis: plan.leis, names, refresh: false });
     if (planned) {
@@ -1131,6 +1156,14 @@ function startBackgroundJobs() {
       if (r) built += r.built;
     }
     if (built) mcpServer.refreshFactors(); // once for the night's builds
+    // ADR-046: then the half-year reports, about 2,200 the first time (an hour or so); a restart carries on from there.
+    const halves = await factorHistory.readHalfYears(all, { cacheStore, whilePaused: backgroundJobs.whilePaused });
+    if (halves && (halves.read || halves.unreadable || halves.failed)) console.log(`Half-year reports (${trigger}): ${halves.read} read, ${halves.unreadable} without readable statements, ${halves.failed} not downloaded`);
+    if (halves && halves.read) mcpServer.refreshFactors();
+    const deals = await directorDeals.readNew(watched.map((c) => c.lei), { cacheStore, whilePaused: backgroundJobs.whilePaused })
+      .catch((err) => console.error("Couldn't read the directors' dealings:", err.message || err));
+    if (deals && (deals.read || deals.unclear || deals.failed)) console.log(`Directors' dealings (${trigger}): ${deals.read} read, ${deals.unclear} unclear, ${deals.failed} not downloaded`);
+    if (deals && (deals.read || deals.unclear)) mcpServer.refreshFactors();
   };
   // After the startup refresh, so the plans read fresh filings from the cache.
   Promise.all([startupRefresh, buildLogStore.getPaused()

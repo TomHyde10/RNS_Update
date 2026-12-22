@@ -275,34 +275,9 @@ describe('frontend (browser)', () => {
     // Trading Statement and Final Results; the buyback is routine, Form 8.3 never arrives.
     await page.goto(`${BASE}/?view=filings&group=Consumer+Staples`);
     await shown(2);
-    assert.match(await page.getAttribute('#feed-link', 'href'), /exclude=/);
     await page.click(railItem('Trading updates'));
     assert.equal(await rows(), 1);
     assert.match(page.url(), /group=Consumer\+Staples/, 'the group stays with the type');
-  });
-
-  it('keeps UK and EU filings apart on Filings, behind a menu', async () => {
-    const report = (id, title, country, days) => ({ id, lei: FE, company: 'X', title, country, category: 'Annual Financial Report', publishedAt: ago(days * DAY), url: null });
-    const reports = [report('u1', 'UK report', 'GB', 1), report('e1', 'French report', 'FR', 100), report('e2', 'Dutch report', 'NL', 200)];
-    await page.route('**/api/reports', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ reports }) }));
-    try {
-      await page.goto(`${BASE}/?view=filings&q=report`);
-      await shown(1);
-      assert.deepEqual(await texts('#body .hl'), ['UK report']);
-      const saved = await page.evaluate(() => localStorage.getItem('rns-settings'));
-      await page.selectOption('[aria-label="Market"]', { label: 'EU filings' });
-      await shown(2);
-      assert.match(page.url(), /market=eu/);
-      assert.deepEqual(await texts('#body .hl'), ['French report', 'Dutch report']);
-      await page.selectOption('[aria-label="Period"]', { label: 'Last 6 months' });
-      await shown(1);
-      assert.equal(await page.evaluate(() => localStorage.getItem('rns-settings')), saved, 'the UK period is left alone');
-      await page.click('text=Search UK filings');
-      await shown(1);
-      assert.deepEqual(await texts('#body .hl'), ['UK report']);
-    } finally {
-      await page.unroute('**/api/reports');
-    }
   });
 
   it('shows key figures with links and trend lines on Financials, and downloads them as CSV', async () => {
@@ -424,12 +399,13 @@ describe('frontend (browser)', () => {
   it('shows ESEF build progress from the menu, and stops polling once closed (ADR-027)', async () => {
     let calls = 0;
     let paused = false;
+    let idle = false;
     await page.route('**/api/jobs', (route) => {
       calls++;
       route.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, refresh: { running: null, next: null, last: { trigger: 'scheduled', started: '2026-12-22T07:15:00Z', finished: '2026-12-22T07:20:00Z', companies: 300, done: 300, failed: 93, errors: { 'NSM search API returned 403': 90, 'NSM search API returned 404': 3 } } }, esef: {
         paused,
         builder: { version: 2, outdated: 37, oldest: 1 },
-        running: { trigger: 'nightly', started: '2026-12-22T02:30:00Z', companies: 300, done: 112, built: 41, failed: 2, busy: true, current: { lei: 'X', name: 'TESCO PLC', period_end: '2024-02-24' } },
+        running: idle ? null : { trigger: 'nightly', started: '2026-12-22T02:30:00Z', companies: 300, done: 112, built: 41, failed: 2, busy: true, current: { lei: 'X', name: 'TESCO PLC', period_end: '2024-02-24' } },
         last: { trigger: 'startup', started: '2026-12-21T09:14:00Z', finished: '2026-12-21T09:20:00Z', companies: 300, built: 57, failed: 1 },
         next: '2026-12-23T02:30:00Z',
         failed: [{ lei: 'Y', name: 'SHELL PLC', url: 'https://data.fca.org.uk/artefacts/x.zip', period_end: '2025-12-31', error: 'The ESEF package is too large to read.' }],
@@ -443,34 +419,36 @@ describe('frontend (browser)', () => {
       assert.equal(await page.getAttribute('#jobs progress', 'value'), '112');
       const text = await page.textContent('#jobs');
       assert.deepEqual(await page.locator('#jobs .job-head .state').allTextContents(), ['93 failed', 'Running']);
-      assert.match(text, /Building TESCO PLC, annual to Feb 24, 2024/);
-      assert.match(text, /112 of 300 companies done · 41 built · 2 failed/);
-      assert.match(text, /207 of 300 companies refreshed/);
+      assert.match(text, /112 of 300 companies · TESCO PLC/);
+      assert.match(text, /Why 93 companies failed/);
       assert.match(text, /90 companies: NSM search API returned 403/);
       assert.match(text, /3 companies: NSM search API returned 404/);
       assert.match(text, /The ESEF package is too large to read\. \(1\)SHELL PLC, annual to Dec 31, 2025 · Filing/);
       assert.doesNotMatch(text, /Closing prices/);
       assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("jobs")).overflowY), "auto", "the panel body scrolls inside its card");
-      // ADR-030: builder version line; retry and rebuild wait while a build runs.
-      assert.match(text, /37 statements from an older version\s*The oldest used v1; the current version is v2\./);
-      assert.match(text, /available once this run has finished/);
-      assert.equal(await page.isDisabled('#jobs-rebuild'), true);
-      assert.equal(await page.textContent('#jobs-retry'), 'Retry failed');
-      assert.equal(await page.isDisabled('#jobs-retry'), true);
+      // ADR-030: retry and rebuild start a run, so they aren't offered while one is going.
+      assert.equal(await page.locator('#jobs-rebuild, #jobs-retry').count(), 0);
       await page.click('#jobs-failed summary');
       // Pause posts the action; the panel then shows the paused state from /api/jobs.
       assert.equal(await page.textContent('#jobs-pause'), 'Pause');
       let posted;
       await page.route('**/api/jobs/esef', (route) => {
         posted = route.request().postDataJSON();
-        paused = true;
+        paused = posted.action === 'pause';
         route.fulfill({ contentType: 'application/json', body: '{"paused":true}' });
       });
       await page.click('#jobs-pause');
       await page.waitForFunction(() => document.querySelector('#jobs-pause').textContent === 'Resume');
       assert.deepEqual(posted, { action: 'pause' });
-      assert.match(await page.textContent('#jobs'), /Finishing TESCO PLC, annual to Feb 24, 2024, then pausing\./);
+      assert.match(await page.textContent('#jobs'), /finishing TESCO PLC/);
       assert.equal(await page.evaluate(() => document.getElementById('jobs-failed').open), true, 'an opened list stays open when the panel is redrawn');
+      idle = true;
+      paused = false;
+      await page.waitForSelector('#jobs-rebuild');
+      assert.match(await page.textContent('#jobs'), /37 statements from an older version/);
+      await page.click('#jobs-retry');
+      await page.waitForFunction(() => !document.querySelector('#jobs-retry').disabled);
+      assert.deepEqual(posted, { action: 'retry-failed' });
       await page.unroute('**/api/jobs/esef');
       await page.keyboard.press('Escape');
       assert.equal(await page.isHidden('#jobs-overlay'), true);
@@ -506,7 +484,7 @@ describe('frontend (browser)', () => {
       await page.click('#integrity-button');
       await page.waitForSelector('#integrity-request');
       const text = await page.textContent('#integrity');
-      for (const part of [/Some data is missing/, /7,790 closing prices across 1 company/, /FCA connection\s*Answered in 0\.4 s.*?OK/, /Price feed connection.*rejected the API key.*?Problem/, /366 of 367 companies/, /98\.2% of closing prices/, /FTSE All-Share.*EODHD returned no closes/, /LIVE \(ETF\)/, /TESCO <b>PLC<\/b>: last refresh failed/, /AEP Plantations/, /about 2 EODHD calls/, /Pacific Assets/]) assert.match(text, part);
+      for (const part of [/Some data is missing/, /FCA connection\s*OK/, /Statement builds.*3 failed/, /Price feed connection.*rejected the API key.*?Problem/, /366 of 367 companies/, /98\.2% of closing prices/, /FTSE All-Share.*EODHD returned no closes/, /LIVE \(ETF\)/, /TESCO <b>PLC<\/b>: last refresh failed/, /AEP Plantations/, /about 2 EODHD calls/, /Pacific Assets/]) assert.match(text, part);
       await page.click('#integrity-request');
       await page.waitForSelector('#integrity progress');
       assert.match(await page.textContent('#integrity'), /Requesting prices: 1 of 2 requests/);
@@ -560,19 +538,21 @@ describe('frontend (browser)', () => {
     for (let d = Date.now() - 1840 * DAY; d <= Date.now(); d += DAY) if (![0, 6].includes(new Date(d).getUTCDay())) dates.push(new Date(d).toISOString().slice(0, 10));
     const wave = (size) => dates.map((_, i) => 400 + i / 10 + size * Math.sin(i / 9));
     const figures = (revenue, was) => ({ revenue: revenue * 1e6, operating_profit: revenue * 4e4, operating_cash_flow: revenue * 5e4, dividends: 1e8, eps: 0.2, ...(was ? { was: figures(was) } : {}) });
-    const factor = (lei, over) => ({ lei, name: '', ticker: '', kind: 'company', sector: 'Consumer Staples', metrics: {}, ranks: {}, metric_ranks: {}, ranked_across: {}, as_of: { statement: '2026-02-28', price: '2026-12-18' }, return_1y: null, return_5y: null, beta: null, ...over });
+    const factor = (lei, over) => ({ lei, name: '', ticker: '', kind: 'company', sector: 'Consumer Staples', metrics: {}, ranks: {}, metric_ranks: {}, as_of: { statement: '2026-02-28', price: '2026-12-18' }, return_1y: null, return_5y: null, beta: null, ...over });
     const all = {
       '/api/companies': { enabled: true, companies: [{ lei: TESCO, name: 'Tesco', ticker: 'TSCO', kind: 'company', sector: 'Consumer Staples' }, { lei: ED, name: 'Greggs', ticker: 'GRG', kind: 'company', sector: 'Consumer Staples' }, { lei: FE, name: 'Merchants Trust', ticker: 'MRCH', kind: 'trust', starred: true }] },
       '/api/prices': { enabled: true, prices: { [TESCO]: { close: 529.4, currency: 'GBX', change_p: -0.75, date: '2026-12-18' } } },
       '/api/factors': { companies: [
-        factor(TESCO, { as_of: { statement: '2026-02-28', price: '2026-12-18', currency: 'GBP' }, metrics: { pe: 11.98, pb: 3, book_yield: 0.3333, market_value: 34.4e9, enterprise_value: 45.53e9, ev_ebit: 15.25, ev_ebitda: 9.33, dividend_yield: 0.0272, eps_growth: 0.4211 }, ranks: { value: 40, growth: 70, momentum: 60 }, metric_ranks: { book_yield: 40, ev_ebit: 62, eps_growth: 81 }, return_1y: 0.2, beta: { raw: 0.6, adjusted: 0.73, explained: 0.12, weeks: 104 } }),
-        factor(ED, { metrics: { pe: 5, pb: null }, ranks: { value: 90, momentum: 20 }, ranked_across: { momentum: 'watchlist' } }),
+        factor(TESCO, { eligible: true, issues: [], as_of: { statement: '2026-02-28', price: '2026-12-18', currency: 'GBP', shares: { count: 6412345678, filed: '2026-11-30', url: 'https://data.fca.org.uk/artefacts/NSM/RNS/1.html' } }, metrics: { pe: 11.98, pb: 3, book_yield: 0.3333, market_value: 34.4e9, enterprise_value: 45.53e9, ev_ebit: 15.25, ev_ebitda: 9.33, dividend_yield: 0.0272, eps_growth: 0.4211, return_on_capital: 0.1015, director_buying: 0.000012 }, ranks: { value: 40, accruals: 55, growth: 70, momentum: 60 }, metric_ranks: { book_yield: 40, ev_ebit: 62, eps_growth: 81 }, medians: { pe: 14.2 }, return_1y: 0.2, beta: { raw: 0.6, adjusted: 0.73, explained: 0.12, weeks: 104 } }),
+        factor(ED, { eligible: false, issues: ['Market value under £100m', 'Under £250,000 of shares traded on a typical day'], metrics: { pe: 5, pb: null }, ranks: { value: 90, momentum: 20 } }),
         factor(FE, { kind: 'trust', sector: 'Financials', return_1y: 0.153, return_5y: -0.04, beta: { raw: 1.1, adjusted: 1.07, explained: 0.5, weeks: 104 } }),
       ] },
       '/api/chart': (req) => (/lei=/.test(req.url()) ? { enabled: true, dates, closes: wave(20), index: wave(5), average: { name: 'Consumer Staples', closes: wave(10) } } : { enabled: true, dates, closes: wave(5) }),
       '/api/years': { enabled: true, years: [['2026-02-28', 110, 100], ['2025-02-22', 100, 0]].map(([period_end, now, was]) => ({ period_end, currency: 'GBP', eps_currency: 'GBP', ...figures(now), was: figures(was) })) },
       '/api/statements': { enabled: true, statements: [] },
       '/api/figures': { enabled: true, figures: [] },
+      '/api/factor-history': { months: [], reading: null },
+      '/api/delisted': { enabled: false },
       ...answers,
     };
     for (const [path, answer] of Object.entries(all)) {
@@ -586,16 +566,65 @@ describe('frontend (browser)', () => {
     return { p, context };
   }
 
-  it('ranks a sector, sorts by any column, and gives trusts returns in place of ranks (ADR-037, ADR-038)', async () => {
+  it('keeps de-listed companies in their own section, switched on or off together or one by one (ADR-049)', async () => {
+    const gone = (lei, over) => ({ lei, name: 'Dechra Pharmaceuticals', ticker: 'DPH', sector: 'Health Care', last_day: '2024-01-15', included: true, drafted: true, reports: 5, prices: { ticker: 'DPH', closes: 530, first: '2021-12-22', last: '2024-01-15' }, ...over });
+    let list = { enabled: true, included: false, companies: [gone('213800J4UVB5OWG8VX82'), gone('213800J2J3TOOI176M73', { name: 'Cineworld <b>', ticker: 'CINE', drafted: false, prices: { error: 'EODHD has no de-listed share with this ticker or name' } })] };
+    const sent = [];
+    const { p, context } = await storedPage({ '/api/delisted': (req) => {
+      if (req.method() === 'POST') {
+        const body = req.postDataJSON();
+        sent.push(body);
+        if ('included' in body) list = { ...list, included: body.included };
+        if (body.move) list = { ...list, companies: [...list.companies, gone(body.move, { name: 'Greggs', drafted: false })] };
+      }
+      return list;
+    } });
+    try {
+      p.on('dialog', (d) => d.accept());
+      await p.goto(`${BASE}/`);
+      await p.click('#settings-button');
+      await p.click('#edit-company-open');
+      await p.waitForSelector('#edit-company-tabs');
+      assert.equal(await p.textContent('#delisted-count'), '2');
+      assert.equal(await p.isVisible('#delisted-list'), false, 'the active ones first');
+      assert.equal(await p.locator('#edit-company-list li').count(), 3, 'the active list is as it was');
+      assert.ok((await p.locator('#edit-company-tabs').boundingBox()).height >= 30, 'not squashed by a long list');
+      await p.click('#edit-company-tabs [data-list=delisted]');
+      assert.equal(await p.isVisible('#edit-company-list'), false);
+      assert.equal(await p.isChecked('#delisted-included'), false);
+      assert.deepEqual(await p.$$eval('#delisted-list .delisted-name', (els) => els.map((e) => [...e.children].map((x) => x.textContent))), [
+        ['Dechra Pharmaceuticals', `Prices to ${await p.evaluate(() => shortDate('2024-01-15'))} · 5 reports read`],
+        ['Cineworld <b>', 'Not counted: EODHD has no de-listed share with this ticker or name']]);
+      assert.equal(await p.locator('#delisted-list .remove-company').count(), 1, 'a drafted one is only left out');
+      await p.check('#delisted-included');
+      await p.waitForFunction(() => delisted.included);
+      const row = p.locator('#delisted-list li').first();
+      await row.locator('[data-field=included]').uncheck();
+      await row.locator('[data-field=last_day]').fill('2024-01-12');
+      await row.locator('[data-field=last_day]').blur();
+      await p.fill('#edit-company-filter', 'cine');
+      assert.equal(await p.locator('#delisted-list li').count(), 1);
+      await p.fill('#edit-company-filter', '');
+      await p.click('#edit-company-tabs [data-list=active]');
+      await p.click(`.delist-company[data-lei="${ED}"]`);
+      await p.waitForFunction(() => document.querySelectorAll('#delisted-list li').length === 3 && document.querySelectorAll('#edit-company-list li').length === 2);
+      assert.equal(await p.locator('.delist-company').count(), 1, 'companies, not trusts');
+      assert.deepEqual(sent, [{ included: true }, { company: { lei: '213800J4UVB5OWG8VX82', included: false } }, { company: { lei: '213800J4UVB5OWG8VX82', last_day: '2024-01-12' } }, { move: ED }]);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('shows a sector’s ranks, sorts by any column, and gives trusts returns in place of ranks (ADR-037, ADR-038)', async () => {
     const { p, context } = await storedPage();
     try {
       await p.goto(`${BASE}/?group=Consumer+Staples`);
       await p.waitForSelector('.rk');
       const order = () => p.$$eval('table.rt tbody tr', (tr) => tr.map((r) => r.dataset.lei));
       const heads = () => p.$$eval('table.rt thead th', (th) => th.map((x) => x.textContent.replace(/\s*[↑↓]/, '')));
-      assert.deepEqual(await heads(), ['Company', 'Price', 'Day', 'Value', 'Growth', 'Momentum']);
+      assert.deepEqual(await heads(), ['Company', 'Price', 'Day', 'Growth', 'Value', 'Momentum', 'Accruals']);
       assert.deepEqual(await order(), [TESCO, ED], 'momentum, highest first');
-      assert.match(await p.textContent(`tr[data-lei="${ED}"]`), /20\*/);
+      assert.match(await p.textContent(`tr[data-lei="${ED}"]`), /9020/);
       await p.click('[data-sort="value"]');
       assert.deepEqual(await order(), [ED, TESCO]);
       await p.click('[data-sort="value"]');
@@ -610,21 +639,192 @@ describe('frontend (browser)', () => {
 
       await p.goto(`${BASE}/?trust=${TESCO}&tab=factors`);
       await p.waitForSelector('#factors');
-      assert.match(await p.textContent('#factors'), /Rank in Consumer Staples.*Value40.*Book value to price33\.3%40.*Growth70.*EPS growth, one year42\.1%81/);
+      assert.match(await p.textContent('#factors'), /Growth70.*Return on capital10\.2%.*EPS growth, one year42\.1%81.*Value40.*Book value to price33\.3%40.*Accruals55.*Directors’ purchases less sales in six months, to all shares0\.0012%/);
       assert.match(await p.textContent('#beta'), /Beta0\.60Adjusted beta0\.73Explained by index12%/);
       await p.click('.tabs a[data-f="tab-valuation"]');
       await p.waitForSelector('#valuation');
       assert.match(p.url(), /tab=valuation/);
       assert.match(await p.textContent('#valuation-score'), /Valuation score40out of 100Market value£34\.40bnEnterprise value£45\.53bn/);
-      assert.match(await p.textContent('#valuation'), /P\/B3\.0–40P\/E12\.0––EV\/EBITDA9\.3––EV\/EBITA–––EV\/EBIT15\.3–62Dividend yield2\.7%––/);
+      assert.match(await p.textContent('#valuation'), /P\/E12\.014\.2–P\/CF–––P\/B3\.0–40EV\/EBITDA9\.3––Dividend yield2\.7%––EV\/EBITA–––EV\/EBIT15\.3––/);
+      assert.match(await p.textContent('#measures'), /Market value uses the 6,412\.3m shares it announced on/);
+      assert.equal(await p.locator('#issues').count(), 0);
       await p.goto(`${BASE}/?trust=${ED}&tab=valuation`);
       await p.waitForSelector('#valuation');
+      assert.equal(await p.textContent('#issues'), 'Use these figures with care. Market value under £100m. Under £250,000 of shares traded on a typical day.');
       assert.match(await p.textContent('#valuation'), /P\/Bn\/m/);
 
       await p.goto(`${BASE}/?trust=${FE}&tab=factors`);
       await p.waitForSelector('#key-figures div');
       assert.deepEqual(await p.locator('.tabs a').allTextContents(), ['Overview', 'Filings'], 'a trust has no Factors');
       assert.match(await p.textContent('#key-figures'), /1-year return\+15%5-year return−4%Adjusted beta1\.07/);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('screens: scores, weights, filters, reasons, CSV, all kept in the address (ADR-051)', async () => {
+    const row = (lei, name, ranks, over) => ({ lei, name, ticker: name, kind: 'company', sector: 'Energy', eligible: true, issues: [], metrics: { pb: 1.2, pe: 9 }, market_value_gbp: 2e9, ranks, metric_ranks: {}, as_of: { statement: '2026-06-30', price: '2026-12-18' }, return_1y: 0.1, ...over });
+    const all = (n) => ({ value: n, accruals: n, momentum: n, growth: n });
+    const companies = [
+      row(TESCO, 'Tesco', { value: 90, accruals: 30, momentum: 60, growth: 60 }, { sector: 'Consumer Staples' }),
+      row(ED, 'Greggs', all(70), { market_value_gbp: 3e8, metrics: { pb: 4, pe: null } }),
+      row('213800J4UVB5OWG8VX82', '=Bad <b>', all(40), { metrics: { pb: 0.5 } }),
+      row('213800J2J3TOOI176M73', 'NoGrowth', { value: 9, accruals: 9, momentum: 9 }),
+      row('213800LBQA1Y9L22JB70', 'Tiny', all(99), { eligible: false, issues: ['Market value under £100m'] }),
+      row(FE, '', {}, { kind: 'trust', eligible: undefined }),
+    ];
+    const { p, context } = await storedPage({ '/api/factors': { companies } });
+    try {
+      await p.goto(BASE);
+      await p.click('.top nav a[data-view="screener"]');
+      await p.waitForSelector('#screen');
+      const names = () => p.$$eval('#screen tbody .nm', (els) => els.map((e) => e.textContent));
+      assert.deepEqual(await names(), ['Greggs', 'Tesco', '=Bad <b>']);
+      assert.match(await p.textContent('#screen tbody tr'), /^1Greggs.*100.*70.*70.*70.*70.*Energy£300m4\.0–\+10%$/);
+      assert.equal(await p.textContent('#head p'), '3 companies');
+
+      await p.focus('[data-f="screen-value"]');
+      await p.selectOption('[data-f="screen-value"]', { label: 'Value × 4' });
+      assert.match(p.url(), /weights=1%2C4%2C1%2C1/);
+      assert.deepEqual(await names(), ['Tesco', 'Greggs', '=Bad <b>']);
+      assert.equal(await p.evaluate(() => document.activeElement.dataset.f), 'screen-value', 'keyboard focus stays');
+      await p.selectOption('[data-f="screen-size"]', { label: 'Over £1bn' });
+      await p.click('[data-sort="pb"]');
+      assert.match(p.url(), /sort=-pb/);
+      await p.reload();
+      await p.waitForSelector('#screen');
+      assert.deepEqual(await names(), ['Tesco', '=Bad <b>'], 'a shared address shows the same');
+      assert.equal(await p.textContent('#head p'), '2 of 3 companies');
+      const [download] = await Promise.all([p.waitForEvent('download'), p.click('#screen-csv')]);
+      const csv = require('node:fs').readFileSync(await download.path(), 'utf8').split('\n');
+      assert.equal(csv.length, 3);
+      assert.match(csv[1], /^1,Tesco,TSCO,/);
+      assert.match(csv[2], /^3,'=Bad <b>,/, 'no spreadsheet formula');
+
+      await p.click('[data-f="screen-reset"]');
+      await p.selectOption('[data-f="screen-min"]', { label: 'Every rank 50 or more' });
+      assert.deepEqual(await names(), ['Greggs']);
+      await p.click('[data-f="screen-show"]');
+      assert.deepEqual(await p.$$eval('.left-out tbody tr', (tr) => tr.map((r) => [r.querySelector('.nm').textContent, r.lastElementChild.textContent])), [['NoGrowth', 'No growth score: too few figures in its reports'], ['Tiny', 'Market value under £100m']]);
+      await p.goto(`${BASE}/?view=screener&weights=0,0,0,0&sort=constructor&sector=x`);
+      await p.waitForSelector('#screen');
+      assert.deepEqual(await names(), ['Greggs', 'Tesco', '=Bad <b>'], 'nonsense in the address is ignored');
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('proposes a portfolio, saves it once every new company is checked, and shows it by month (ADR-052, ADR-058)', async () => {
+    const { rebalance, monthly, RULES, MONTHLY } = require('../lib/portfolio');
+    const rows = Array.from({ length: 60 }, (_, i) => ({ lei: i ? `L${i}` : TESCO, name: i === 1 ? '=Bad <b>' : `Company ${i}`, ticker: `C${i}`, sector: `Sector ${i % 9}`, place: i + 1, score: Math.round(100 - i * 1.7), ranks: {}, issues: [], price_gbp: 2 + i, market_value_gbp: 1e9 }));
+    const old = rebalance({ rows, amount: 40000 });
+    const base = { enabled: true, rules: MONTHLY, next: '2027-02', old_rules: null, rejected: [] };
+    // Company 1 falls to a score of 40, and Companies 40 and 41 come in at the top.
+    const later = rows.map((r) => ({ ...r, ...({ L1: { place: 45, score: 40 }, L40: { place: 0.1, score: 100 }, L41: { place: 0.2, score: 99 } })[r.lei] }));
+    const decided = {};
+    const answer = (amount) => {
+      const rejected = Object.entries(decided).filter(([, d]) => d.verdict === 'reject').map(([lei, d]) => ({ lei, name: lei, reason: d.reason }));
+      const p = monthly({ rows: later, held: old.holdings.map((h) => ({ ...h, since: '2026-12-21' })), cash: old.cash, amount, today: '2027-01-04', rejected: new Set(rejected.map((r) => r.lei)) });
+      const checks = Object.fromEntries(p.new_companies.map((lei) => [lei, { flags: lei === 'L40' ? [{ text: 'Takeover: “Offer <for>”, 2026-12-01', url: 'https://data.fca.org.uk/artefacts/NSM/RNS/x.html' }] : [], best: [['cash_yield', 97]], worst: ['accrual_ratio', 3], verdict: null, reason: '', ...decided[lei] }]));
+      return { ...base, saved, track, due: true, rejected, proposal: { id: `id${amount || ''}${rejected.length}`, quarter: '2027-01', price_date: '2027-01-04', ...p, checks } };
+    };
+    const saved = [{ quarter: '2026-Q4', price_date: '2026-12-21', rules: RULES, ...old }];
+    const track = { from: '2026-12-21', to: '2027-01-04', value: 41000, gain: 1000, costs: 300, added: 0, dividends: 123.4, return: 0.026, index_return: -0.01, dates: ['2026-12-21', '2026-12-22', '2027-01-04'], levels: [100, 99.3, 102.6], index: [100, 100.5, 99],
+      holdings: [{ lei: 'L1', name: '=Bad <b>', ticker: 'C1', sector: 'Sector 1', gain: 1500, held: false }, { lei: 'L2', name: 'Company 2', ticker: 'C2', sector: 'Sector 2', gain: -199.5, held: true }], sectors: [{ sector: 'Sector 1', gain: 1500 }, { sector: 'Sector 2', gain: -200.4 }] };
+    const sent = [];
+    const { p, context } = await storedPage({
+      '/api/portfolio': (req) => {
+        if (req.method() === 'POST') { sent.push(req.postDataJSON()); const { proposal } = answer(90000); return { ...base, saved: [{ rules: MONTHLY, ...proposal }, ...saved], track, old_rules: { value: 40500, return: 0.0125, costs: 400 }, due: false, proposal: null }; }
+        return answer(Number(new URL(req.url()).searchParams.get('amount')) || undefined);
+      },
+      '/api/portfolio/check': (req) => { const b = req.postDataJSON(); if (b.verdict) decided[b.lei] = { verdict: b.verdict, reason: b.reason }; else delete decided[b.lei]; return answer(b.amount); },
+    });
+    try {
+      await p.goto(BASE);
+      await p.click('.top nav a[data-view="portfolio"]');
+      await p.waitForSelector('#holdings');
+      assert.match(await p.textContent('#head'), /new rebalance is ready. Nothing is saved until you accept.*once every new company is checked. 2 to go/s);
+      assert.match(await p.textContent('#trades'), /=Bad <b> C1Score 40, below 50Sell/);
+      assert.match(await p.textContent('#sectors'), /Market.*11\.\d%/);
+      await p.fill('#amount', '90000');
+      await p.keyboard.press('Enter');
+      await p.waitForFunction(() => /£90,000/.test(document.querySelector('#portfolio .kf')?.textContent));
+      assert.match(p.url(), /view=portfolio&amount=90000/);
+      const [download] = await Promise.all([p.waitForEvent('download'), p.click('#portfolio-csv')]);
+      const csv = require('node:fs').readFileSync(await download.path(), 'utf8').split('\n');
+      assert.ok(csv.some((l) => l.startsWith("'=Bad <b>,C1,L1,")), 'no spreadsheet formula');
+
+      // The checks: a reason typed for one company stays while another is decided.
+      const item = (lei) => p.locator('#checks > li').filter({ has: p.locator(`[data-lei="${lei}"]`) });
+      assert.match(await item('L40').textContent(), /Takeover: “Offer <for>”.*Lifted by Cash from operations to price \(97\)\. Held back by Profit not yet received as cash, to total assets \(3\)\./s);
+      assert.match(await item('L41').textContent(), /Nothing found by the automatic checks/);
+      assert.ok(await p.isDisabled('#portfolio-save'));
+      await item('L40').locator('[data-check="reject"]').click();
+      assert.match(await p.textContent('body'), /Say why you are rejecting it/);
+      await p.fill('[data-reason="L40"]', 'Bid <at> 250p');
+      await item('L41').locator('[data-check="pass"]').click();
+      await p.waitForFunction(() => /1 to go/.test(document.querySelector('#head').textContent));
+      assert.equal(await p.inputValue('[data-reason="L40"]'), 'Bid <at> 250p');
+      await item('L40').locator('[data-check="reject"]').click();
+      await p.waitForSelector('#rejected');
+      assert.match(await p.textContent('#rejected'), /Bid <at> 250p/);
+      assert.equal(await p.isDisabled('#portfolio-save'), false);
+
+      p.once('dialog', (d) => d.dismiss());
+      await p.click('#portfolio-save');
+      assert.deepEqual(sent, [], 'not without a yes');
+      p.once('dialog', (d) => d.accept());
+      await p.click('#portfolio-save');
+      await p.waitForFunction(() => /Saved for January 2027. The next rebalance is ready after the first trading day of/.test(document.querySelector('#head p').textContent));
+      assert.deepEqual(sent, [{ id: 'id900001', amount: 90000 }]);
+      const record = await p.textContent('#record');
+      for (const part of ['£41,000', '+£1,000', '+2.6%', '−1.0%', '£300', '£123', 'Return under the old rules+1.3%']) assert.ok(record.includes(part), part);
+      assert.match(await p.textContent('#chart .leg'), /Portfolio \+3%.*FTSE All-Share fund −1%/s);
+      assert.deepEqual(await p.locator('#holding-gains tbody tr').allTextContents(), ['=Bad <b> C1Sold+£1,500', 'Company 2 C2−£200']);
+      assert.equal(await p.locator('#portfolio-save, #amount, #checks').count(), 0);
+      await p.selectOption('[data-f="portfolio-quarter"]', { label: 'Saved, quarter 4 of 2026' });
+      assert.match(await p.textContent('#portfolio .kf'), /£40,000/);
+      assert.match(await p.textContent('#portfolio'), /Up to 25 companies in equal parts/, 'the rules it was saved under');
+      assert.equal(await p.locator('#trades, #record').count(), 0, 'the first one bought everything, and the record is with the latest');
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('charts a measure month by month and shows the tables as they stood in a picked month (ADR-046)', async () => {
+    const months = Array.from({ length: 40 }, (_, i) => {
+      const month = new Date(Date.UTC(2023, 7 + i + 1, 0)).toISOString().slice(0, 10);
+      return { month, sector: 'Consumer Staples', metrics: { pb: i === 5 ? null : 1 + i / 20, book_yield: 0.5, pe: 10 + i / 10, eps_growth: i / 100 }, ranks: { value: i, growth: 2 * i }, metric_ranks: { book_yield: i }, medians: { pb: 2, pe: 15 }, as_of: { statement: '2025-06-30', half_year: true, price: month, currency: 'GBP', annual: '2024-12-31', annual_metrics: ['pe', 'eps_growth'] } };
+    });
+    const { p, context } = await storedPage({ '/api/factor-history': { months, reading: { done: 120, total: 2234 } } });
+    try {
+      await p.goto(`${BASE}/?trust=${TESCO}&tab=valuation`);
+      await p.waitForSelector('#chart .series', { state: 'attached' }); // a flat line has no height, so isn't "visible"
+      assert.equal(await p.locator('#chart .series').count(), 2, 'the company and the sector median');
+      assert.match(await p.textContent('.leg'), /Tesco 3\.0Consumer Staples median 2\.0/);
+      assert.match(await p.textContent('#hist-month'), /120 of 2,234/);
+      assert.match(await p.textContent('#valuation'), /P\/B3\.0/, 'today, from the live table');
+
+      await p.locator('.chart').scrollIntoViewIfNeeded();
+      const box = await p.locator('.chart').boundingBox();
+      await p.mouse.click(box.x + 4, box.y + 60); // the first month
+      assert.match(await p.textContent('#valuation'), /P\/B1\.02\.0/);
+      assert.match(await p.textContent('#measures'), /Half-year report to (30 Jun|Jun 30,) 2025\. Still from the annual report to (31 Dec|Dec 31,) 2024: P\/E\./);
+      assert.equal(await p.inputValue('#month'), '2023-08-31');
+      assert.equal(await p.locator('.picked').count(), 1);
+      await p.selectOption('#measure', 'pe');
+      assert.match(await p.textContent('.leg'), /Tesco 10\.0.*median 15\.0/);
+
+      await p.click('.tabs a[data-f="tab-factors"]');
+      await p.waitForSelector('#factors');
+      assert.match(await p.textContent('#chart h2'), /Value rank/);
+      assert.match(await p.textContent('#factors'), /Growth0.*Value0/, 'the picked month is kept');
+      assert.equal(await p.locator('#beta').count(), 0, 'beta is today’s only');
+      await p.selectOption('#month', '');
+      assert.match(await p.textContent('#factors'), /Value40/);
+      assert.equal(await p.locator('#beta').count(), 1);
+      await p.selectOption('#measure', 'eps_growth');
+      assert.match(await p.textContent('.leg'), /39\.0%/);
     } finally {
       await context.close();
     }
@@ -723,7 +923,7 @@ describe('frontend (browser)', () => {
       await p.goto(`${BASE}/`);
       await p.click('#nav-indices');
       await p.waitForSelector('.chart .series');
-      assert.equal(await p.textContent('#head h1'), 'FTSE All-Share');
+      assert.equal(await p.textContent('#head h1'), 'FTSE All-Share fund');
       assert.deepEqual(await p.locator('#betas table >> nth=0 >> tbody td:last-child').allTextContents(), ['1.07', '0.73']);
       await p.click('#all-betas');
       await p.click('[data-sort="explained"]');

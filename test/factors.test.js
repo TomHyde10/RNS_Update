@@ -1,4 +1,4 @@
-// Factors (ADR-037): metrics from statements and prices, and within-sector ranks.
+// Factors (ADR-037): metrics from statements and prices, and ranks.
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -93,6 +93,10 @@ describe('lib/factors.js metrics', () => {
     const [r] = compute({ companies: [{ lei: 'S', sector: 'Materials' }], prices: new Map([['S', p]]) });
     assert.equal(r.metrics.return_12_1, 0.1); // 55 x 2 / 100
     assert.equal(r.metrics.return_6m, 0.2); // after the split: 60 / 50
+    // 5p a share before the split and 2p on each of the two after it; one gone ex in the last month isn't in 12-1.
+    const dividends = [{ date: '2026-03-02', amount: 5 }, { date: '2026-09-01', amount: 2 }, { date: '2026-12-03', amount: 1 }, { date: '2027-02-01', amount: 9 }];
+    const [d] = compute({ companies: [{ lei: 'S' }], prices: new Map([['S', { ...p, dividends }]]) });
+    assert.deepEqual([d.metrics.return_12_1, d.metrics.return_6m], [0.19, 0.26]);
   });
 
   it('restates EPS for a split after the report was published, not for one the report already reflects', () => {
@@ -116,7 +120,6 @@ describe('lib/factors.js metrics', () => {
     const newer = simple('S', { eps: 0.6, prevEps: 0.5 }).map((r) => ({ ...r, filed: '2026-03-01' }));
     const [r] = compute({ companies: [{ lei: 'S' }], lines: new Map([['S', [...older, ...newer]]]), prices: new Map([['S', { ...price(900), splits: [{ date: '2025-06-01', ratio: 2 }] }]]) });
     assert.equal(r.metrics.eps_growth, 0.2);
-    assert.equal(r.metrics.eps_acceleration, -0.05); // 2024 grew 25% (50p on 40p), not -37.5% (50p on 80p)
   });
 
   it('keeps the results reaction it is given (already net of the market)', () => {
@@ -126,19 +129,22 @@ describe('lib/factors.js metrics', () => {
 });
 
 describe('lib/factors.js ranks', () => {
-  it('ranks within the sector, and across the watchlist when the sector has fewer than 5', () => {
-    const companies = ['A', 'B', 'C', 'D', 'E'].map((lei) => ({ lei, sector: 'Industrials' }))
-      .concat([{ lei: 'X', sector: 'Utilities' }, { lei: 'Y', sector: 'Utilities' }]);
-    const r6 = { A: 0.1, B: 0.2, C: 0.3, D: 0.4, E: 0.5, X: 0.05, Y: 0.6 };
-    const prices = new Map(companies.map((c) => [c.lei, { latest: { date: '2026-12-18', close: 100 * (1 + r6[c.lei]), currency: 'GBX' }, m6: { date: '2026-06-18', close: 100 }, splits: [] }]));
-    const rows = Object.fromEntries(compute({ companies, prices }).map((r) => [r.lei, r]));
-    assert.deepEqual(['A', 'B', 'C', 'D', 'E'].map((l) => rows[l].ranks.momentum), [0, 25, 50, 75, 100]);
-    assert.equal(rows.A.ranked_across.momentum, undefined);
-    // Utilities has 2: ranked among all 7.
-    assert.equal(rows.X.ranks.momentum, 0);
-    assert.equal(rows.Y.ranks.momentum, 100);
-    assert.equal(rows.Y.ranked_across.momentum, 'watchlist');
-    assert.equal(rows.A.ranks.value, undefined, 'no metric, no rank');
+  // Six-month return and results move per company; the measures no company has are left out.
+  const of = (moves) => {
+    const companies = Object.keys(moves).map((lei, i) => ({ lei, sector: i % 2 ? 'Utilities' : 'Industrials' }));
+    const prices = new Map(companies.map(({ lei }) => [lei, { latest: { date: '2026-12-18', close: 100 * (1 + moves[lei][0]), currency: 'GBX' }, m6: { date: '2026-06-18', close: 100 }, splits: [], reaction: moves[lei][1] === undefined ? undefined : { value: moves[lei][1] } }]));
+    return Object.fromEntries(compute({ companies, prices }).map((r) => [r.lei, r]));
+  };
+  it('ranks against every company whatever its sector, and spreads each score from 0 to 100', () => {
+    const rows = of({ A: [0.1, 0.03], B: [0.2, 0.01], C: [0.3, 0.02], D: [0.4, 0.04], E: [0.5, 0.05] });
+    assert.deepEqual(Object.values(rows).map((r) => r.metric_ranks.return_6m), [0, 25, 50, 75, 100]);
+    // Averages 25, 12.5, 37.5, 75, 100, ranked again.
+    assert.deepEqual(Object.values(rows).map((r) => r.ranks.momentum), [25, 0, 50, 75, 100]);
+    assert.equal(rows.A.ranks.value, undefined, 'no measures, no score');
+  });
+  it('gives no momentum score on one measure alone', () => {
+    const rows = of({ A: [0.1, 0.03], B: [0.2] });
+    assert.deepEqual([rows.A.ranks.momentum, rows.B.ranks.momentum, rows.B.metric_ranks.return_6m], [50, undefined, 100]);
   });
 
   it('averages ties', () => {
@@ -154,12 +160,15 @@ describe('lib/factors.js helpers', () => {
     assert.equal(convert(10, 'USD', 'GBP', fx), 8);
     assert.equal(convert(12, 'EUR', 'USD', fx), 12.5);
     assert.equal(convert(1, 'JPY', 'GBP', fx), null);
+    assert.deepEqual([convert(2, 'GBP', 'GBX', fx), convert(1.25, 'USD', 'GBX', fx), convert(1, 'JPY', 'GBX', fx)], [200, 100, null]);
   });
 
   it('picks the plain column for a period, else its only column', () => {
     assert.equal(columnFor([{ label: '2025 · Before', period_end: '2025' }, { label: '2025', period_end: '2025' }], '2025'), 1);
     assert.equal(columnFor([{ label: '2025 · Total', period_end: '2025' }], '2025'), 0);
     assert.equal(columnFor([{ label: 'a · x', period_end: '2025' }, { label: 'b · y', period_end: '2025' }], '2025'), -1);
+    const both = [{ label: '12 months to 2025', period_start: '2024', period_end: '2025' }, { label: 'At 2025', period_start: null, period_end: '2025' }];
+    assert.deepEqual([columnFor(both, '2025', 'balance'), columnFor(both, '2025', 'income')], [1, 0]);
   });
 
   it('returns null for a return with no earlier close', () => {

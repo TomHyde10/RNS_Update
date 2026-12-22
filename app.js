@@ -17,7 +17,6 @@ const DAY_OPTIONS = [1, 7, 14, 30, 90, 180, 365, 730, 1825];
 const DEFAULT_DAYS = 30;
 const DEFAULT_COMPANY_DAYS = 365;
 // EU filings are annual and half-year reports only, so a shorter period is mostly empty.
-const DEFAULT_EU_DAYS = 365;
 // A company's own page loads all five years at once: its chart marks filings across them.
 const COMPANY_DAYS = 1825;
 // Rows drawn at a time; five years of filings is tens of thousands.
@@ -138,12 +137,6 @@ function saveWatchlist(list, { quiet = false } = {}) {
   } else {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
   }
-  // Keeps an active push subscription's server-side prefs (see
-  // maybeSyncPushSubscription() further down) matching whichever companies
-  // are actually watched - not awaited, since neither this function nor any
-  // of its many callers (add/rename/toggle/remove/bulk-add/import) should
-  // ever block on a push re-sync.
-  maybeSyncPushSubscription();
   return watchlistBackend === 'server' ? watchlistSaving : Promise.resolve('');
 }
 
@@ -221,10 +214,6 @@ function loadSettings() {
 
 function saveSettings(settings) {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-  // Same reasoning as saveWatchlist()'s own call - a push subscription's
-  // stored categories/keyword travel with it, not just the companies
-  // watched.
-  maybeSyncPushSubscription();
 }
 
 // Tracks which reports have already been shown, so a later load can flag
@@ -447,6 +436,7 @@ function renderEditCompanyList() {
       || tickerFor(c.lei).toLowerCase().includes(filterText))
     : fullWatchlist;
 
+  document.querySelector('#edit-company-tabs [data-list=active] span').textContent = fullWatchlist.length;
   listEl.innerHTML = '';
   if (fullWatchlist.length === 0) {
     listEl.innerHTML = '<li class="hint">No companies yet. Add one from the Companies page.</li>';
@@ -482,6 +472,7 @@ function renderEditCompanyList() {
       </select>
       <span class="lei">${escapeHtml(company.lei)}</span>
       <button type="button" class="history-company" data-lei="${escapeHtml(company.lei)}" data-name="${escapeHtml(displayName(company.lei, company.name))}" aria-label="Filing history" title="Filing history">&#128337;</button>
+      ${delisted && kindOf(company) === 'company' ? `<button type="button" class="delist-company" data-lei="${escapeHtml(company.lei)}" aria-label="Move ${escapeHtml(displayName(company.lei, company.name))} to de-listed" title="Move to de-listed">&#8615;</button>` : ''}
       <button type="button" class="remove-company" data-lei="${escapeHtml(company.lei)}" aria-label="Remove ${escapeHtml(displayName(company.lei, company.name))}" title="Remove">&times;</button>
     `;
     listEl.appendChild(li);
@@ -527,12 +518,103 @@ function renderEditCompanyList() {
     btn.addEventListener('click', () => removeCompany(btn.dataset.lei));
   });
 
+  listEl.querySelectorAll('.delist-company').forEach((btn) => {
+    btn.addEventListener('click', () => delistCompany(btn.dataset.lei));
+  });
+
   listEl.querySelectorAll('.history-company').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.getElementById('edit-company-overlay').hidden = true;
       navigate(pageHref({ trust: btn.dataset.lei, tab: 'filings' }));
     });
   });
+}
+
+// Companies that have left the market (ADR-049), for the factor history only: their own list from /api/delisted, null
+// without a database.
+let delisted = null;
+let delistedShown = false; // which list Edit companies shows
+async function changeDelisted(change) {
+  const statusEl = document.getElementById('delisted-status');
+  statusEl.hidden = true;
+  let saved = false;
+  try {
+    const res = await fetch('/api/delisted', change && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) });
+    const { ok, data } = await parseJsonResponse(res);
+    if (!ok) throw new Error(data.error || "Couldn't save that change.");
+    delisted = data.enabled ? data : null;
+    saved = true;
+  } catch (err) {
+    statusEl.textContent = friendlyError(err.message || String(err));
+    statusEl.hidden = false;
+  }
+  renderDelisted(); // after a failure too, so the controls show what is stored
+  return saved;
+}
+
+// What was found for one: what is missing first, as that is what needs a look.
+function delistedNote(c) {
+  if (loadWatchlist().some((w) => w.lei === c.lei)) return 'Still in the active list, so it counts there';
+  if (!c.last_day) return 'Add its last trading day';
+  if (!c.ticker) return 'Add its ticker';
+  if (!c.prices) return c.included ? 'Prices not looked for yet' : 'Not looked for';
+  if (c.prices.error) return `Not counted: ${c.prices.error}`;
+  return `Prices to ${shortDate(c.prices.last)} · ${c.reports ? `${c.reports} report${c.reports === 1 ? '' : 's'} read` : 'no reports read yet'}`;
+}
+
+function renderDelisted() {
+  document.getElementById('add-kind-delisted').hidden = !delisted;
+  document.getElementById('edit-company-tabs').hidden = !delisted;
+  const showing = Boolean(delisted) && delistedShown;
+  document.getElementById('delisted').hidden = !showing;
+  for (const id of ['edit-company-list', 'watchlist-io']) document.getElementById(id).hidden = showing;
+  for (const b of document.querySelectorAll('#edit-company-tabs button')) b.setAttribute('aria-pressed', String((b.dataset.list === 'delisted') === showing));
+  if (!delisted) return;
+  const q = document.getElementById('edit-company-filter').value.trim().toLowerCase();
+  const shown = delisted.companies.filter((c) => !q || [c.name, c.ticker, c.lei].some((v) => v.toLowerCase().includes(q)));
+  document.getElementById('delisted-count').textContent = delisted.companies.length;
+  document.getElementById('delisted-included').checked = delisted.included;
+  const list = document.getElementById('delisted-list');
+  const focused = list.contains(document.activeElement) && document.activeElement.dataset.field;
+  const focusedLei = focused && document.activeElement.closest('li').dataset.lei;
+  list.innerHTML = shown.map((c) => {
+    const name = escapeHtml(c.name || c.lei);
+    return `<li class="edit-company-row delisted-row${c.included ? '' : ' is-disabled'}" data-lei="${escapeHtml(c.lei)}">
+      <input type="checkbox" class="edit-company-toggle" data-field="included" ${c.included ? 'checked' : ''} aria-label="Include ${name}" title="Include in the factor history" />
+      <span class="delisted-name"><span>${name}</span><span class="hint${c.prices && c.prices.error ? ' delisted-missing' : ''}">${escapeHtml(delistedNote(c))}</span></span>
+      <input type="text" class="edit-company-ticker" data-field="ticker" value="${escapeHtml(c.ticker)}" placeholder="Ticker" aria-label="Ticker of ${name}" title="Its London ticker when it left" maxlength="12" />
+      <select class="edit-company-sector" data-field="sector" aria-label="GICS sector of ${name}">
+        ${c.sector ? '' : '<option value="">Sector…</option>'}${SECTORS.map((s) => `<option${c.sector === s ? ' selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+      </select>
+      <input type="date" class="delisted-day" data-field="last_day" value="${escapeHtml(c.last_day || '')}" aria-label="Last trading day of ${name}" title="Last trading day" />
+      ${c.drafted ? '<span class="delisted-gap"></span>' : `<button type="button" class="remove-company" aria-label="Remove ${name}" title="Remove">&times;</button>`}
+    </li>`;
+  }).join('') || '<li class="hint">No de-listed companies match your filter.</li>';
+  const back = focused && list.querySelector(`li[data-lei="${focusedLei}"] [data-field="${focused}"]`);
+  if (back) back.focus();
+}
+
+document.getElementById('edit-company-tabs').addEventListener('click', (e) => {
+  const button = e.target.closest('button');
+  if (!button) return;
+  delistedShown = button.dataset.list === 'delisted';
+  document.getElementById('watchlist-io-status').hidden = true;
+  renderDelisted();
+});
+document.getElementById('delisted-included').addEventListener('change', (e) => changeDelisted({ included: e.target.checked }));
+document.getElementById('delisted-list').addEventListener('change', (e) => {
+  const { field } = e.target.dataset;
+  changeDelisted({ company: { lei: e.target.closest('li').dataset.lei, [field]: field === 'included' ? e.target.checked : e.target.value } });
+});
+document.getElementById('delisted-list').addEventListener('click', (e) => {
+  if (e.target.closest('.remove-company')) changeDelisted({ remove: e.target.closest('li').dataset.lei });
+});
+
+async function delistCompany(lei) {
+  const company = loadWatchlist().find((c) => c.lei === lei);
+  if (!window.confirm(`Move ${displayName(lei, company.name)} to de-listed companies? It leaves your lists and alerts, and stays in the factor history up to its last trading day.`)) return;
+  if (await changeDelisted({ move: lei })) removeCompany(lei);
+  else window.alert(document.getElementById('delisted-status').textContent);
 }
 
 function removeCompany(lei) {
@@ -542,6 +624,15 @@ function removeCompany(lei) {
   loadFeed();
 }
 
+// Added without a ticker or date: those go in its row in Edit companies. Returns how many were new.
+function addDelisted(companies) {
+  const have = new Set(delisted.companies.map((c) => c.lei));
+  const fresh = companies.filter((c) => !have.has(c.lei));
+  (async () => { for (const c of fresh) await changeDelisted({ company: c }); })();
+  return fresh.length;
+}
+const DELISTED_NEXT = 'give the ticker, sector and last trading day in Edit companies';
+
 function addCompany(lei, name, kind) {
   const errorEl = document.getElementById('lei-error');
   const normalisedLei = lei.trim().toUpperCase();
@@ -550,6 +641,13 @@ function addCompany(lei, name, kind) {
     errorEl.textContent = 'That doesn\'t look like a valid LEI (20 letters/digits, e.g. 549300UC0QPP7Y0W8056).';
     errorEl.hidden = false;
     return false;
+  }
+
+  if (kind === 'delisted') {
+    const added = addDelisted([{ lei: normalisedLei, name: name.trim() }]) > 0;
+    errorEl.textContent = 'That LEI is already in your de-listed companies.';
+    errorEl.hidden = added;
+    return added;
   }
 
   const watchlist = loadWatchlist();
@@ -596,6 +694,11 @@ function bulkAddCompanies(text, kind) {
     return 0;
   }
 
+  if (kind === 'delisted') {
+    const added = addDelisted(found.map((lei) => ({ lei })));
+    statusEl.textContent = added ? `Added ${added} de-listed. Now ${DELISTED_NEXT}.` : 'Already in your de-listed companies.';
+    return added;
+  }
   const watchlist = loadWatchlist();
   const existingLeis = new Set(watchlist.map((c) => c.lei));
   let added = 0;
@@ -613,208 +716,6 @@ function bulkAddCompanies(text, kind) {
   statusEl.textContent = `Found ${found.length} LEI${found.length === 1 ? '' : 's'}, added ${added} new ${added === 1 ? KINDS[kind].one : KINDS[kind].many}${skipped ? ` (${skipped} already in your list)` : ''}.`;
   return added;
 }
-
-// Real Web Push notifications (lib/webPush.js, lib/pushStore.js,
-// lib/sendPush.js, sw.js): this keeps working with the tab or even the whole browser closed, since
-// delivery goes through the browser vendor's own push service and a
-// service worker rather than this page's own JS. One subscription per
-// browser, mirroring whatever companies (loadWatchlist()'s enabled
-// entries) and categories/keyword (loadSettings()) are currently active -
-// kept in sync via maybeSyncPushSubscription(), called from saveWatchlist()
-// and saveSettings() above, rather than offering its own separate
-// company/category picker.
-//
-// Deliberately no separate "is push on" flag in localStorage: whether this
-// browser has push on is always re-derived from
-// registration.pushManager.getSubscription() (a cheap local call, not a
-// network round trip), so there's nothing here that can go stale relative
-// to the browser's own real subscription state.
-
-// Web Push's applicationServerKey wants the VAPID public key as a raw
-// Uint8Array, not the base64url string /api/push/public-key returns -
-// standard conversion snippet for this (there's no built-in browser API for
-// it).
-function urlBase64ToUint8Array(base64String) {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const raw = atob(base64);
-  const bytes = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-  return bytes;
-}
-
-function pushSupported() {
-  return 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined';
-}
-
-// Whether *this deployment* offers push at all (DATABASE_URL + VAPID keys
-// configured - see server.js's GET /api/push/public-key), fetched once by
-// initPushControl() at startup and cached here so maybeSyncPushSubscription()
-// (fired on every watchlist/settings edit) can skip registering a service
-// worker at all on a deployment that never offers push, instead of
-// re-fetching this on every single edit.
-let pushDeploymentEnabled = false;
-
-let swRegistrationPromise = null;
-function registerServiceWorker() {
-  if (!pushSupported()) return Promise.resolve(null);
-  if (!swRegistrationPromise) {
-    swRegistrationPromise = navigator.serviceWorker.register('/sw.js').catch((err) => {
-      console.error('Service worker registration failed:', err);
-      return null;
-    });
-  }
-  return swRegistrationPromise;
-}
-
-// { enabled, publicKey } - `enabled` reflects both halves this deployment
-// needs (DATABASE_URL for storage, VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY for
-// sending - see server.js's GET /api/push/public-key).
-async function fetchPushConfig() {
-  try {
-    const res = await fetch('/api/push/public-key');
-    const { ok, data } = await parseJsonResponse(res);
-    return ok ? { enabled: Boolean(data.enabled), publicKey: data.publicKey || null } : { enabled: false, publicKey: null };
-  } catch {
-    return { enabled: false, publicKey: null };
-  }
-}
-
-// The prefs a push subscription is created/updated with - the current
-// enabled watchlist's LEIs plus the stored categories/keyword. Those two are
-// no longer editable since the feed redesign (ADR-008), so they keep
-// whatever a browser last saved, else DEFAULT_CATEGORIES and no keyword.
-function currentPushPrefs() {
-  const leis = loadWatchlist().filter(isCompanyEnabled).map((c) => c.lei);
-  const settings = loadSettings();
-  return { leis, categories: settings.categories, keyword: settings.keyword };
-}
-
-// Guards against re-POSTing identical prefs on every call - compared
-// against the last prefs snapshot actually sent (not persisted anywhere),
-// so it's just a cheap short-circuit, never a second source of truth about
-// whether push is on. `force` (used when a subscription is first created,
-// in togglePush()) always sends, since there's nothing to compare against
-// the very first time.
-let lastSyncedPushPrefs = null;
-
-async function syncPushSubscription(subscription, { force = false } = {}) {
-  const prefs = currentPushPrefs();
-  const serialized = JSON.stringify(prefs);
-  if (!force && serialized === lastSyncedPushPrefs) return;
-  try {
-    await fetch('/api/push/subscribe', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subscription: subscription.toJSON(), ...prefs }),
-    });
-    lastSyncedPushPrefs = serialized;
-  } catch (err) {
-    console.error('Failed to sync push subscription:', err);
-  }
-}
-
-// Called after every watchlist/settings change (see saveWatchlist()/
-// saveSettings() above) - debounced so a burst of edits (e.g. toggling
-// several companies in a row in Edit companies, each of which calls
-// saveWatchlist() separately) coalesces into one sync of the end state,
-// not one network round trip per edit. A no-op unless this browser
-// actually has a live subscription (re-checked fresh each time - see the
-// note above on why there's no separate "is push on" flag to go stale).
-let pushSyncTimer = null;
-function maybeSyncPushSubscription() {
-  if (!pushSupported() || !pushDeploymentEnabled) return;
-  clearTimeout(pushSyncTimer);
-  pushSyncTimer = setTimeout(async () => {
-    const registration = await registerServiceWorker();
-    if (!registration) return;
-    const subscription = await registration.pushManager.getSubscription();
-    updatePushToggleButton(Boolean(subscription)); // reflects a subscription that vanished browser-side (permission revoked, site data cleared) since this button was last updated
-    if (subscription) syncPushSubscription(subscription);
-  }, 500);
-}
-
-function updatePushToggleButton(enabled) {
-  const btn = document.getElementById('push-toggle');
-  btn.textContent = enabled ? 'Push notifications: on' : 'Push notifications: off';
-  btn.classList.toggle('is-active', enabled);
-  btn.title = enabled
-    ? 'Push notifications are on for this browser - notifies for whatever the main list currently shows, even with this tab/browser closed. Click to turn off.'
-    : 'Get a browser notification for new matching reports even when this tab (or browser) is closed.';
-}
-
-async function togglePush() {
-  const btn = document.getElementById('push-toggle');
-  btn.disabled = true;
-  try {
-    const registration = await registerServiceWorker();
-    if (!registration) throw new Error('Service worker registration failed.');
-
-    const existing = await registration.pushManager.getSubscription();
-    if (existing) {
-      await fetch('/api/push/subscribe', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ endpoint: existing.endpoint }),
-      }).catch(() => {});
-      await existing.unsubscribe();
-      lastSyncedPushPrefs = null;
-      updatePushToggleButton(false);
-      return;
-    }
-
-    if (Notification.permission === 'denied') {
-      alert('Notifications are blocked for this site in your browser settings - allow them to enable push.');
-      return;
-    }
-
-    const { enabled, publicKey } = await fetchPushConfig();
-    if (!enabled || !publicKey) {
-      alert("Push notifications aren't configured on this deployment yet.");
-      return;
-    }
-    pushDeploymentEnabled = true;
-
-    const permission = await Notification.requestPermission();
-    if (permission !== 'granted') return;
-
-    const subscription = await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(publicKey),
-    });
-    await syncPushSubscription(subscription, { force: true });
-    updatePushToggleButton(true);
-  } catch (err) {
-    console.error('Failed to toggle push notifications:', err);
-    alert(`Couldn't change push notification settings: ${err.message || err}`);
-  } finally {
-    btn.disabled = false;
-  }
-}
-
-// Shows/hides the header button based on both browser support and this
-// deployment actually offering push (see fetchPushConfig()), and reflects
-// whatever this browser's real subscription state already is - re-derived
-// fresh from the browser itself (registration.pushManager.getSubscription()),
-// not a locally-stored flag that could drift from it.
-async function initPushControl() {
-  const btn = document.getElementById('push-toggle');
-  if (!pushSupported()) return;
-
-  const { enabled } = await fetchPushConfig();
-  if (!enabled) return;
-  pushDeploymentEnabled = true;
-
-  btn.hidden = false;
-  btn.addEventListener('click', togglePush);
-
-  const registration = await registerServiceWorker();
-  if (!registration) return;
-  const subscription = await registration.pushManager.getSubscription();
-  updatePushToggleButton(Boolean(subscription));
-  if (subscription) syncPushSubscription(subscription); // picks up any watchlist/settings changes made since this browser's last visit
-}
-
 
 function toCsvField(value) {
   let s = String(value == null ? '' : value);
@@ -913,32 +814,12 @@ function parseLeisFromParam(param) {
   return [...new Set((param || '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => LEI_RE.test(s)))];
 }
 
-let urlViewError = null;
-
 async function adoptUrlParams() {
   const params = new URLSearchParams(window.location.search);
-  let leisValue = params.get('leis');
-  let daysValue = params.get('days');
-  let categoriesValue = params.get('categories');
-  // Never part of the `v` token's payload (see withKeyword()/resolveReportQuery()),
-  // so unlike the three above it's read once here and never overwritten by
-  // the token branch below.
+  const leisValue = params.get('leis');
+  const daysValue = params.get('days');
+  const categoriesValue = params.get('categories');
   const keywordValue = params.get('keyword');
-
-  const token = params.get('v');
-  if (token) {
-    try {
-      const res = await fetch(`/api/view?${new URLSearchParams({ v: token })}`);
-      const { ok, status, data } = await parseJsonResponse(res);
-      if (!ok) throw new Error(data.error || status);
-      leisValue = data.leis.join(',');
-      daysValue = String(data.days);
-      categoriesValue = data.categories.join(',');
-    } catch (err) {
-      urlViewError = `Couldn't open this link (${err.message || err}) - showing your saved view instead.`;
-      return;
-    }
-  }
 
   const urlLeis = parseLeisFromParam(leisValue);
   // A company page's period is its own, not the default for Filings.
@@ -1164,7 +1045,7 @@ const NO_SECTOR = 'No sector';
 const OWN_GROUP = 'my:'; // a group of the user's own, so one named "Energy" isn't taken for the sector
 const TABS = { overview: 'Overview', filings: 'Filings', financials: 'Financials', valuation: 'Valuation', factors: 'Factors' };
 
-const state = { view: 'companies', trust: null, tab: 'overview', market: '', group: '', type: 'all', days: DEFAULT_DAYS, q: '' };
+const state = { view: 'companies', trust: null, tab: 'overview', group: '', type: 'all', days: DEFAULT_DAYS, q: '', screen: {}, amount: '', quarter: '' };
 const feedData = { filings: [], meta: null, days: 0, loaded: false, error: null, loading: false };
 const historyData = { lei: null, filings: [], meta: null, loaded: false, error: null, loading: false };
 
@@ -1212,20 +1093,24 @@ function readStateFromUrl() {
   state.q = params.get('q') || '';
   // Before ADR-038 the start page was the filings list, so an old link that filters it opens Filings.
   const oldFeed = !view && (params.has('type') || params.has('days') || state.q);
-  state.view = state.trust ? 'company' : view === 'indices' ? 'indices' : view === 'filings' || oldFeed ? 'filings' : 'companies';
+  state.view = state.trust ? 'company' : ['indices', 'screener', 'portfolio'].includes(view) ? view : view === 'filings' || oldFeed ? 'filings' : 'companies';
   const type = TYPES.some((t) => t.id === params.get('type')) ? params.get('type') : 'all';
   state.tab = !state.trust ? '' : TABS[params.get('tab')] ? params.get('tab') : type !== 'all' ? 'filings' : 'overview';
   state.type = state.view === 'filings' || state.tab === 'filings' ? type : 'all';
   state.group = state.view === 'companies' || state.view === 'filings' ? params.get('group') || '' : '';
-  state.market = state.view === 'filings' && params.get('market') === 'eu' ? 'eu' : '';
-  state.days = parseDays(params.get('days'), state.trust ? DEFAULT_COMPANY_DAYS : state.market ? DEFAULT_EU_DAYS : loadSettings().days);
+  state.screen = readScreen(params);
+  state.amount = state.view === 'portfolio' && Number(params.get('amount')) > 0 ? String(Number(params.get('amount'))) : '';
+  state.quarter = state.view === 'portfolio' ? params.get('quarter') || '' : '';
+  state.days = parseDays(params.get('days'), state.trust ? DEFAULT_COMPANY_DAYS : loadSettings().days);
 }
 
-function pageHref({ trust, tab, view, market, group, type, days, q }) {
+function pageHref({ trust, tab, view, group, type, days, q, screen, amount, quarter }) {
   const params = new URLSearchParams();
   if (trust) params.set('trust', trust);
-  else if (view === 'filings' || view === 'indices') params.set('view', view);
-  if (market && view === 'filings') params.set('market', market);
+  else if (view && view !== 'companies') params.set('view', view);
+  if (amount) params.set('amount', amount);
+  if (quarter) params.set('quarter', quarter);
+  if (screen) for (const [k, v] of Object.entries(screenParams(screen))) params.set(k, v);
   if (trust && tab && tab !== 'overview') params.set('tab', tab);
   if (group && !trust) params.set('group', group);
   if (type && type !== 'all') params.set('type', type);
@@ -1253,6 +1138,7 @@ function showPage() {
   else if (feedDays() > feedData.days && feedData.loaded) loadFeed();
   loadFactors();
   if (state.view === 'indices' && !indexChart.data && !indexChart.loading) loadIndexChart();
+  if (state.view === 'portfolio' && (portfolioData.amount !== state.amount || Date.now() - portfolioData.at > 5 * 60 * 1000)) loadPortfolio();
   renderAll();
 }
 
@@ -1276,17 +1162,13 @@ function groupCounts() {
   return ids.map((id) => [id, companies.filter((c) => inGroup(c, id)).length]).filter(([, n]) => n);
 }
 
-// Routine types the RSS feed should leave out to match the screen.
 function hiddenRoutineTypes() {
   return showRoutine() ? [] : ROUTINE;
 }
 
-function feedQuery({ leis, days, rss = false }) {
+function feedQuery({ leis, days }) {
   const params = new URLSearchParams({ leis: leis.join(','), days: String(days) });
-  const chip = TYPES.find((t) => t.id === state.type);
-  // RSS can't filter "Other" by category, so All and Other both get every type.
-  if (rss && chip && chip.categories) params.set('categories', chip.categories.join(','));
-  else params.set('all', '1');
+  params.set('all', '1');
   // Hidden routine types aren't sent at all (most of a big company's filings); the toggle reloads.
   if (hiddenRoutineTypes().length) params.set('exclude', hiddenRoutineTypes().join(','));
   return params.toString();
@@ -1444,7 +1326,7 @@ async function loadPart(part, load) {
 }
 
 // What the open company's page shows besides its filings.
-const companyData = { lei: null, chart: {}, years: {}, statements: {}, figures: {} };
+const companyData = { lei: null, chart: {}, years: {}, statements: {}, figures: {}, 'history-chart': {} };
 let pickedStatement = null; // the filing_url chosen on the Financials tab
 const COMPANY_PARTS = {
   // With the prices, whose currency labels the chart.
@@ -1452,6 +1334,7 @@ const COMPANY_PARTS = {
   years: async (lei) => (await getJson(`/api/years?lei=${lei}`)).years || [],
   statements: async (lei) => (await fetchStatements(lei)).statements || [],
   figures: (lei) => fetchFigures([lei]),
+  'history-chart': (lei) => getJson(`/api/factor-history?lei=${lei}`),
 };
 function loadCompanyPart(name) {
   const { lei } = companyData;
@@ -1459,8 +1342,9 @@ function loadCompanyPart(name) {
 }
 function openCompany(lei) {
   if (companyData.lei !== lei) {
-    Object.assign(companyData, { lei, chart: {}, years: {}, statements: {}, figures: {} });
+    Object.assign(companyData, { lei, chart: {}, years: {}, statements: {}, figures: {}, 'history-chart': {} });
     pickedStatement = null;
+    pickedMonth = null;
   }
   loadHistory(lei);
   const company = watched(lei);
@@ -1468,6 +1352,7 @@ function openCompany(lei) {
   // Charts and five-year tables need the database, and cover only the companies on its watchlist.
   const stored = company && watchlistBackend === 'server';
   if (stored) loadCompanyPart('chart');
+  if (companyData['history-chart'].data) loadCompanyPart('history-chart'); // first loaded by its tabs (renderHistory)
   if (stored && kindOf(company) === 'company') loadCompanyPart('years');
   if (kindOf(company) === 'company') loadCompanyPart('statements');
 }
@@ -1505,15 +1390,12 @@ function filingMatches(f, q) {
     || lower(f.title).includes(q) || lower(f.category).includes(q) || lower(typeLabel(f.category)).includes(q);
 }
 
-const marketOf = (f) => (f.country && f.country !== 'GB' ? 'eu' : '');
 // The filings in the current view, for the page itself, the CSV and "Mark all as seen". `type` false: every type.
-// The Filings page shows UK or EU filings, never both.
 function visibleFilings({ type = true } = {}) {
   const since = Date.now() - state.days * 86400000;
   const q = lower(state.q.trim());
   const members = state.group ? new Set(loadWatchlist().filter((c) => inGroup(c, state.group)).map((c) => c.lei)) : null;
   return (state.trust ? historyData : feedData).filings.filter((f) => (!type || state.type === 'all' || typeOf(f.category) === state.type)
-    && (state.view !== 'filings' || marketOf(f) === state.market)
     && (state.view === 'companies' || !f.publishedAt || Date.parse(f.publishedAt) >= since)
     && (!members || members.has(f.lei))
     && (!q || filingMatches(f, q)));
@@ -1607,11 +1489,10 @@ function renderAll() {
   });
   // Without index prices there are no betas and no Indices page.
   document.getElementById('nav-indices').hidden = !factorData.rows.some((r) => r.beta);
-  document.getElementById('wrap').classList.toggle('solo', state.view === 'company' || state.view === 'indices');
-  ({ companies: renderCompanies, filings: renderFilings, company: renderCompany, indices: renderIndices })[state.view]();
-  const title = { companies: groupLabel(state.group) || 'Companies', filings: 'Filings', indices: 'FTSE All-Share', company: state.trust && displayName(state.trust) }[state.view];
+  document.getElementById('wrap').classList.toggle('solo', state.view !== 'companies' && state.view !== 'filings');
+  ({ companies: renderCompanies, filings: renderFilings, company: renderCompany, indices: renderIndices, screener: renderScreener, portfolio: renderPortfolio })[state.view]();
+  const title = { companies: groupLabel(state.group) || 'Companies', filings: 'Filings', indices: ALL_SHARE, screener: 'Screener', portfolio: 'Portfolio', company: state.trust && displayName(state.trust) }[state.view];
   document.title = `${title} – RNS Update`;
-  updateFeedLink();
 }
 
 // The left list, and the same choices as a menu for phones. items: [label, href, current, count] or { heading }.
@@ -1630,22 +1511,16 @@ const moreColumns = () => localStorage.getItem(MORE_KEY) === '1';
 const tableSort = { key: '', dir: 1 };
 const factorRow = (c) => factorData.byLei.get(c.lei) || { metrics: {}, ranks: {} };
 
-function rankCell(c, factor) {
-  const r = factorRow(c);
-  const v = r.ranks[factor];
-  if (v == null) return DASH;
-  const across = r.ranked_across && r.ranked_across[factor];
-  return `<div class="rk${v >= 80 ? ' hi' : ''}"${across ? ' title="Ranked across every company: too few in this group"' : ''}><span>${v}${across ? '*' : ''}</span><i><b style="width:${v}%"></b></i></div>`;
-}
+const rankCell = (c, factor, r = factorRow(c)) => plainRank(r.ranks[factor]);
 const rankColumn = (factor, label) => ({ label, value: (c) => factorRow(c).ranks[factor], cell: (c) => rankCell(c, factor) });
 const COLUMNS = {
   name: { label: 'Company', text: true, value: (c) => lower(c.shown), cell: (c) => companyCell(c) },
   price: { label: 'Price', value: (c) => { const p = priceByLei.get(c.lei); return p && (p.currency === 'GBX' ? p.close / 100 : p.close); }, cell: (c) => priceCell(c.lei) },
   day: { label: 'Day', value: (c) => dayMove(c.lei), cell: (c) => percent(dayMove(c.lei)) },
-  value: rankColumn('value', 'Value'),
   growth: rankColumn('growth', 'Growth'),
+  value: rankColumn('value', 'Value'),
   momentum: rankColumn('momentum', 'Momentum'),
-  earnings: rankColumn('earnings_momentum', 'Earnings momentum'),
+  accruals: rankColumn('accruals', 'Accruals'),
   pb: { label: 'P/B', value: (c) => factorRow(c).metrics.pb, cell: (c) => { const v = factorRow(c).metrics.pb; return v == null ? DASH : v.toFixed(1); } },
   pe: { label: 'P/E', value: (c) => factorRow(c).metrics.pe, cell: (c) => { const v = factorRow(c).metrics.pe; return v == null ? DASH : v.toFixed(1); } },
   return_1y: { label: '1-year return', value: (c) => factorRow(c).return_1y, cell: (c) => fraction(factorRow(c).return_1y) },
@@ -1655,7 +1530,7 @@ const COLUMNS = {
 };
 // Which columns each kind of group shows, which "More columns" adds, and which fit on a phone.
 const TABLES = {
-  sector: { cols: ['name', 'price', 'day', 'value', 'growth', 'momentum'], more: ['earnings', 'pb', 'pe', 'return_1y', 'beta', 'latest'], phone: ['name', 'value', 'growth', 'momentum'], sort: 'momentum' },
+  sector: { cols: ['name', 'price', 'day', 'growth', 'value', 'momentum', 'accruals'], more: ['pb', 'pe', 'return_1y', 'beta', 'latest'], phone: ['name', 'growth', 'value', 'momentum', 'accruals'], sort: 'momentum' },
   returns: { cols: ['name', 'price', 'day', 'return_1y'], more: ['return_5y', 'beta', 'latest'], phone: ['name', 'price', 'return_1y'], sort: 'name' },
   plain: { cols: ['name', 'price', 'day', 'latest'], more: [], phone: ['name', 'price', 'day'], sort: 'name' },
 };
@@ -1690,7 +1565,7 @@ function sortRows(rows, column, dir) {
     return (column.text ? x.localeCompare(y) : x < y ? -1 : x > y ? 1 : 0) * dir || byName(a, b);
   });
 }
-const sortHead = (key, col, sorted, dir, cls) => `<th scope="col"${cls ? ` class="${cls}"` : ''}${sorted ? ` aria-sort="${dir < 0 ? 'descending' : 'ascending'}"` : ''}><button type="button" data-sort="${key}" data-f="sort-${key}">${escapeHtml(col.label)}${sorted ? (dir < 0 ? '&nbsp;↓' : '&nbsp;↑') : ''}</button></th>`;
+const sortHead = (key, col, sorted, dir, cls) => `<th scope="col"${cls ? ` class="${cls}"` : ''}${sorted ? ` aria-sort="${dir < 0 ? 'descending' : 'ascending'}"` : ''}><button type="button" data-sort="${key}" data-f="sort-${key}">${col.short ? `<span class="wide">${escapeHtml(col.label)}</span><span class="slim">${escapeHtml(col.short)}</span>` : escapeHtml(col.label)}${sorted ? (dir < 0 ? '&nbsp;↓' : '&nbsp;↑') : ''}</button></th>`;
 
 function groupTable(group) {
   const table = tableFor(group);
@@ -1702,9 +1577,8 @@ function groupTable(group) {
   const cls = (k) => [table.phone.includes(k) ? '' : 'lg', COLUMNS[k].left ? 'lfc' : ''].filter(Boolean).join(' ');
   const notes = [];
   if (table === TABLES.sector) notes.push('Ranks run from 0 to 100 within this group; 100 is the best.');
-  if (rows.some((c) => Object.keys(factorRow(c).ranked_across || {}).length)) notes.push('* Ranked across every company: too few in this group.');
   if (keys.includes('return_1y')) notes.push('Returns leave out dividends.');
-  if (keys.includes('beta')) notes.push('Adjusted beta is against the FTSE All-Share.');
+  if (keys.includes('beta')) notes.push('Adjusted beta is against a fund that tracks the FTSE All-Share.');
   if (factorData.error) notes.push(`Ranks and returns couldn't be loaded: ${friendlyError(factorData.error)}`);
   const paused = loadWatchlist().filter((c) => !isCompanyEnabled(c)).length;
   if (group === ALL_COMPANIES && paused) notes.push(`${paused} paused (Settings, Edit companies).`);
@@ -1809,8 +1683,8 @@ const routineBox = (f) => `<label class="routine"><input type="checkbox" data-ro
 const filingCount = (n) => `${n.toLocaleString()} filing${n === 1 ? '' : 's'}`;
 
 function renderFilings() {
-  const { market, group, type, days, q } = state;
-  const here = { view: 'filings', market, group, type, days, q };
+  const { group, type, days, q } = state;
+  const here = { view: 'filings', group, type, days, q };
   const visible = visibleFilings();
   const counts = {};
   const anyType = visibleFilings({ type: false });
@@ -1820,13 +1694,12 @@ function renderFilings() {
   const groups = [['', 'All groups'], [SHORTLIST, SHORTLIST], ...groupCounts().map(([id]) => [id, groupLabel(id)])];
   put('head', `<h1>Filings</h1><p id="status" aria-live="polite">${!feedData.loaded ? (feedData.error ? '' : 'Loading…') : `${filingCount(visible.length)}${unseen ? `, ${unseen} new` : ''}`}</p>${
     unseen ? '<button type="button" class="link" id="mark-seen">Mark all as seen</button>' : ''}
-    <div class="menus"><select data-go data-f="market" aria-label="Market">${[['', 'UK filings'], ['eu', 'EU filings']].map(([id, label]) => `<option value="${escapeHtml(pageHref(id === market ? here : { view: 'filings', market: id, q }))}"${id === market ? ' selected' : ''}>${label}</option>`).join('')}</select>${periodSelect(here)}<select data-go data-f="group" aria-label="Group">${groups.map(([id, label]) => `<option value="${escapeHtml(pageHref({ ...here, group: id }))}"${id === group ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>
+    <div class="menus">${periodSelect(here)}<select data-go data-f="group" aria-label="Group">${groups.map(([id, label]) => `<option value="${escapeHtml(pageHref({ ...here, group: id }))}"${id === group ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>
     <span class="phone">${routineBox('routine-phone')}</span></div>`);
-  const other = market ? '' : 'eu';
-  const matching = q ? `<p class="note">Matching “${escapeHtml(q)}”. <a class="more" ${navLink({ view: 'filings', market: other, q })}>Search ${other ? 'EU' : 'UK'} filings</a> <a class="more" ${navLink({ ...here, q: '' }, 'id="clear-search"')}>Clear search</a></p>` : '';
+  const matching = q ? `<p class="note">Matching “${escapeHtml(q)}”. <a class="more" ${navLink({ ...here, q: '' }, 'id="clear-search"')}>Clear search</a></p>` : '';
   if (feedData.error) put('body', retry('filings', feedData.error, 'feed'));
   else if (!feedData.loaded || (feedData.loading && feedData.days < feedDays())) put('body', '<p class="note">Loading filings…</p>');
-  else if (!visible.length) put('body', `${matching}<p class="note">No filings match in the ${escapeHtml(periodLabel(days))}. Choose another type or a longer period.${market ? ' To add a French or Dutch company, ask Claude.' : ''}</p>`);
+  else if (!visible.length) put('body', `${matching}<p class="note">No filings match in the ${escapeHtml(periodLabel(days))}. Choose another type or a longer period.</p>`);
   else put('body', matching + filingList(visible, false) + failedNote());
 }
 
@@ -1906,8 +1779,8 @@ function renderChart(part, { key, title, name, format, about, part: retryName })
   }
   if (el.drawnFrom !== part.data) {
     el.drawnFrom = part.data;
-    const { dates, closes, average, index } = part.data;
-    const comps = [average && { id: 'average', name: `${average.name} average`, values: average.closes }, index && { id: 'index', name: 'FTSE All-Share', values: index }].filter(Boolean);
+    const { dates, closes, average, index, benchmark } = part.data;
+    const comps = [average && { id: 'average', name: `${average.name} average`, values: average.closes }, index && { id: 'index', name: ALL_SHARE, values: index }, benchmark && { id: 'benchmark', name: ALL_SHARE, values: benchmark }].filter(Boolean);
     el.chart = createChart(el, { key, title, name, dates, values: closes, comps, format, about });
   }
   return el.chart;
@@ -1982,70 +1855,399 @@ function renderFinancials(company, kind) {
 // ---- Valuation (ADR-042) --------------------------------------------------------------------
 
 // Each multiple, its name, and the measure it's ranked by where that isn't itself.
-const MULTIPLES = [['pb', 'P/B', 'book_yield'], ['pe', 'P/E'], ['ev_ebitda', 'EV/EBITDA'], ['ev_ebita', 'EV/EBITA'], ['ev_ebit', 'EV/EBIT'], ['dividend_yield', 'Dividend yield']];
-const EV_MULTIPLES = ['ev_ebitda', 'ev_ebita', 'ev_ebit'];
+// [metric, name, the measure of the value score that is the same thing the other way up]
+const MULTIPLES = [['pe', 'P/E', 'earnings_yield'], ['pcf', 'P/CF', 'cash_yield'], ['pb', 'P/B', 'book_yield'], ['ev_ebitda', 'EV/EBITDA', 'ebitda_yield'], ['dividend_yield', 'Dividend yield', 'dividend_yield'], ['ev_ebita', 'EV/EBITA'], ['ev_ebit', 'EV/EBIT']];
+const NOT_FINANCIAL = ['pcf', 'ev_ebitda', 'ev_ebita', 'ev_ebit'];
+// Directors seldom trade more than a thousandth of the company.
+const measureText = (metric, v) => `${(v * 100).toFixed(metric === 'director_buying' && v ? 4 : 1).replace('-', '−')}%`;
 const plainRank = (v) => (v == null ? DASH : `<div class="rk${v >= 80 ? ' hi' : ''}"><span>${v}</span><i><b style="width:${v}%"></b></i></div>`);
 
-// The middle of a sector's meaningful figures; too few to say anything below five.
-function sectorMedian(sector, metric) {
-  const values = [...factorData.byLei.values()].filter((r) => r.kind !== 'trust' && r.sector === sector && r.metrics[metric] != null).map((r) => r.metrics[metric]).sort((a, b) => a - b);
-  return values.length < 5 ? null : (values[(values.length - 1) >> 1] + values[values.length >> 1]) / 2;
+// ---- History on both tabs (ADR-046)
+
+let pickedMonth = null; // null: today
+const pickedMeasure = { valuation: 'pb', factors: 'rank:value' };
+const multipleText = (metric, v) => (metric === 'dividend_yield' ? `${(v * 100).toFixed(1)}%` : v.toFixed(1));
+// `names`: [[metric, name]] on this tab, to say which are still the annual report's after a half-year one.
+function reportLine(dates, names) {
+  if (!dates.statement) return '';
+  const old = names.filter(([k]) => (dates.annual_metrics || []).includes(k)).map(([, label]) => label);
+  return `${dates.half_year ? 'Half-year' : 'Annual'} report to ${escapeHtml(shortDate(dates.statement))}.${old.length ? ` Still from the annual report to ${escapeHtml(shortDate(dates.annual))}: ${escapeHtml(old.join('; '))}.` : ''}`;
+}
+const HALF_YEAR_NOTE = 'After a half-year report, profits, sales and dividends are for the twelve months to its end, and the balance sheet is its own.';
+
+// The measures each tab can chart: [key, name, value of a month's row, how it is written, the sector's middle].
+function historyMeasures(tab, financial) {
+  if (tab === 'valuation') return MULTIPLES.filter(([k]) => !(financial && NOT_FINANCIAL.includes(k))).map(([k, label]) => [k, label, (r) => r.metrics[k], (v) => multipleText(k, v), (r) => (r.medians || {})[k]]);
+  return [...FACTOR_MEASURES.map(([f, label]) => [`rank:${f}`, `${label} rank`, (r) => r.ranks[f], (v) => String(Math.round(v))]),
+    ...FACTOR_MEASURES.flatMap(([, , list]) => list).map(([k, label]) => [k, label, (r) => r.metrics[k], (v) => measureText(k, v)])];
 }
 
+// The chart above a tab's tables. Returns the row the tables show: the picked month's, else today's.
+function renderHistory(company, tab) {
+  const { lei } = company;
+  put('body', `<div class="narrow" data-tab="${tab}" data-lei="${escapeHtml(lei)}"><div id="hist-bar"></div><section id="chart"></section><div id="hist-month"></div><div id="measures"></div></div>`);
+  const today = factorRow(company);
+  const el = document.getElementById('chart');
+  const part = companyData['history-chart'];
+  if (watchlistBackend !== 'server') return today;
+  if (!part.data && !part.loading && !part.error) loadCompanyPart('history-chart');
+  const months = (part.data && part.data.months) || [];
+  const reading = part.data && part.data.reading;
+  const measures = historyMeasures(tab, today.sector === 'Financials').filter(([, , of]) => months.filter((r) => of(r) != null).length > 1);
+  if (!measures.length) {
+    el.drawnFrom = null;
+    el.innerHTML = part.error ? retry('the history', part.error, 'history-chart') : `<p class="note">${part.data ? 'The history appears here once it has been worked out.' : 'Loading the history…'}</p>`;
+    put('hist-bar', '');
+    put('hist-month', '');
+    return today;
+  }
+  const [key, label, of, show, middle] = measures.find(([k]) => k === pickedMeasure[tab]) || measures[0];
+  put('hist-bar', `<select id="measure" data-f="measure" aria-label="Measure to chart">${measures.map(([k, name]) => `<option value="${k}"${k === key ? ' selected' : ''}>${escapeHtml(name)}</option>`).join('')}</select>`);
+  const last = months.length - 1;
+  const found = months.findIndex((r) => r.month === pickedMonth);
+  const at = found < 0 ? last : found;
+  if (el.drawnFrom !== part.data || el.measure !== key) {
+    Object.assign(el, { drawnFrom: part.data, measure: key, events: null });
+    const middles = middle ? months.map((r) => middle(r) ?? null) : [];
+    el.chart = createChart(el, {
+      key: `${lei}-history`, title: label, name: displayName(lei), dates: months.map((r) => r.month), values: months.map((r) => of(r) ?? null),
+      comps: middles.some((v) => v !== null) ? [{ id: 'median', name: `${groupOf(company)} median`, values: middles }] : [],
+      format: show, range: key.startsWith('rank:') ? [0, 100] : null,
+      onPick: (i) => { pickedMonth = i === last ? null : months[i].month; renderAll(); },
+      about: `One point for each month end, using only the reports, prices and exchange rates out by then. Dots are results. ${HALF_YEAR_NOTE} ${part.data.delisted ? `Ranks compare the companies on your watchlist today with ${part.data.delisted} since de-listed, each up to its last trading day. Your watchlist was still chosen with hindsight, so treat this with care as a back-test.` : 'Ranks compare the companies on your watchlist today: any taken over or de-listed since are missing, which flatters the past, so don’t use this as a back-test. You can include them in Edit companies.'}`,
+    });
+  }
+  if (el.events !== historyData.filings) {
+    el.events = historyData.filings;
+    el.chart.setEvents(chartEvents(historyData.filings).map((e) => ({ ...e, items: e.items.filter((x) => x.results) })).filter((e) => e.items.length));
+  }
+  el.chart.pick(at);
+  put('hist-month', `<label>Figures at <select id="month" data-f="month">${months.map((r, i) => `<option value="${i === last ? '' : r.month}"${i === at ? ' selected' : ''}>${i === last ? 'the latest close' : escapeHtml(monthYear(r.month))}</option>`).reverse().join('')}</select></label>${reading ? `<p class="note">Half-year reports are still being read (${reading.done.toLocaleString()} of ${reading.total.toLocaleString()}), so more detail will appear.</p>` : ''}`);
+  return at === last ? today : { ...today, ...months[at] };
+}
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'measure') pickedMeasure[state.tab] = e.target.value;
+  else if (e.target.id === 'month') pickedMonth = e.target.value || null;
+  else return;
+  renderAll();
+});
+
+// Why today's figures aren't fit to choose the share on (lib/factors.js issuesOf); nothing for a past month.
+const issuesNote = (r) => (!r.month && (r.issues || []).length ? `<p class="note" id="issues"><strong>Use these figures with care.</strong> ${escapeHtml(r.issues.join('. '))}.</p>` : '');
+
 function renderValuation(company) {
-  const r = company && factorRow(company);
-  if (!r || !r.as_of) { put('body', '<p class="note">Loading…</p>'); return; }
+  if (!company || !factorRow(company).as_of) { put('body', '<p class="note">Loading…</p>'); return; }
+  const r = renderHistory(company, 'valuation');
+  const medians = r.medians || {};
   const m = r.metrics;
   const dates = r.as_of;
   const financial = r.sector === 'Financials';
-  const show = (metric, v) => (metric === 'dividend_yield' ? `${(v * 100).toFixed(1)}%` : v.toFixed(1));
   const money = (v) => { const [n, unit] = Math.abs(v) >= 1e9 ? [v / 1e9, 'bn'] : [v / 1e6, 'm']; return `${n < 0 ? '−' : ''}${CURRENCY_SIGNS[dates.currency] || `${escapeHtml(dates.currency)} `}${Math.abs(n).toFixed(unit === 'bn' ? 2 : 0)}${unit}`; };
-  const why = m.pb === null ? 'No score: equity is negative.' : 'No score: the report doesn’t give what P/B needs.';
-  const rows = MULTIPLES.filter(([k]) => !(financial && EV_MULTIPLES.includes(k)));
+  const rows = MULTIPLES.filter(([k]) => !(financial && NOT_FINANCIAL.includes(k)));
   const notes = [
-    'The score is the P/B rank alone. Ranks run from 0 to 100; 100 is the cheapest, or the highest yield.',
-    (r.ranked_across || {}).value ? '* Ranked across every company: too few in this group.' : '',
+    'The score is the average of the ranks below, ranked again. Ranks compare every company, whatever its sector, and run from 0 to 100; 100 is the cheapest, or the highest yield. EV/EBITA and EV/EBIT don’t count.',
     rows.some(([k]) => m[k] === null) ? 'n/m: not meaningful, because of a loss or negative equity.' : '',
-    rows.some(([k]) => m[k] === undefined || sectorMedian(r.sector, k) === null) ? 'A dash: the report doesn’t give the figures, or too few in the sector do.' : '',
-    dates.statement ? `Annual report to ${escapeHtml(shortDate(dates.statement))}.` : '', dates.price ? `Close on ${escapeHtml(shortDate(dates.price))}.` : '',
+    rows.some(([k]) => m[k] === undefined || medians[k] === undefined) ? 'A dash: the report doesn’t give the figures, or too few in the sector do.' : '',
+    reportLine(dates, rows), dates.price ? `Close on ${escapeHtml(shortDate(dates.price))}.` : '',
+    dates.shares ? `Market value uses the ${(dates.shares.count / 1e6).toLocaleString(undefined, { maximumFractionDigits: 1 })}m shares it <a class="gl" href="${escapeHtml(safeHref(dates.shares.url) || '#')}" target="_blank" rel="noopener">announced</a> on ${escapeHtml(shortDate(dates.shares.filed))}.` : m.market_value ? 'Market value uses a number of shares worked out from earnings per share.' : '',
   ];
   const method = [
-    financial ? 'Enterprise value isn’t used for financial companies: borrowing is their trade.' : 'EV is market value plus borrowings, leases and minority interests, less cash. Pension deficits are left out. Profits are as reported, one-offs included.',
+    financial ? 'Enterprise value and cash flow aren’t used for financial companies: borrowing is their trade, and the cash is mostly customers’.' : 'EV is market value plus borrowings, leases and minority interests, less cash. Pension deficits are left out. Profits are as reported, one-offs included.',
     r.sector === 'Real Estate' ? 'Operating profit can include changes in property values, which distorts the EV multiples.' : '',
     m.dividend_yield != null ? 'Dividend yield uses dividends paid in the year, specials included.' : '',
+    HALF_YEAR_NOTE,
   ];
-  put('body', `<div class="narrow"><dl class="kf" id="valuation-score"><div><dt>Valuation score</dt><dd>${r.ranks.value == null ? '–' : `${r.ranks.value}${(r.ranked_across || {}).value ? '*' : ''}<small>out of 100</small>`}</dd></div>${m.market_value ? `<div><dt>Market value</dt><dd>${money(m.market_value)}</dd></div>` : ''}${m.enterprise_value ? `<div><dt>Enterprise value</dt><dd>${money(m.enterprise_value)}</dd></div>` : ''}</dl>
-    ${r.ranks.value == null ? `<p class="note">${why}</p>` : ''}
-    <table id="valuation"><thead><tr><th scope="col">Measure</th><th scope="col">${escapeHtml(displayName(company.lei))}</th><th scope="col">Sector median</th><th scope="col" class="lfc">Rank in ${escapeHtml(groupOf(company))}</th></tr></thead><tbody>${rows.map(([k, label, by]) => {
-    const median = sectorMedian(r.sector, k);
-    return `<tr><th scope="row">${label}</th><td>${m[k] === null ? '<span class="none">n/m</span>' : m[k] === undefined ? DASH : show(k, m[k])}</td><td>${median === null ? DASH : show(k, median)}</td><td class="lfc">${k === 'pb' ? rankCell(company, 'value') : plainRank((r.metric_ranks || {})[by || k])}</td></tr>`;
+  put('measures', `${issuesNote(r)}<dl class="kf" id="valuation-score"><div><dt>Valuation score</dt><dd>${r.ranks.value == null ? '–' : `${r.ranks.value}<small>out of 100</small>`}</dd></div>${m.market_value ? `<div><dt>Market value</dt><dd>${money(m.market_value)}</dd></div>` : ''}${m.enterprise_value ? `<div><dt>Enterprise value</dt><dd>${money(m.enterprise_value)}</dd></div>` : ''}</dl>
+    ${r.ranks.value == null ? `<p class="note">No score: it has fewer than two of these measures.</p>` : ''}
+    <table id="valuation"><thead><tr><th scope="col">Measure</th><th scope="col">${escapeHtml(displayName(company.lei))}</th><th scope="col">Sector median</th><th scope="col" class="lfc">Rank</th></tr></thead><tbody>${rows.map(([k, label, by]) => {
+    return `<tr><th scope="row">${label}</th><td>${m[k] === null ? '<span class="none">n/m</span>' : m[k] === undefined ? DASH : multipleText(k, m[k])}</td><td>${medians[k] === undefined ? DASH : multipleText(k, medians[k])}</td><td class="lfc">${plainRank((r.metric_ranks || {})[by])}</td></tr>`;
   }).join('')}</tbody></table>
     <p class="note">${notes.filter(Boolean).join(' ')}</p>
-    <details class="about"><summary>How these are worked out</summary><p class="note">${method.filter(Boolean).join(' ')}</p></details></div>`);
+    <details class="about"><summary>How these are worked out</summary><p class="note">${method.filter(Boolean).join(' ')}</p></details>`);
 }
 
 // ---- Factors -------------------------------------------------------------------------------
 
 const FACTOR_MEASURES = [
-  ['value', 'Value', [['book_yield', 'Book value to price']]],
-  ['growth', 'Growth', [['eps_growth', 'EPS growth, one year'], ['revenue_growth', 'Revenue growth, one year'], ['eps_growth_3y', 'EPS growth a year, over three years']]],
-  ['momentum', 'Momentum', [['return_12_1', '12-month return, less the latest month'], ['return_6m', 'Six-month return']]],
-  ['earnings_momentum', 'Earnings momentum', [['eps_acceleration', 'Change in EPS growth rate'], ['results_reaction', 'Move on latest results, less the typical move']]],
+  ['growth', 'Growth', [['return_on_assets', 'Return on assets'], ['return_on_capital', 'Return on capital'], ['return_on_equity', 'Return on equity'], ['eps_growth', 'EPS growth, one year'], ['eps_growth_3y', 'EPS growth a year, over three years'], ['revenue_growth', 'Sales growth, one year'], ['cash_growth', 'Growth in cash from operations, one year'], ['dividend_growth', 'Growth in dividends paid, one year']]],
+  ['value', 'Value', [['earnings_yield', 'Earnings to price'], ['cash_yield', 'Cash from operations to price'], ['dividend_yield', 'Dividend yield'], ['book_yield', 'Book value to price'], ['ebitda_yield', 'EBITDA to enterprise value']]],
+  ['momentum', 'Momentum', [['return_12_1', '12-month return, less the latest month'], ['return_6m', 'Six-month return'], ['results_reaction', 'Move on latest results, less the typical move']]],
+  ['accruals', 'Accruals', [['accrual_ratio', 'Profit not yet received as cash, to total assets'], ['director_buying', 'Directors’ purchases less sales in six months, to all shares']]],
 ];
 const ROUGH_BETA = 'The index explains less than 20% of these moves, so the beta is a rough guide.';
 
 function renderFactors(company) {
-  const r = company && factorRow(company);
-  if (!r || !Object.keys(r.ranks).length) { put('body', '<p class="note">Loading…</p>'); return; }
-  const group = groupOf(company);
-  const { beta } = r;
+  if (!company || !Object.keys(factorRow(company).ranks).length) { put('body', '<p class="note">Loading…</p>'); return; }
+  const r = renderHistory(company, 'factors');
+  const beta = !r.month && r.beta; // worked out for today only
   const dates = r.as_of || {};
-  put('body', `<div class="narrow"><table id="factors"><thead><tr><th scope="col">Measure</th><th scope="col">${escapeHtml(displayName(company.lei))}</th><th scope="col" class="lfc">Rank in ${escapeHtml(group)}</th></tr></thead><tbody>${FACTOR_MEASURES.map(([factor, label, measures]) => {
+  put('measures', `${issuesNote(r)}<table id="factors"><thead><tr><th scope="col">Measure</th><th scope="col">${escapeHtml(displayName(company.lei))}</th><th scope="col" class="lfc">Rank</th></tr></thead><tbody>${FACTOR_MEASURES.map(([factor, label, measures]) => {
     const got = measures.filter(([m]) => r.metrics[m] != null);
-    return got.length ? `<tr class="total"><th scope="row">${label}</th><td></td><td class="lfc">${rankCell(company, factor)}</td></tr>${got.map(([m, name]) => `<tr><th scope="row">${name}</th><td>${(r.metrics[m] * 100).toFixed(1).replace('-', '−')}%</td><td class="lfc">${plainRank((r.metric_ranks || {})[m])}</td></tr>`).join('')}` : '';
+    return got.length ? `<tr class="total"><th scope="row">${label}</th><td></td><td class="lfc">${rankCell(company, factor, r)}</td></tr>${got.map(([m, name]) => `<tr><th scope="row">${name}</th><td>${measureText(m, r.metrics[m])}</td><td class="lfc">${plainRank((r.metric_ranks || {})[m])}</td></tr>`).join('')}` : '';
   }).join('')}</tbody></table>
-    <p class="note">Ranks run from 0 to 100; 100 is the best.${Object.keys(r.ranked_across || {}).length ? ' * Ranked across every company: too few in this group.' : ''}${dates.statement ? ` Annual report to ${escapeHtml(shortDate(dates.statement))}.` : ''}${dates.price ? ` Close on ${escapeHtml(shortDate(dates.price))}.` : ''}</p>
-    ${beta ? `<h2 class="sec">Beta against the <a class="gl" ${navLink({ view: 'indices' })}>FTSE All-Share</a></h2><dl class="kf" id="beta"><div><dt>Beta</dt><dd>${beta.raw.toFixed(2)}</dd></div><div><dt>Adjusted beta</dt><dd>${beta.adjusted.toFixed(2)}</dd></div><div><dt>Explained by index</dt><dd>${Math.round(beta.explained * 100)}%</dd></div></dl>${beta.explained < 0.2 ? `<p class="note">${ROUGH_BETA}</p>` : ''}` : ''}</div>`);
+    <p class="note">Ranks compare every company, whatever its sector, and run from 0 to 100; 100 is the best. Each score is the average of its measures, ranked again. For accruals, less is better: profit that is already cash is safer. Returns include dividends. ${reportLine(dates, FACTOR_MEASURES.flatMap(([, , list]) => list))}${dates.price ? ` Close on ${escapeHtml(shortDate(dates.price))}.` : ''}</p>
+    ${beta ? `<h2 class="sec">Beta against the <a class="gl" ${navLink({ view: 'indices' })}>${ALL_SHARE}</a></h2><dl class="kf" id="beta"><div><dt>Beta</dt><dd>${beta.raw.toFixed(2)}</dd></div><div><dt>Adjusted beta</dt><dd>${beta.adjusted.toFixed(2)}</dd></div><div><dt>Explained by index</dt><dd>${Math.round(beta.explained * 100)}%</dd></div></dl>${beta.explained < 0.2 ? `<p class="note">${ROUGH_BETA}</p>` : ''}` : ''}`);
+}
+
+// ---- Screener (ADR-051) ----------------------------------------------------------------------
+
+const SCREEN_SIZES = [['', 'Any size'], ['250', 'Over £250m'], ['1000', 'Over £1bn'], ['5000', 'Over £5bn']]; // £m
+const SCREEN_MINIMUMS = ['', '20', '30', '40', '50'];
+const MAX_WEIGHT = 4;
+const NO_RANK = { growth: 'No growth score: too few figures in its reports', value: 'No value score: too few figures in its reports', momentum: 'No momentum score: too short a price history', accruals: 'No accruals score: no cash flow or directors’ dealings the app can read' };
+const pounds = (v) => (v == null ? DASH : v >= 1e9 ? `£${(v / 1e9).toFixed(1)}bn` : `£${Math.round(v / 1e6)}m`);
+const SCREEN_COLUMNS = {
+  place: { label: 'No.', lg: true, value: (c) => c.place, cell: (c) => `<span class="none">${c.place}</span>` },
+  name: { label: 'Company', text: true, left: true, value: (c) => lower(c.shown), cell: companyCell },
+  score: { label: 'Score', value: (c) => -c.place, cell: (c) => `<strong>${c.score}</strong>` },
+  growth: { ...COLUMNS.growth, short: 'Gro' },
+  value: { ...COLUMNS.value, short: 'Val' },
+  momentum: { ...COLUMNS.momentum, short: 'Mom' },
+  accruals: { ...COLUMNS.accruals, short: 'Acc' },
+  sector: { label: 'Sector', text: true, left: true, lg: true, value: (c) => c.r.sector || '', cell: (c) => escapeHtml(c.r.sector || NO_SECTOR) },
+  size: { label: 'Market value', lg: true, value: (c) => c.r.market_value_gbp, cell: (c) => pounds(c.r.market_value_gbp) },
+  pb: { ...COLUMNS.pb, lg: true },
+  pe: { ...COLUMNS.pe, lg: true },
+  return_1y: { ...COLUMNS.return_1y, lg: true },
+};
+const screenSort = (sort) => ({ key: sort.replace(/^-/, ''), dir: sort.startsWith('-') ? -1 : 1 });
+
+// The screen's settings live in the address; anything not understood there is the default.
+function readScreen(params) {
+  const pick = (key, allowed) => (allowed.includes(params.get(key)) ? params.get(key) : '');
+  const asked = (params.get('weights') || '').split(',').map(Number);
+  const valid = asked.length === SCORED.length && asked.every((w) => Number.isInteger(w) && w >= 0 && w <= MAX_WEIGHT) && asked.some(Boolean);
+  const sort = params.get('sort') || '';
+  return {
+    sector: pick('sector', SECTORS), size: pick('size', SCREEN_SIZES.map(([id]) => id)), min: pick('min', SCREEN_MINIMUMS),
+    weights: valid ? asked : SCORED.map(() => 1), sort: Object.hasOwn(SCREEN_COLUMNS, screenSort(sort).key) ? sort : 'place', show: pick('show', ['excluded']),
+  };
+}
+function screenParams({ sector, size, min, weights, sort, show }) {
+  const even = weights.every((w) => w === weights[0]);
+  return Object.fromEntries(Object.entries({ sector, size, min, weights: even ? '' : weights.join(','), sort: sort === 'place' ? '' : sort, show }).filter(([, v]) => v));
+}
+
+// Every operating company the server ranks, scored with the weights in the address, and those the filters leave.
+function screenRows() {
+  const { sector, size, min, weights } = state.screen;
+  const scores = scoreCompanies(factorData.rows, Object.fromEntries(SCORED.map((f, i) => [f, weights[i]])));
+  const used = SCORED.filter((f, i) => weights[i]);
+  const all = factorData.rows.filter((r) => r.kind === 'company').map((r) => Object.assign(Object.create(watched(r.lei) || { lei: r.lei, name: r.name }), { shown: displayName(r.lei, r.name), r, ...scores.get(r.lei) }));
+  const inSector = (c) => !sector || c.r.sector === sector;
+  const scored = all.filter((c) => c.place);
+  return {
+    scored,
+    shown: scored.filter((c) => inSector(c) && (!size || c.r.market_value_gbp >= size * 1e6) && (!min || used.every((f) => c.r.ranks[f] >= min))),
+    excluded: all.filter((c) => !c.place && inSector(c)).map((c) => Object.assign(c, { why: c.r.issues && c.r.issues.length ? c.r.issues.join('. ') : used.filter((f) => c.r.ranks[f] == null).map((f) => NO_RANK[f]).join('. ') })),
+  };
+}
+const sortedScreen = (rows) => { const { key, dir } = screenSort(state.screen.sort); return sortRows(rows, SCREEN_COLUMNS[key], dir); };
+
+function renderScreener() {
+  const { screen } = state;
+  const { sector, size, min, weights, show } = screen;
+  put('pick', '');
+  put('rail', '');
+  const to = (change) => escapeHtml(pageHref({ view: 'screener', screen: { ...screen, ...change } }));
+  const menu = (key, label, options) => `<select data-go data-f="screen-${key}" aria-label="${escapeHtml(label)}">${options.map(([change, text, on]) => `<option value="${to(change)}"${on ? ' selected' : ''}>${escapeHtml(text)}</option>`).join('')}</select>`;
+  const weightMenu = (f, i) => {
+    const name = f[0].toUpperCase() + f.slice(1);
+    return menu(f, `${name} weight`, Array.from({ length: MAX_WEIGHT + 1 }, (_, w) => [{ weights: weights.map((x, k) => (k === i ? w : x)) }, w ? `${name} × ${w}` : `${name} off`, w === weights[i]])
+      .filter(([change]) => change.weights.some(Boolean)));
+  };
+  const { scored, shown, excluded } = screenRows();
+  const changed = Object.keys(screenParams({ ...screen, sort: 'place', show: '' })).length;
+  put('head', `<h1>Screener</h1>${factorData.loaded ? `<p>${show ? `${excluded.length} left out` : shown.length === scored.length ? `${scored.length} companies` : `${shown.length} of ${scored.length} companies`}</p>` : ''}
+    <div class="menus screen" role="group" aria-label="Filters">${menu('sector', 'Sector', ['', ...SECTORS].map((s) => [{ sector: s }, s || 'All sectors', s === sector]))}${show ? '' : `${menu('size', 'Market value', SCREEN_SIZES.map(([id, text]) => [{ size: id }, text, id === size]))}${menu('min', 'Lowest rank allowed', SCREEN_MINIMUMS.map((v) => [{ min: v }, v ? `Every rank ${v} or more` : 'Any ranks', v === min]))}`}</div>
+    ${show ? '' : `<div class="menus screen" role="group" aria-label="Weights">${SCORED.map(weightMenu).join('')}</div>`}
+    <div class="menus screen"><a class="more" href="${to({ show: show ? '' : 'excluded' })}" data-nav data-f="screen-show">${show ? 'Back to the ranking' : `${excluded.length} left out, and why`}</a>${changed ? `<a class="more" ${navLink({ view: 'screener' }, 'data-f="screen-reset"')}>Reset</a>` : ''}${!show && shown.length ? '<button type="button" class="tool" id="screen-csv" data-f="screen-csv">Download CSV</button>' : ''}</div>`);
+  if (!factorData.loaded) { put('body', factorData.error ? retry('the ranks', factorData.error, 'factors') : '<p class="note">Loading…</p>'); return; }
+  if (show) {
+    put('body', excluded.length ? `<table class="left-out"><thead><tr><th scope="col">Company</th><th scope="col" class="lfc">Why it has no score</th></tr></thead><tbody>${sortRows(excluded, SCREEN_COLUMNS.name, 1).map((c) => `<tr class="go" data-lei="${escapeHtml(c.lei)}"><td>${companyCell(c)}</td><td class="lfc">${escapeHtml(c.why)}</td></tr>`).join('')}</tbody></table>` : '<p class="note">None left out.</p>');
+    return;
+  }
+  if (!shown.length) { put('body', '<p class="note">No companies match these filters.</p>'); return; }
+  const { key, dir } = screenSort(screen.sort);
+  const columns = Object.entries(SCREEN_COLUMNS);
+  const cls = (c) => [c.lg ? 'lg' : '', c.left ? 'lfc' : ''].filter(Boolean).join(' ');
+  put('body', `<div class="scroll"><table class="rt" id="screen"><thead><tr>${columns.map(([k, c]) => sortHead(k, c, k === key, dir, cls(c))).join('')}</tr></thead>
+    <tbody>${sortedScreen(shown).map((c) => `<tr class="go" data-lei="${escapeHtml(c.lei)}">${columns.map(([, col]) => `<td${cls(col) ? ` class="${cls(col)}"` : ''}>${col.cell(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="note">The score puts every eligible company in order of its average rank, best at 100. Each rank compares every company, whatever its sector. A weight of × 2 counts twice as much as × 1.</p>
+    <p class="note">No P/E means a loss, or earnings the app can’t read. The 1-year return leaves out dividends; momentum counts them.</p>`);
+}
+
+function exportScreen() {
+  const csv = [['Place', 'Company', 'Ticker', 'LEI', 'Score', ...SCORED.map((f) => `${f[0].toUpperCase()}${f.slice(1)} rank`), 'Sector', 'Market value (GBP)', 'P/B', 'P/E', '1-year return', 'Accounts to', 'Price date'],
+    ...sortedScreen(screenRows().shown).map((c) => [c.place, c.shown, tickerFor(c.lei), c.lei, c.score, ...SCORED.map((f) => c.r.ranks[f]), c.r.sector, c.r.market_value_gbp, c.r.metrics.pb, c.r.metrics.pe, c.r.return_1y, (c.r.as_of || {}).statement, (c.r.as_of || {}).price])];
+  downloadBlob(csv.map((l) => l.map((v) => toCsvField(v ?? '')).join(',')).join('\n'), 'text/csv;charset=utf-8', `screener-${new Date().toISOString().slice(0, 10)}.csv`);
+}
+
+// ADR-054: what stands in for the index, by the name the pages use.
+const ALL_SHARE = 'FTSE All-Share fund';
+
+// ---- Portfolio (ADR-052, ADR-058) ----------------------------------------------------------------------
+
+const portfolioData = { data: null, amount: null, error: null, saving: false, at: 0, reasons: {} }; // reasons: typed and not sent yet, by LEI
+async function loadPortfolio() {
+  const { amount } = state;
+  Object.assign(portfolioData, { amount, data: null, error: null, at: Date.now() });
+  try {
+    const { ok, status, data } = await parseJsonResponse(await fetch(`/api/portfolio${amount ? `?amount=${encodeURIComponent(amount)}` : ''}`));
+    if (portfolioData.amount !== amount) return; // another amount was asked for while this one loaded
+    if (!ok) throw new Error(data.error || `HTTP ${status}`);
+    portfolioData.data = data;
+  } catch (err) {
+    if (portfolioData.amount !== amount) return;
+    portfolioData.error = err.message || String(err);
+  }
+  renderAll();
+}
+// What the page shows: the quarter in the address, else the rebalance waiting, else the latest saved.
+function shownPortfolio() {
+  const { saved, proposal } = portfolioData.data;
+  return saved.find((p) => p.quarter === state.quarter) || proposal || saved[0] || null;
+}
+async function savePortfolio() {
+  const { proposal } = portfolioData.data;
+  if (portfolioData.saving || !window.confirm(`Save this as the portfolio for ${quarterName(proposal.quarter)}? It can't be changed afterwards. The app doesn't place any trades.`)) return;
+  portfolioData.saving = true;
+  renderAll();
+  try {
+    const res = await fetch('/api/portfolio', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: proposal.id, ...(state.amount ? { amount: Number(state.amount) } : {}) }) });
+    const { ok, status, data } = await parseJsonResponse(res);
+    if (!ok) { showNotice(data.error || `HTTP ${status}`); if (status === 409) loadPortfolio(); return; }
+    portfolioData.data = data;
+  } catch (err) {
+    showNotice(`The portfolio couldn't be saved. ${friendlyError(err.message || err)}`);
+  } finally {
+    portfolioData.saving = false;
+    renderAll();
+  }
+}
+
+// Passes, rejects or takes back (verdict null) a new company in the proposal (ADR-058).
+async function checkPurchase(lei, verdict) {
+  if (portfolioData.saving) return;
+  const reason = (portfolioData.reasons[lei] || '').trim();
+  if (verdict === 'reject' && !reason) { showNotice('Say why you are rejecting it, then press Reject.'); document.querySelector(`[data-reason="${CSS.escape(lei)}"]`)?.focus(); return; }
+  portfolioData.saving = true;
+  renderAll();
+  try {
+    const res = await fetch('/api/portfolio/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lei, verdict, reason, ...(state.amount ? { amount: Number(state.amount) } : {}) }) });
+    const { ok, status, data } = await parseJsonResponse(res);
+    if (!ok) { showNotice(data.error || `HTTP ${status}`); if (status === 409) loadPortfolio(); return; }
+    delete portfolioData.reasons[lei];
+    portfolioData.data = data;
+  } catch (err) {
+    showNotice(`The check couldn't be saved. ${friendlyError(err.message || err)}`);
+  } finally {
+    portfolioData.saving = false;
+    renderAll();
+  }
+}
+
+// '2027-01' is a month by today's rules; '2026-Q4' a quarter by the old ones.
+const quarterName = (q) => (q.includes('Q') ? q.replace(/^(\d+)-Q(\d)$/, 'quarter $2 of $1') : new Date(`${q}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }));
+const MEASURE_LABELS = new Map(FACTOR_MEASURES.flatMap(([, , list]) => list));
+const inPounds = (v) => `£${Math.round(v).toLocaleString('en-GB')}`;
+const pencePrice = (v) => (v >= 100 ? `£${v.toFixed(2)}` : `${(v * 100).toFixed(1)}p`);
+
+function renderPortfolio() {
+  put('pick', '');
+  put('rail', '');
+  const { data, error, saving } = portfolioData;
+  if (!data) {
+    put('head', '<h1>Portfolio</h1>');
+    put('body', error ? retry('the portfolio', error, 'portfolio') : '<p class="note">Loading…</p>');
+    return;
+  }
+  const { saved, proposal, rules, next, enabled } = data;
+  const p = shownPortfolio();
+  if (!p) { put('head', '<h1>Portfolio</h1>'); put('body', '<p class="note">There are no share prices to build a portfolio from yet.</p>'); return; }
+  const waiting = p === proposal;
+  const left = waiting && !p.problem ? p.new_companies.filter((lei) => p.checks[lei].verdict !== 'pass').length : 0;
+  const month = next && new Date(`${next}-01T00:00:00Z`).toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const quarters = [...(proposal ? [['', 'Proposed now']] : []), ...saved.map((s) => [s.quarter, `Saved, ${quarterName(s.quarter)}`])];
+  const options = quarters.map(([q, text]) => `<option value="${escapeHtml(pageHref({ view: 'portfolio', amount: state.amount, quarter: q }))}"${(waiting ? '' : p.quarter) === q ? ' selected' : ''}>${escapeHtml(text)}</option>`).join('');
+  put('head', `<h1>Portfolio</h1><p>${waiting ? `${saved.length ? 'A new rebalance is ready' : 'A first portfolio is ready'}. Nothing is saved until you accept it.` : `Saved for ${quarterName(p.quarter)}.${proposal ? ' A new rebalance is ready.' : ` The next rebalance is ready after the first trading day of ${escapeHtml(month)}.`}`}</p>
+    ${quarters.length > 1 ? `<div class="menus screen"><select data-go data-f="portfolio-quarter" aria-label="Portfolio">${options}</select></div>` : ''}
+    ${waiting ? `<form class="menus screen amount" id="amount-form"><label for="amount">Amount to invest, £</label><input type="number" id="amount" name="amount" data-f="amount" min="1000" max="1000000000" step="any" required value="${escapeHtml(state.amount || String(Math.round(p.amount || 100000)))}" /><button type="submit" data-f="amount-go">Work out shares</button></form>` : ''}
+    ${p.problem ? '' : `<div class="menus screen">${waiting && enabled ? `<button type="button" id="portfolio-save" data-f="portfolio-save"${saving || left ? ' disabled' : ''}>Accept and save</button>` : ''}<button type="button" class="tool" id="portfolio-csv" data-f="portfolio-csv">Download CSV</button></div>${waiting && enabled && left ? `<p class="note">You can accept it once every new company is checked. ${left} to go.</p>` : ''}`}`);
+  if (p.problem) { put('body', `<p class="note" role="alert">${escapeHtml(p.problem)}</p>`); return; }
+  const byOld = Boolean(p.rules && p.rules.perSector); // saved under the old rules
+  const company = (c) => `<a ${navLink({ trust: c.lei })}><span class="nm">${escapeHtml(displayName(c.lei, c.name))}</span>${c.ticker ? ` <span class="tk">${escapeHtml(c.ticker)}</span>` : ''}</a>`;
+  const first = p.turnover === null;
+  const bySector = new Map();
+  for (const h of p.holdings) { const s = bySector.get(h.sector) || { n: 0, value: 0 }; bySector.set(h.sector, { n: s.n + 1, value: s.value + h.value }); }
+  const share = (v) => `${((v / p.amount) * 100).toFixed(1)}%`;
+  const used = waiting ? rules : p.rules;
+  const screener = `<a class="gl" ${navLink({ view: 'screener' })}>Screener</a>`;
+  const line = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+  const track = p === saved[0] ? data.track : null;
+  put('body', `<div id="portfolio">${track ? `${trackSection(track, company, data.old_rules)}<h2 class="sec">Rebalance on ${escapeHtml(shortDate(p.price_date))}</h2>` : ''}
+    <dl class="kf">${line('Portfolio', inPounds(p.amount))}${line('To buy', inPounds(p.bought))}${first ? '' : line('To sell', inPounds(p.sold)) + line('Turnover', `${(p.turnover * 100).toFixed(0)}%`)}${line('Estimated costs', inPounds(p.cost))}${line('Left in cash', inPounds(p.cash))}</dl>
+    ${waiting ? checksSection(p, data.rejected, company, enabled, saving) : ''}
+    ${(byOld ? p.holdings.length < used.holdings : p.cash > p.amount * 0.02) ? `<p class="note" role="alert">Only ${p.holdings.length} companies could be held${byOld ? '' : ' within the limits'}, so the rest stays in cash.</p>` : ''}
+    ${first ? '' : `<h2 class="sec">Trades</h2>${p.trades.length ? `<table class="rt" id="trades"><thead><tr><th scope="col">Company</th><th scope="col" class="lfc">Trade</th><th scope="col">Shares</th><th scope="col">Value</th></tr></thead><tbody>${p.trades.map((t) => `<tr><td>${company(t)}<span class="why">${escapeHtml(t.why)}</span></td><td class="lfc">${t.side === 'buy' ? 'Buy' : 'Sell'}</td><td>${t.shares.toLocaleString('en-GB')}</td><td>${inPounds(t.value)}</td></tr>`).join('')}</tbody></table>` : '<p class="note">None needed.</p>'}`}
+    <h2 class="sec">${p.holdings.length} holdings</h2>
+    <table class="rt" id="holdings"><thead><tr><th scope="col">Company</th><th scope="col" class="lg lfc">Sector</th><th scope="col" class="lg">Score</th><th scope="col">Price</th><th scope="col">Shares</th><th scope="col">Value</th><th scope="col" class="lg">Weight</th></tr></thead>
+    <tbody>${p.holdings.map((h) => `<tr class="go" data-lei="${escapeHtml(h.lei)}"><td>${company(h)}<span class="why">${escapeHtml(h.why)}${!waiting && ((p.checks || {})[h.lei] || {}).reason ? `. Passed: ${escapeHtml(p.checks[h.lei].reason)}` : ''}</span></td><td class="lg lfc">${escapeHtml(h.sector)}</td><td class="lg">${h.score}</td><td>${pencePrice(h.price_gbp)}</td><td>${h.shares.toLocaleString('en-GB')}</td><td>${inPounds(h.value)}</td><td class="lg">${share(h.value)}</td></tr>`).join('')}</tbody></table>
+    ${[['their sector was full', p.passed.filter((c) => !c.full)], [`${used.most} are held already`, p.passed.filter((c) => c.full)]].filter(([, l]) => l.length).map(([why, l]) => `<p class="note">Passed over because ${why}: ${escapeHtml(l.map((c) => `${displayName(c.lei, c.name)} (number ${c.place})`).join(', '))}.</p>`).join('')}
+    <h2 class="sec">Sectors</h2>
+    <table id="sectors"><thead><tr><th scope="col">Sector</th><th scope="col">Holdings</th><th scope="col">Weight</th>${p.sectors ? '<th scope="col">Market</th>' : ''}</tr></thead><tbody>${(p.sectors ? p.sectors.map((x) => [x.sector, bySector.get(x.sector) || { n: 0, value: 0 }, x.market]) : [...bySector].sort((a, b) => b[1].value - a[1].value)).map(([s, v, market]) => `<tr><th scope="row">${escapeHtml(s)}</th><td>${v.n}</td><td>${share(v.value)}</td>${p.sectors ? `<td>${(market * 100).toFixed(1)}%</td>` : ''}</tr>`).join('')}</tbody></table>
+    ${(p.sectors || []).some((x) => x.weight < x.market - used.sectorGap - 0.005) ? `<p class="note">More than ${used.sectorGap * 100} points under the market, as no other company there scores ${used.sellBelow} or can be bought: ${escapeHtml(p.sectors.filter((x) => x.weight < x.market - used.sectorGap - 0.005).map((x) => x.sector).join(', '))}.</p>` : ''}
+    <p class="note">${byOld ? `Up to ${used.holdings} companies in equal parts, at most ${used.perSector} from one sector. A holding stayed while it was in the top ${used.keepTo} of the ${screener}.` : `Bought at a score of ${used.buyFrom} or more on the ${screener}, the top tenth, and sold below ${used.sellBelow}. At most ${used.most} companies and ${used.largest * 100}% in any one. Size follows the score, and doubles over a year of holding it; one within ${used.band * 100} points of its size is left alone. Each sector stays within ${used.sectorGap * 100} points of its part of the market, by market value of every eligible company, which can mean buying below ${used.buyFrom}.`} Prices are the latest closes up to ${escapeHtml(shortDate(p.price_date))}, in pounds. Costs assume ${used.stampDuty * 100}% stamp duty on purchases and ${used.spread * 100}% a trade for the spread; broker fees aren't included, and some shares are free of stamp duty.</p>
+    <p class="note">This is a model that follows fixed rules, not advice. The app never places trades.</p></div>`);
+  for (const el of document.querySelectorAll('[data-reason]')) el.value = portfolioData.reasons[el.dataset.reason] || '';
+  if (track && track.dates.length > 1) {
+    track.chart ||= { data: { dates: track.dates, closes: track.levels, benchmark: track.index_return === null ? null : track.index } };
+    renderChart(track.chart, { key: 'portfolio', title: 'Portfolio and All-Share fund', part: 'portfolio', name: 'Portfolio', format: (v) => v.toFixed(1), about: 'Both start at 100, before the cost of the first purchases. Dividends are included in both.' });
+  }
+}
+
+// What to look at in each new company, and the owner's decision (ADR-058).
+function checksSection(p, rejected, company, enabled, saving) {
+  const off = saving || !enabled ? ' disabled' : '';
+  const measures = (list) => escapeHtml(list.map(([m, rank]) => `${MEASURE_LABELS.get(m) || m} (${rank})`).join('; '));
+  const button = (lei, verdict, text) => `<button type="button"${verdict === 'undo' ? ' class="tool"' : ''} data-check="${verdict}" data-lei="${escapeHtml(lei)}" data-f="${verdict}-${escapeHtml(lei)}"${off}>${text}</button>`;
+  const row = (lei) => {
+    const h = p.holdings.find((x) => x.lei === lei);
+    const c = p.checks[lei];
+    return `<li><h3>${company(h)} <span class="tk">score ${h.score}, ${inPounds(h.value)}</span></h3>
+      ${c.flags.length ? `<ul class="flags">${c.flags.map((f) => `<li>${f.url ? `<a class="gl" href="${escapeHtml(safeHref(f.url) || '#')}" target="_blank" rel="noopener">${escapeHtml(f.text)}</a>` : escapeHtml(f.text)}</li>`).join('')}</ul>` : '<p>Nothing found by the automatic checks.</p>'}
+      <p class="why">Lifted by ${measures(c.best)}.${c.worst ? ` Held back by ${measures([c.worst])}.` : ''}${c.before ? ` ${c.before.verdict === 'pass' ? 'Passed' : 'Rejected'} in ${escapeHtml(quarterName(c.before.month))}${c.before.reason ? `: ${escapeHtml(c.before.reason)}` : ''}.` : ''}</p>
+      ${c.verdict === 'pass' ? `<p class="verdict"><b>Passed</b>${c.reason ? `: ${escapeHtml(c.reason)}` : ''} ${button(lei, 'undo', 'Undo')}</p>`
+    : `<div class="verdict"><input type="text" maxlength="500" data-reason="${escapeHtml(lei)}" data-f="reason-${escapeHtml(lei)}" aria-label="Reason, ${escapeHtml(h.name)}" placeholder="Reason, needed to reject"${off} />${button(lei, 'pass', 'Pass')}${button(lei, 'reject', 'Reject')}</div>`}</li>`;
+  };
+  if (!p.new_companies.length && !rejected.length) return '';
+  return `<h2 class="sec">New companies to check</h2>${p.new_companies.length ? `<ul id="checks">${p.new_companies.map(row).join('')}</ul>` : '<p class="note">None left.</p>'}
+    ${rejected.length ? `<h2 class="sec">Rejected this month</h2><ul id="rejected">${rejected.map((r) => `<li>${company(r)}: ${escapeHtml(r.reason)} ${button(r.lei, 'undo', 'Undo')}</li>`).join('')}</ul>` : ''}`;
+}
+
+// The record since the first saved portfolio (ADR-053). company(c): its link. old: the old rules' record (ADR-058).
+function trackSection(t, company, old) {
+  const line = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+  const gain = (v) => { const n = Math.round(Math.abs(v)); return n ? `<span class="${v < 0 ? 'down' : 'up'}">${v < 0 ? '−' : '+'}${inPounds(n)}</span>` : '£0'; };
+  const table = (id, label, rows) => `<table class="rt" id="${id}"><thead><tr><th scope="col">${label}</th><th scope="col">Added or lost</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+  const started = t.dates.length > 1;
+  return `<h2 class="sec">Track record</h2>
+    <dl class="kf" id="record">${line(`Value, ${escapeHtml(shortDate(t.to))}`, inPounds(t.value))}${line('Gain or loss after costs', gain(t.gain))}${line('Dividends', inPounds(t.dividends))}${line('Portfolio return', percent(t.return * 100))}${t.index_return === null ? '' : line(`${ALL_SHARE}, dividends included`, percent(t.index_return * 100))}${old ? line('Return under the old rules', percent(old.return * 100)) : ''}${line('Estimated costs so far', inPounds(t.costs))}${Math.abs(t.added) >= 1 ? line('Money added or taken out', gain(t.added)) : ''}</dl>
+    ${started ? '<section class="sheet" id="chart"></section>' : '<p class="note">The chart starts with the next closing prices.</p>'}
+    <p class="note">Since ${escapeHtml(shortDate(t.from))}. Dividends count from the ex-dividend date, before any tax, and stay in cash until the next rebalance. The fund (SPDR FTSE UK All Share, FTAL) reinvests its own. No dealing costs are taken off the fund.${t.index_return === null ? ' There are no prices for the fund yet, so there is no comparison. Settings, Data integrity shows why if the last update failed.' : ''}</p>
+    ${started ? `<div class="two"><div><h2 class="sec">By sector</h2>${table('sector-gains', 'Sector', t.sectors.map((x) => `<tr><td>${escapeHtml(x.sector)}</td><td>${gain(x.gain)}</td></tr>`))}</div>
+    <div><h2 class="sec">By holding</h2>${table('holding-gains', 'Company', t.holdings.map((h) => `<tr class="go" data-lei="${escapeHtml(h.lei)}"><td>${company(h)}${h.held ? '' : '<span class="why">Sold</span>'}</td><td>${gain(h.gain)}</td></tr>`))}</div></div>
+    <p class="note">What each sector and holding added or lost, dividends included, before costs.</p>` : ''}`;
+}
+
+function exportPortfolio() {
+  const p = shownPortfolio();
+  const trades = new Map(p.trades.map((t) => [t.lei, t]));
+  const held = new Set(p.holdings.map((h) => h.lei));
+  const row = (c, shares) => { const t = trades.get(c.lei); return [displayName(c.lei, c.name), c.ticker, c.lei, c.sector, c.place, c.score, c.price_gbp, shares, shares ? c.value : 0, t ? t.side : '', t ? t.shares : '', t ? t.value : '', c.why]; };
+  const csv = [['Company', 'Ticker', 'LEI', 'Sector', 'Place', 'Score', 'Price (GBP)', 'Shares held', 'Value (GBP)', 'Trade', 'Shares traded', 'Trade value (GBP)', 'Why'],
+    ...p.holdings.map((h) => row(h, h.shares)), ...p.trades.filter((t) => !held.has(t.lei)).map((t) => row(t, 0))];
+  downloadBlob(csv.map((l) => l.map((v) => toCsvField(v ?? '')).join(',')).join('\n'), 'text/csv;charset=utf-8', `portfolio-${p.price_date}.csv`);
 }
 
 // ---- Indices --------------------------------------------------------------------------------
@@ -2066,13 +2268,13 @@ function renderIndices() {
   const { data } = indexChart;
   const level = (v) => v.toLocaleString(undefined, { maximumFractionDigits: 1 });
   const n = data ? data.closes.length - 1 : -1;
-  put('head', `<div class="chead"><h1>FTSE All-Share</h1>${n > 0 ? `<div class="price">${level(data.closes[n])} <span>${percent((data.closes[n] / data.closes[n - 1] - 1) * 100, 2)}</span><small>Close, ${escapeHtml(shortDate(data.dates[n]))}</small></div>` : ''}</div>`);
+  put('head', `<div class="chead"><h1>${ALL_SHARE}</h1>${n > 0 ? `<div class="price">${level(data.closes[n])} <span>${percent((data.closes[n] / data.closes[n - 1] - 1) * 100, 2)}</span><small>Close, ${escapeHtml(shortDate(data.dates[n]))}</small></div>` : ''}</div>`);
   if (data && n < 1) {
-    put('body', '<p class="note">There are no prices for the FTSE All-Share yet. Settings, Data integrity shows why if the last update failed.</p>');
+    put('body', '<p class="note">There are no prices for the FTSE All-Share fund yet. Settings, Data integrity shows why if the last update failed.</p>');
     return;
   }
   put('body', '<section class="sheet" id="chart"></section><section id="betas"></section>');
-  renderChart(indexChart, { key: 'index', title: 'Index level', part: 'index', name: 'FTSE All-Share', format: level, about: 'Closing levels. Dividends are not included.' });
+  renderChart(indexChart, { key: 'index', title: 'Fund price', part: 'index', name: ALL_SHARE, format: level, about: 'Closing prices of the SPDR FTSE UK All Share fund (FTAL), which tracks the index. It reinvests its dividends, so they are included.' });
   const rows = companyRows('').filter((c) => factorRow(c).beta);
   for (const c of rows) c.beta = factorRow(c).beta;
   if (!rows.length) { put('betas', factorData.error ? retry('the betas', factorData.error, 'factors') : factorData.loaded ? '' : '<p class="note">Loading the betas…</p>'); return; }
@@ -2126,40 +2328,9 @@ function initSearch() {
   });
 }
 
-// With VIEW_TOKEN_SECRET set, the RSS link carries one encrypted `v` token
-// (lib/viewToken.js) instead of readable LEIs; `all` stays a plain param.
-// A null token means no secret is configured, so stop asking.
-let viewTokensAvailable = true;
-const viewTokenCache = new Map();
-async function updateFeedLink() {
-  const link = document.getElementById('feed-link');
-  const leis = state.trust ? [state.trust] : activeLeis().filter((lei) => inGroup(watched(lei), state.group));
-  if (leis.length === 0) { link.removeAttribute('href'); return; }
-  const readable = new URLSearchParams(feedQuery({ leis, days: state.days, rss: true }));
-  link.href = `/api/feed?${readable}`;
-  if (!viewTokensAvailable) return;
-  const view = JSON.stringify({ leis: readable.get('leis'), days: readable.get('days'), categories: readable.get('categories') || '' });
-  try {
-    if (!viewTokenCache.has(view)) {
-      const res = await fetch('/api/view', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: view });
-      const { ok, data } = await parseJsonResponse(res);
-      if (!ok) return; // the readable link still works
-      if (!data.token) { viewTokensAvailable = false; return; }
-      viewTokenCache.set(view, data.token);
-    }
-    const sealed = new URLSearchParams({ v: viewTokenCache.get(view) });
-    if (readable.get('all')) sealed.set('all', '1');
-    if (readable.get('exclude')) sealed.set('exclude', readable.get('exclude'));
-    // A later call may have moved the view on while this one waited.
-    if (link.href.endsWith(`/api/feed?${readable}`)) link.href = `/api/feed?${sealed}`;
-  } catch (err) {
-    // Network trouble: keep the readable link.
-  }
-}
-
 // ---- Clicks and keys -------------------------------------------------------------------------
 
-const RETRIES = { feed: () => loadFeed(), history: () => loadHistory(state.trust), factors: () => loadFactors({ force: true }), index: loadIndexChart };
+const RETRIES = { feed: () => loadFeed(), history: () => loadHistory(state.trust), factors: () => loadFactors({ force: true }), index: loadIndexChart, portfolio: () => loadPortfolio() };
 
 function onAppClick(e) {
   if (e.defaultPrevented) return;
@@ -2180,6 +2351,13 @@ function onAppClick(e) {
   const again = hit('[data-retry]');
   if (again) { (RETRIES[again.dataset.retry] || (() => loadCompanyPart(again.dataset.retry)))(); renderAll(); return; }
   const sort = hit('[data-sort]');
+  if (sort && state.view === 'screener') {
+    const { key, dir } = screenSort(state.screen.sort);
+    const next = sort.dataset.sort;
+    const down = key === next ? dir > 0 : !SCREEN_COLUMNS[next].text && next !== 'place';
+    navigate(pageHref({ view: 'screener', screen: { ...state.screen, sort: `${down ? '-' : ''}${next}` } }));
+    return;
+  }
   if (sort) {
     const [now, columns] = state.view === 'indices' ? [betaSort, BETA_COLUMNS] : [tableSort, COLUMNS];
     const sorted = sort.closest('th').getAttribute('aria-sort');
@@ -2188,6 +2366,11 @@ function onAppClick(e) {
     return;
   }
   if (hit('#more-columns')) { localStorage.setItem(MORE_KEY, moreColumns() ? '0' : '1'); renderAll(); return; }
+  if (hit('#portfolio-csv')) { exportPortfolio(); return; }
+  if (hit('#portfolio-save')) { savePortfolio(); return; }
+  const check = hit('[data-check]');
+  if (check) { checkPurchase(check.dataset.lei, check.dataset.check === 'undo' ? null : check.dataset.check); return; }
+  if (hit('#screen-csv')) { exportScreen(); return; }
   if (hit('#all-betas')) { allBetas = !allBetas; renderAll(); return; }
   if (hit('#feed-more')) { shownCount += RENDER_STEP; renderAll(); return; }
   if (hit('#mark-seen')) { markSeen(visibleFilings().filter(isUnseen).map((f) => f.key)); return; }
@@ -2203,7 +2386,7 @@ function initControls() {
   main.addEventListener('change', (e) => {
     const { target } = e;
     if (target.matches('[data-go]')) {
-      if (state.view === 'filings' && !state.market && target.dataset.f === 'period') saveSettings({ ...loadSettings(), days: Number(new URLSearchParams(target.value.split('?')[1]).get('days')) });
+      if (state.view === 'filings' && target.dataset.f === 'period') saveSettings({ ...loadSettings(), days: Number(new URLSearchParams(target.value.split('?')[1]).get('days')) });
       navigate(target.value);
     } else if (target.matches('[data-routine]')) {
       localStorage.setItem(ROUTINE_KEY, target.checked ? '1' : '0');
@@ -2215,6 +2398,12 @@ function initControls() {
       pickedStatement = target.value;
       renderAll();
     }
+  });
+  main.addEventListener('input', (e) => { if (e.target.dataset.reason) portfolioData.reasons[e.target.dataset.reason] = e.target.value; });
+  main.addEventListener('submit', (e) => {
+    if (e.target.id !== 'amount-form') return;
+    e.preventDefault();
+    navigate(pageHref({ view: 'portfolio', amount: e.target.elements.amount.value }));
   });
   // Which statements are open, kept when the filing changes. `toggle` doesn't bubble.
   main.addEventListener('toggle', (e) => {
@@ -2307,16 +2496,10 @@ document.getElementById('debug-close').addEventListener('click', () => {
 
 let jobsTimer = null;
 const jobTime = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
-const minutes = (a, b) => {
-  const s = Math.max(0, Math.round((new Date(b) - new Date(a)) / 1000));
-  return s < 60 ? `${s} s` : `${Math.round(s / 60)} min`;
-};
 const companiesCount = (n) => `${n} ${n === 1 ? 'company' : 'companies'}`;
 
-// What Background jobs and Data integrity share (ADR-043): a state, a row with its state or button on the right,
-// a list that is folded until asked for, and a redraw that keeps folds open and focus in place.
+// What Background jobs and Data integrity share (ADR-043): a state, a list that is folded until asked for, and a redraw that keeps folds open and focus in place.
 const stateMark = (tone, word) => `<span class="state state-${tone}">${word}</span>`;
-const sideRow = (title, detail, side) => `<div class="side-row"><div><strong>${title}</strong>${detail ? `<p>${detail}</p>` : ''}</div>${side}</div>`;
 function fold(id, title, body) {
   const old = document.getElementById(id);
   return `<details class="fold" id="${id}"${old && old.open ? ' open' : ''}><summary id="${id}-summary">${title}</summary>${body}</details>`;
@@ -2329,34 +2512,25 @@ function redraw(el, html) {
 }
 const progressBar = (done, total, label) => `<progress class="jobs-progress" max="${Math.max(1, total)}" value="${done}" aria-label="${label}"></progress>`;
 
-// One job: its state, what it is doing or last did, then when it runs. facts: [label, text], empty ones left out.
-function jobCard({ title, about, state, now, facts = [], rest = '' }) {
-  return `<section class="job"><div class="job-head"><h3>${title}</h3>${state}</div>
-    <p class="hint">${about}</p>${now}
-    <dl class="job-facts">${facts.filter(([, text]) => text).map(([label, text]) => `<div><dt>${label}</dt><dd>${escapeHtml(text)}</dd></div>`).join('')}</dl>${rest}</section>`;
+// One job: its state, then one line (progress, or when it last ran and runs next) with at most one button.
+function jobCard(title, state, line, { bar = '', button = '', list = '' } = {}) {
+  return `<section class="job"><div class="job-head"><h3>${title}</h3>${state}</div>${bar}
+    <div class="job-line"><p>${line}</p>${button}</div>${list}</section>`;
 }
-const lastRun = (last) => last && `${jobTime(last.started)}, took ${minutes(last.started, last.finished)}`;
+const runTimes = (last, next) => [last && `Last run ${jobTime(last.started)}`, next && `${last ? 'next' : 'Next run'} ${jobTime(next)}`].filter(Boolean).map(escapeHtml).join(' · ') || 'No run is planned';
 
 // The FCA filing refresh (ADR-031).
 function refreshCard({ running: r, last, next }) {
-  let state = next ? stateMark('idle', 'Waiting') : stateMark('idle', 'Off');
-  let now = '<p>No run since the server started.</p>';
+  const title = 'FCA filing refresh';
   if (r) {
-    state = stateMark('busy', 'Running');
-    now = `<p>${r.step === 'prices' ? `Updating prices: ${r.done} of ${r.companies} requests` : `${r.done} of ${companiesCount(r.companies)} refreshed`}${r.failed ? ` · ${r.failed} failed` : ''}</p>
-      ${progressBar(r.done, r.companies, r.step === 'prices' ? 'Price requests done' : 'Companies refreshed')}`;
-  } else if (last) {
-    state = last.failed ? stateMark('bad', `${last.failed} failed`) : stateMark('ok', 'Up to date');
-    now = `<p>${last.failed ? `${last.companies - last.failed} of ${companiesCount(last.companies)} refreshed. The rest failed:` : `${companiesCount(last.companies)} refreshed, none failed.`}</p>`;
-    // Why companies failed, most common reason first.
-    const reasons = Object.entries(last.errors || {}).sort((a, b) => b[1] - a[1]);
-    if (reasons.length) now += `<ul class="jobs-failed">${reasons.map(([reason, n]) => `<li>${companiesCount(n)}: ${escapeHtml(reason)}</li>`).join('')}</ul>`;
+    return jobCard(title, stateMark('busy', 'Running'), r.step === 'prices' ? `Prices: ${r.done} of ${r.companies} requests` : `${r.done} of ${companiesCount(r.companies)}`,
+      { bar: progressBar(r.done, r.companies, r.step === 'prices' ? 'Price requests done' : 'Companies refreshed') });
   }
-  return jobCard({
-    title: 'FCA filing refresh',
-    about: 'Looks for new filings at startup, and at 07:15 and 13:15 UK on weekdays.',
-    state, now,
-    facts: [r ? ['Started', jobTime(r.started)] : ['Last run', lastRun(last)], ['Next run', jobTime(next)]],
+  const state = !last ? stateMark('idle', next ? 'Waiting' : 'Off') : last.failed ? stateMark('bad', `${last.failed} failed`) : stateMark('ok', 'Up to date');
+  // Why companies failed, most common reason first.
+  const reasons = Object.entries((last && last.errors) || {}).sort((a, b) => b[1] - a[1]);
+  return jobCard(title, state, runTimes(last, next), {
+    list: reasons.length ? fold('refresh-failed', `Why ${companiesCount(last.failed)} failed`, `<ul class="jobs-failed">${reasons.map(([reason, n]) => `<li>${companiesCount(n)}: ${escapeHtml(reason)}</li>`).join('')}</ul>`) : '',
   });
 }
 
@@ -2370,45 +2544,38 @@ function failedReports(failed) {
   }).join('')}</ul>`).join('');
 }
 
-// The ESEF statement builds (ADR-027).
+// The ESEF statement builds (ADR-027). Retry and rebuild start a run, so they are offered only when none is going (ADR-030).
 function buildsCard({ enabled, esef }) {
   const title = 'Statement builds';
-  const about = 'Reads the figures from annual reports (ESEF) at startup, and at 02:30 UK each night.';
-  if (!enabled) return jobCard({ title, about, state: stateMark('idle', 'Off'), now: '<p>Needs the database (DATABASE_URL).</p>' });
+  if (!enabled) return jobCard(title, stateMark('idle', 'Off'), 'Needs the database (DATABASE_URL)');
   const { running: r, last, next, failed, paused, builder } = esef;
   const outdated = builder ? builder.outdated : 0;
+  const button = (id, action, label, cls = '') => `<button type="button" id="${id}"${cls} data-action="${action}">${label}</button>`;
+  const name = r && r.current ? escapeHtml(r.current.name) : '';
   let state;
-  if (paused) state = stateMark('warn', r && r.busy ? 'Pausing' : 'Paused');
-  else if (r) state = stateMark('busy', 'Running');
-  else if (failed.length) state = stateMark('bad', `${failed.length} failed`);
-  else state = outdated ? stateMark('warn', 'Rebuild needed') : stateMark('ok', 'Up to date');
-
-  const toggle = `<button type="button" id="jobs-pause"${paused ? ' class="primary"' : ''} data-action="${paused ? 'resume' : 'pause'}">${paused ? 'Resume' : 'Pause'}</button>`;
-  const cur = r && r.current;
-  const report = cur ? `${escapeHtml(cur.name)}${cur.period_end ? `, annual to ${escapeHtml(shortDate(cur.period_end))}` : ''}` : '';
-  let doing;
-  if (paused) doing = r && r.busy ? `Finishing ${report}, then pausing.` : 'Nothing is built until you resume.';
-  else if (r) doing = report ? `Building ${report}` : 'Starting…';
-  else doing = last ? `The last run built ${last.built} report${last.built === 1 ? '' : 's'}; ${last.failed || 'none'} failed.` : 'No run since the server started.';
-  const now = `<div class="side-row job-now"><p>${doing}</p>${toggle}</div>${r ? `${progressBar(r.done, r.companies, 'Companies done')}
-    <p class="hint">${r.done} of ${companiesCount(r.companies)} done · ${r.built} built · ${r.failed} failed</p>` : ''}`;
-
-  // Retry and rebuild start a run, so they wait while one is going (ADR-030).
-  const busy = r ? ' disabled' : '';
-  let rest = '';
-  if (failed.length) {
-    rest += sideRow(`${failed.length} report${failed.length === 1 ? '' : 's'} couldn't be built`, '', `<button type="button" id="jobs-retry" data-action="retry-failed"${busy}>Retry failed</button>`)
-      + fold('jobs-failed', 'Which reports, and why', failedReports(failed));
+  let line = r ? `${r.done} of ${companiesCount(r.companies)}` : runTimes(last, next);
+  let action = '';
+  if (paused) {
+    state = stateMark('warn', r && r.busy ? 'Pausing' : 'Paused');
+    if (r && r.busy) line += ` · finishing ${name}`;
+    if (!r) line = 'The next run waits until you resume';
+    action = button('jobs-pause', 'resume', 'Resume', ' class="primary"');
+  } else if (r) {
+    state = stateMark('busy', 'Running');
+    if (name) line += ` · ${name}`;
+    action = button('jobs-pause', 'pause', 'Pause');
+  } else if (outdated) {
+    state = stateMark('warn', 'Rebuild needed');
+    line = `${outdated.toLocaleString()} statement${outdated === 1 ? '' : 's'} from an older version`;
+    action = button('jobs-rebuild', 'rebuild-outdated', 'Rebuild');
+  } else {
+    state = failed.length ? stateMark('bad', `${failed.length} failed`) : stateMark('ok', 'Up to date');
   }
-  if (outdated) {
-    rest += sideRow(`${outdated.toLocaleString()} statement${outdated === 1 ? '' : 's'} from an older version`,
-      `The oldest used v${builder.oldest}; the current version is v${builder.version}.${r && /rebuild$/.test(r.trigger) ? ' This run rebuilds them.' : ''}`,
-      `<button type="button" id="jobs-rebuild" data-action="rebuild-outdated"${busy}>Rebuild with v${builder.version}</button>`);
-  }
-  if (rest && r) rest += `<p class="hint">${failed.length && outdated ? 'Retry and rebuild are' : failed.length ? 'Retry is' : 'Rebuild is'} available once this run has finished.</p>`;
-  return jobCard({
-    title, about, state, now, rest,
-    facts: [r ? ['Started', jobTime(r.started)] : ['Last run', lastRun(last)], ['Next run', next && `${jobTime(next)}${paused ? ', if resumed' : ''}`]],
+  return jobCard(title, state, line, {
+    bar: r ? progressBar(r.done, r.companies, 'Companies done') : '',
+    button: action,
+    list: failed.length ? fold('jobs-failed', `${failed.length} report${failed.length === 1 ? '' : 's'} couldn't be built`,
+      `${r ? '' : button('jobs-retry', 'retry-failed', 'Retry all')}${failedReports(failed)}`) : '',
   });
 }
 
@@ -2419,12 +2586,10 @@ function renderJobs(data) {
 // Data integrity (ADR-040): live checks, how complete the stored data is, and a button that requests what is missing.
 const REQUEST_TRIGGER = 'missing data'; // lib/integrity.js: this run doesn't bring up the splash screen
 const listNames = (names) => escapeHtml(names.slice(0, 10).join(', ')) + (names.length > 10 ? ` and ${names.length - 10} more` : '');
-function integrityRow(label, ok, text, bad = 'Problem') {
-  return sideRow(label, text, ok === null ? stateMark('idle', 'Off') : ok ? stateMark('ok', 'OK') : stateMark(bad === 'Incomplete' ? 'warn' : 'bad', bad));
-}
-function reachRow(label, check, ready, off = '') {
-  if (!check) return integrityRow(label, null, off);
-  return integrityRow(label, check.ok, check.ok ? `Answered in ${(check.ms / 1000).toFixed(1)} s. ${ready}` : `Can't be used now: ${escapeHtml(check.error)}`);
+// One check: what it is and its state; the detail only when something is wrong.
+function integrityRow(label, ok, detail, bad = 'Problem') {
+  const state = ok === null ? stateMark('idle', 'Off') : ok ? stateMark('ok', 'OK') : stateMark(bad === 'Incomplete' ? 'warn' : 'bad', bad);
+  return `<div class="side-row"><div><strong>${label}</strong>${ok ? '' : `<p>${detail}</p>`}</div>${state}</div>`;
 }
 function requestProgress(r) {
   return `<p>${r.step === 'prices' ? `Requesting prices: ${r.done} of ${r.companies} requests` : `Refreshing filings: ${r.done} of ${companiesCount(r.companies)}`}</p>
@@ -2448,15 +2613,10 @@ function renderIntegrity({ checks, filings, prices, statementsFailed, running, l
   if (running) {
     verdict = `<h3>${running.trigger === REQUEST_TRIGGER ? 'Requesting missing data' : 'An update is running'}</h3><div id="integrity-progress">${requestProgress(running)}</div>`;
   } else if (needed) {
-    const missing = [
-      prices && prices.missing && `${prices.missing.toLocaleString()} closing price${prices.missing === 1 ? '' : 's'} across ${companiesCount(prices.gaps.length)}`,
-      prices && prices.unfetched.length && `the price history of ${companiesCount(prices.unfetched.length)}`,
-      filings.missing.length && `filings for ${companiesCount(filings.missing.length)}`,
-    ].filter(Boolean);
-    verdict = `<h3>Some data is missing</h3>${missing.length ? `<ul class="jobs-failed">${missing.map((m) => `<li>${m}</li>`).join('')}</ul>` : ''}
+    verdict = `<h3>Some data is missing</h3>
       <p class="integrity-ask"><button type="button" class="primary" id="integrity-request">Request missing data</button>${prices && prices.calls ? ` <span class="hint">Uses about ${prices.calls.toLocaleString()} EODHD calls</span>` : ''}</p>`;
   } else {
-    verdict = `<h3>${allOk ? 'Everything is up to date' : 'Nothing to request'}</h3>${allOk ? '' : '<p>The checks marked below need a look.</p>'}`;
+    verdict = `<h3>${allOk ? 'Everything is up to date' : 'Nothing to request'}</h3>`;
   }
   const rows = [
     integrityRow('Filings stored', !filings.missing.length, `${filings.companies - filings.missing.length} of ${companiesCount(filings.companies)} up to date`, 'Incomplete'),
@@ -2466,22 +2626,23 @@ function renderIntegrity({ checks, filings, prices, statementsFailed, running, l
       : `${prices.pct}% of closing prices since ${escapeHtml(shortDate(prices.from))}`, 'Incomplete'));
   }
   rows.push(
-    integrityRow('Statement builds', !statementsFailed, statementsFailed ? `${statementsFailed} failed. Settings, Background jobs lists them.` : 'None failed'),
-    reachRow('FCA connection', checks.fca, filings.refreshed ? `Last refreshed ${escapeHtml(jobTime(filings.refreshed))}.` : ''),
-    reachRow('Price feed connection', checks.prices, '', 'Needs EODHD_API_KEY and the database.'),
+    integrityRow('Statement builds', !statementsFailed, 'Settings, Background jobs lists them', `${statementsFailed} failed`),
+    integrityRow('FCA connection', checks.fca.ok, escapeHtml(checks.fca.error || '')),
+    integrityRow('Price feed connection', checks.prices ? checks.prices.ok : null, checks.prices ? escapeHtml(checks.prices.error || '') : 'Needs EODHD_API_KEY and the database'),
   );
-  if (prices && prices.indexError) rows.push(integrityRow('FTSE All-Share', false, `Couldn't be updated: ${escapeHtml(prices.indexError)}`));
+  if (prices && prices.indexError) rows.push(integrityRow(ALL_SHARE, false, escapeHtml(prices.indexError)));
 
   const lists = [];
+  const section = (title, body) => `<h4>${title}</h4>${body}`;
   if (filings.missing.length) {
-    lists.push(fold('integrity-filings', `Filings to refresh (${filings.missing.length})`, `<ul class="jobs-failed">${filings.missing.map((c) => `<li>${escapeHtml(c.name)}: ${escapeHtml(c.reason)}</li>`).join('')}</ul>`));
+    lists.push(section(`Filings to refresh (${filings.missing.length})`, `<ul class="jobs-failed">${filings.missing.map((c) => `<li>${escapeHtml(c.name)}: ${escapeHtml(c.reason)}</li>`).join('')}</ul>`));
   }
   if (prices) {
     if (prices.gaps.length) {
-      lists.push(fold('integrity-prices', `Price gaps by company (${prices.gaps.length})`, `<table class="integrity-gaps"><thead><tr><th scope="col">Company</th><th scope="col">Missing</th><th scope="col">Between</th></tr></thead><tbody>${
+      lists.push(section(`Price gaps by company (${prices.gaps.length})`, `<table class="integrity-gaps"><thead><tr><th scope="col">Company</th><th scope="col">Missing</th><th scope="col">Between</th></tr></thead><tbody>${
         prices.gaps.map((g) => `<tr><td>${escapeHtml(g.name)}</td><td>${g.missing.toLocaleString()}</td><td>${escapeHtml(g.from === g.to ? shortDate(g.from) : `${shortDate(g.from)} and ${shortDate(g.to)}`)}</td></tr>`).join('')}</tbody></table>`));
     }
-    if (prices.unfetched.length) lists.push(fold('integrity-unfetched', `Price history not fetched yet (${prices.unfetched.length})`, `<p>${escapeHtml(prices.unfetched.join(', '))}</p>`));
+    if (prices.unfetched.length) lists.push(section(`Price history not fetched yet (${prices.unfetched.length})`, `<p>${escapeHtml(prices.unfetched.join(', '))}</p>`));
     const cant = [
       prices.notListed.length && `<li>Not on EODHD's London list (check the ticker): ${listNames(prices.notListed)}</li>`,
       prices.unusual.length && `<li>Matched a listing that isn't a share (check the ticker): ${listNames(prices.unusual)}</li>`,
@@ -2489,9 +2650,9 @@ function renderIntegrity({ checks, filings, prices, statementsFailed, running, l
       prices.noData.length && `<li>No prices on EODHD: ${listNames(prices.noData)}</li>`,
       prices.unavailable && `<li>${prices.unavailable.toLocaleString()} closes EODHD doesn't have, such as days a share was suspended. They count against the percentage.</li>`,
     ].filter(Boolean);
-    if (cant.length) lists.push(fold('integrity-cant', "What a request can't fix", `<ul class="jobs-failed">${cant.join('')}</ul>`));
+    if (cant.length) lists.push(section("What a request can't fix", `<ul class="jobs-failed">${cant.join('')}</ul>`));
   }
-  redraw(document.getElementById('integrity'), `<section class="verdict">${verdict}${lastRequestText(last)}</section>${rows.join('')}${lists.join('')}`);
+  redraw(document.getElementById('integrity'), `<section class="verdict">${verdict}${lastRequestText(last)}</section>${rows.join('')}${lists.length ? fold('integrity-details', 'Companies affected', lists.join('')) : ''}`);
 }
 
 // While an update runs, its progress is read from /api/refresh; the full report is read again when it ends.
@@ -2593,7 +2754,7 @@ document.getElementById('jobs-close').addEventListener('click', () => {
 
 function addKind() {
   const checked = document.querySelector('input[name="add-kind"]:checked');
-  return checked && checked.value === 'company' ? 'company' : 'trust';
+  return checked ? checked.value : 'trust';
 }
 
 function openAddCompany() {
@@ -2606,11 +2767,12 @@ function openAddCompany() {
   document.getElementById('lookup-results').innerHTML = '';
   document.getElementById('lookup-status').hidden = true;
   document.getElementById('add-company-overlay').hidden = false;
+  if (!delisted) changeDelisted();
   document.getElementById('lookup-input').focus();
 }
 
 function updateLookupPlaceholder() {
-  document.getElementById('lookup-input').placeholder = addKind() === 'company' ? 'e.g. Tesco' : 'e.g. Merchants Trust';
+  document.getElementById('lookup-input').placeholder = { company: 'e.g. Tesco', delisted: 'e.g. Dechra' }[addKind()] || 'e.g. Merchants Trust';
 }
 document.querySelector('.add-kind').addEventListener('change', updateLookupPlaceholder);
 
@@ -2666,7 +2828,7 @@ document.getElementById('lookup-results').addEventListener('click', (e) => {
   if (addCompany(btn.dataset.lei, btn.dataset.name, kind)) {
     const statusEl = document.getElementById('lookup-status');
     statusEl.hidden = false;
-    statusEl.textContent = `Added ${btn.dataset.name} to ${KINDS[kind].many}.`;
+    statusEl.textContent = kind === 'delisted' ? `Added ${btn.dataset.name}. Now ${DELISTED_NEXT}.` : `Added ${btn.dataset.name} to ${KINDS[kind].many}.`;
     btn.disabled = true;
     loadFeed();
   }
@@ -2698,7 +2860,9 @@ document.getElementById('bulk-add-btn').addEventListener('click', () => {
 });
 
 document.getElementById('edit-company-open').addEventListener('click', () => {
+  delistedShown = false;
   renderEditCompanyList();
+  changeDelisted().then(renderEditCompanyList);
   document.getElementById('watchlist-io-status').hidden = true;
   document.getElementById('edit-company-overlay').hidden = false;
 });
@@ -2707,7 +2871,7 @@ document.getElementById('edit-company-close').addEventListener('click', () => {
   document.getElementById('edit-company-overlay').hidden = true;
 });
 
-document.getElementById('edit-company-filter').addEventListener('input', renderEditCompanyList);
+document.getElementById('edit-company-filter').addEventListener('input', () => { renderEditCompanyList(); renderDelisted(); });
 
 
 document.getElementById('watchlist-export').addEventListener('click', exportWatchlist);
@@ -3293,7 +3457,6 @@ setInterval(async () => {
   // so the watchlist must be loaded first.
   await Promise.all([initWatchlist(), initSeenBackend()]);
   await adoptUrlParams();
-  if (urlViewError) console.warn(urlViewError);
   readStateFromUrl();
   const days = new URLSearchParams(window.location.search).has('days') ? state.days : 0;
   window.history.replaceState(null, '', pageHref({ ...state, days }) + window.location.hash); // drops leis, v and categories from an old link
@@ -3301,7 +3464,6 @@ setInterval(async () => {
   initSearch();
   showPage();
   loadFeed();
-  initPushControl(); // not awaited - a background enhancement
   if (!state.trust) fetchFigures([]).catch(() => {}); // shows the CSV menu item when figures are stored
 
   // A digest email's "Manage notification preferences" link lands here.

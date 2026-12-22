@@ -83,7 +83,7 @@ it('factors: a trust gets no ranks and does not change a company\'s', async () =
   const close = { A: 110, B: 120, T: 150 };
   const asked = [];
   const priceStore = {
-    enabled: true, splitsFor: async () => [], closesAround: async () => [], marketDaily: async () => new Map(),
+    enabled: true, splitsFor: async () => [], dividendsFor: async () => [], medianTraded: async () => new Map(), closesAround: async () => [], marketDaily: async () => new Map(),
     pointCloses: async (codes, dates) => { asked.push(...codes); return codes.filter((c) => close[c]).flatMap((code) => dates.map((d) => ({ code, asked: d, date: d, close: d > '2026-12-01' ? close[code] : 100, currency: 'GBX' }))); },
   };
   const run = (companies) => loadFactors(companies, { priceStore, statementsStore: { enabled: false }, tradingDay: () => null, now: new Date('2026-12-18T12:00:00Z') });

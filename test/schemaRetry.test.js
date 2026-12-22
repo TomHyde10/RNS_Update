@@ -7,7 +7,6 @@ const STORES = {
   watchlistStore: (s) => s.listCompanies(),
   seenStore: (s) => s.listSeenKeys(),
   subscriptionStore: (s) => s.listSubscriptions(),
-  pushStore: (s) => s.listPushSubscriptions(),
 };
 
 describe('store setup after a failed first try', () => {

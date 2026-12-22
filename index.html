@@ -21,6 +21,8 @@
     <a class="brand" href="/" data-nav>RNS Update</a>
     <nav aria-label="Main">
       <a href="/" data-nav data-view="companies">Companies</a>
+      <a href="/?view=screener" data-nav data-view="screener">Screener</a>
+      <a href="/?view=portfolio" data-nav data-view="portfolio">Portfolio</a>
       <a href="/?view=filings" data-nav data-view="filings">Filings</a>
       <a href="/?view=indices" data-nav data-view="indices" id="nav-indices" hidden>Indices</a>
     </nav>
@@ -32,8 +34,6 @@
       <button type="button" id="alerts-button" class="tool menu-button" aria-expanded="false" aria-controls="alerts-menu">Alerts</button>
       <div id="alerts-menu" class="menu" hidden>
         <button type="button" id="notifications-button" class="menu-item" data-closes-menu>Email digests…</button>
-        <button type="button" id="push-toggle" class="menu-item" hidden>Push notifications: off</button>
-        <a id="feed-link" class="menu-item" href="#" target="_blank" rel="noopener" data-closes-menu>RSS feed of this view</a>
       </div>
     </div>
     <div class="menu-wrap">
@@ -107,6 +107,7 @@
         <legend>Add as</legend>
         <label><input type="radio" name="add-kind" value="trust" /> Trust</label>
         <label><input type="radio" name="add-kind" value="company" /> Company</label>
+        <label id="add-kind-delisted" hidden><input type="radio" name="add-kind" value="delisted" /> De-listed</label>
       </fieldset>
       <label class="add-section" for="lookup-input">Search by name</label>
       <input id="lookup-input" type="search" placeholder="e.g. Merchants Trust" autocomplete="off" maxlength="60" />
@@ -139,9 +140,21 @@
         <h2 id="edit-company-heading">Edit companies</h2>
         <button type="button" id="edit-company-close" class="overlay-close" aria-label="Close">&times;</button>
       </div>
+      <div id="edit-company-tabs" class="seg" role="group" aria-label="Which companies" hidden>
+        <button type="button" data-list="active" aria-pressed="true">Active <span></span></button>
+        <button type="button" data-list="delisted" aria-pressed="false">De-listed <span id="delisted-count"></span></button>
+      </div>
       <input type="text" id="edit-company-filter" aria-label="Filter companies" placeholder="Filter by name, ticker or LEI…" autocomplete="off" />
-      <ul id="edit-company-list" class="edit-company-list"></ul>
-      <div class="watchlist-io">
+      <div class="edit-company-scroll">
+        <ul id="edit-company-list" class="edit-company-list"></ul>
+        <div id="delisted" hidden>
+          <label class="delisted-switch"><input type="checkbox" id="delisted-included" /> Include in factor history</label>
+          <p class="hint">They count in past ranks and sector medians up to their last trading day, and nowhere else. A change takes a minute to reach the charts.</p>
+          <p id="delisted-status" class="error" aria-live="polite" hidden></p>
+          <ul id="delisted-list" class="edit-company-list"></ul>
+        </div>
+      </div>
+      <div id="watchlist-io" class="watchlist-io">
         <button type="button" id="watchlist-export">Export list</button>
         <button type="button" id="watchlist-import-btn">Import list</button>
         <input type="file" id="watchlist-import-file" accept="application/json" hidden />
@@ -164,6 +177,7 @@
           <input type="email" id="notifications-new-email" placeholder="Add an email address…" autocomplete="off" />
           <button type="button" id="notifications-email-add">Add</button>
         </div>
+        <p class="hint">Every digest that isn't paused also covers the companies in your saved portfolio: their annual and half-year results, and any that can no longer be held.</p>
         <p id="notifications-status" class="hint" hidden></p>
 
         <ul id="notifications-email-list" class="notifications-email-list"></ul>
@@ -193,6 +207,7 @@
   </div>
 
   <script src="chart.js"></script>
+  <script src="score.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

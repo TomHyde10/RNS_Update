@@ -198,12 +198,13 @@ describe('rebuildTargets', () => {
         { lei: 'A', filing_url: 'a-v1.zip', kind: 'annual', period_end: '2023-12-31', filed: '2024-03-01', builder_version: 1 },
         { lei: 'B', filing_url: 'b-v1.zip', builder_version: 1 },
         { lei: 'A', filing_url: 'a-v3.zip', builder_version: 3 },
+        { lei: 'A', filing_url: 'a-big.zip', builder_version: 3, error: 'The ESEF package is too large to read.' }, // now read in parts
       ],
       outdated: [{ lei: 'A', filing_url: 'a-old.zip', period_end: '2024-12-31' }, { lei: 'A', filing_url: 'a-tried.zip', period_end: '2022-12-31' }, { lei: 'GONE', filing_url: 'gone-old.zip', period_end: '2024-12-31' }],
       failedNow: new Set(['a-tried.zip', 'a-v3.zip']),
       version: 3,
     });
-    assert.deepEqual(targets.map((t) => t.url), ['a-v1.zip', 'a-old.zip']);
+    assert.deepEqual(targets.map((t) => t.url), ['a-v1.zip', 'a-big.zip', 'a-old.zip']);
   });
 });
 

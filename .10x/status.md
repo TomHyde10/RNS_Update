@@ -1,6 +1,8 @@
 # Project status
 
-**Phase:** Background jobs and Data integrity windows laid out again: ADR-043, merged to main; deploy to be confirmed.
+**The plan is now [`ROADMAP.md`](../ROADMAP.md).** This file is the history of work up to 2026-12-22.
+
+**Phase:** ROADMAP Phases 1 to 3 done and checked live (ADR-048, ADR-050, ADR-051). Phase 4 done (ADR-052: portfolio), first one saved by the owner 2026-12-22 18:41 UTC. Phase 5 live (ADR-053: track record, digest alerts), with the FTAL fund in place of the FTSE All-Share, which EODHD lacks (ADR-054); live and checked 2026-12-22 18:50 UTC (341 betas). Closes given in pounds are put back into pence (ADR-055); live check on LIVE to do with Stage 6 (ADR-056: four features removed, README cut), merged 2026-12-22. Stage 7 merged 2026-12-22 (ADR-057: growth, value, momentum and accruals, dividends, directors' dealings); live check to do: dividends of five companies. Stage 9 merged 2026-12-22 (ADR-058: monthly portfolio, purchase checks, old rules kept on paper); Stage 8 waits for the owner to agree the cost. Stages 6 to 10 planned in ROADMAP.md 4b: a UK version of the SmartGARP process, one release each.
 **Last updated:** 2026-12-22
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -24,6 +26,19 @@ Remove the tag once the user confirms or corrects each one.
 - [x] Background jobs and Data integrity: state first, details folded, closing prices section removed
 - [x] User approved; merged to main 2026-12-22
 - [ ] Deploy
+
+## Factor history (2026-12-22, ADR-046)
+- [x] Month-end history charts on Valuation and Factors; half-year reports used in today's figures too
+- [x] User approved the push to main
+- [ ] Deploy; first run reads about 2,200 half-year reports (roughly an hour)
+- [ ] User checks a few half-year based figures
+- [x] De-listed companies: see below (ADR-049)
+
+## De-listed companies (2026-12-22, ADR-049)
+- [x] Design approved; 122 drafted (`config/delisted.js`), own list in Edit companies, main switch (off to start) and a tick each
+- [x] Prices by EODHD's de-listed list with a date check; reports by the nightly build; cut off at the last trading day
+- [ ] Pushed 2026-12-22; deploy; first run about 240 EODHD calls and 350 or so annual reports
+- [ ] User checks the list, and which have no prices, then switches it on
 
 ## Valuation (2026-12-22, ADR-042)
 - [x] Valuation tab; the Value rank is P/B alone; multiples beside sector medians

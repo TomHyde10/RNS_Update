@@ -59,10 +59,11 @@ it('load() finds a statement\'s publication date by its link, so a later split r
     });
     const pe = async (splitDate) => (await load([{ lei: LEI, kind: 'company', code: 'SPL' }], {
       statementsStore, tradingDay: () => null,
-      cacheStore: { latestResults: async () => new Map(), filedDates: cacheStore.filedDates },
+      cacheStore: { latestResults: async () => new Map(), filedDates: cacheStore.filedDates, redemptions: async () => new Set() },
       priceStore: {
-        enabled: true, closesAround: async () => [], marketDaily: async () => new Map(),
+        enabled: true, medianTraded: async () => new Map(), closesAround: async () => [], marketDaily: async () => new Map(),
         pointCloses: async (codes, dates) => (codes[0] === 'SPL' ? dates.map((asked) => ({ code: 'SPL', asked, date: '2026-12-18', close: 160, currency: 'GBX' })) : []),
+        dividendsFor: async () => [],
         splitsFor: async () => [{ code: 'SPL', date: splitDate, ratio: 10 }],
       },
     }))[0].metrics.pe;

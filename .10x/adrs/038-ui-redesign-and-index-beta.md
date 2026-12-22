@@ -1,6 +1,7 @@
 # ADR-038: Company-centred pages, and beta against the FTSE All-Share
 
 **Status:** Accepted
+**Note:** the index is replaced by a tracker fund, ADR-054
 **Date:** 2026-12-22
 **Feature:** ui-redesign
 **Author:** 10x-Team (Architect + Staff Engineer)

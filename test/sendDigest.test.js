@@ -4,9 +4,9 @@
 // themselves make real network/email calls and are intentionally not unit
 // tested here - see test/subscriptionsApi.test.js for how the request
 // pipeline around them is covered without a live network dependency.
-const { describe, it, afterEach } = require('node:test');
+const { describe, it, before, after, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { digestWindowStart, filterDigestReports, buildDigestHtml, digestSendAllowed, isEmptyDigestThrottled, restrictToImmediateCategories, IMMEDIATE_CATEGORIES } = require('../lib/sendDigest');
+const { withHoldings, digestWindowStart, filterDigestReports, buildDigestHtml, digestSendAllowed, isEmptyDigestThrottled, restrictToImmediateCategories, IMMEDIATE_CATEGORIES } = require('../lib/sendDigest');
 
 describe('digestWindowStart', () => {
   it('covers the last 24h for a never-sent "daily" subscription', () => {
@@ -31,6 +31,46 @@ describe('digestWindowStart', () => {
     const now = new Date('2026-01-02T12:00:00Z');
     const since = digestWindowStart({ scheduleType: 'daily', lastSentAt: '2026-01-02T09:00:00Z' }, now);
     assert.equal(since.toISOString(), '2026-01-02T09:00:00.000Z');
+  });
+});
+
+// A real send with everything outside replaced: Resend, the filings and how far they are complete.
+describe('a digest with a saved portfolio (ADR-053)', () => {
+  const mail = [];
+  let digest;
+  const paths = ['resend', '../lib/fetchReports', '../lib/sendDigest'].map((p) => require.resolve(p));
+  const kept = paths.map((p) => require.cache[p]);
+  const env = { ...process.env };
+  const HELD = [{ lei: 'L1', name: 'Held <One>', problem: null }, { lei: 'L2', name: 'Held Two', problem: 'No longer eligible: Thinly traded' }];
+  const sub = (over) => ({ email: 'a@example.com', scheduleType: 'immediate', prefs: {}, lastSentAt: new Date(Date.now() - 3600e3).toISOString(), ...over });
+  let reports = [];
+  before(() => {
+    Object.assign(process.env, { RESEND_API_KEY: 'x', NOTIFY_EMAIL_FROM: 'app@example.com', NOTIFY_EMAIL_TO: 'a@example.com' });
+    const real = require('../lib/fetchReports');
+    const put = (p, exports) => { require.cache[p] = { id: p, filename: p, loaded: true, exports }; };
+    put(paths[0], { Resend: class { constructor() { this.emails = { send: async (m) => { mail.push(m); return {}; } }; } } });
+    put(paths[1], { ...real, fetchReports: async () => ({ status: 200, body: { reports } }), coveredUntil: async (leis, now) => now });
+    delete require.cache[paths[2]];
+    digest = require('../lib/sendDigest');
+  });
+  after(() => { paths.forEach((p, i) => { if (kept[i]) require.cache[p] = kept[i]; else delete require.cache[p]; }); process.env = env; });
+
+  it('reports a holding that becomes ineligible once', async () => {
+    const first = await digest.sendDigestForSubscription(sub(), HELD);
+    assert.deepEqual([first.sent, first.told], [true, ['L2']]);
+    assert.equal(mail[0].subject, 'RNS Update: 1 holding no longer eligible');
+    assert.match(mail[0].html, /Held Two<\/strong>: No longer eligible: Thinly traded/);
+    assert.equal((await digest.sendDigestForSubscription(sub({ ineligibleTold: ['L2'] }), HELD)).sent, false);
+    assert.equal((await digest.sendDigestForSubscription(sub(), null)).sent, false, 'unknown: nothing to report');
+  });
+
+  it('includes a holding’s results that the subscription doesn’t follow, and not its other filings', async () => {
+    const at = new Date(Date.now() - 60e3).toISOString();
+    reports = [{ lei: 'L1', title: 'Results', category: 'Annual Financial Report', publishedAt: at }, { lei: 'L1', title: 'Buyback', category: 'Transaction in Own Shares', publishedAt: at }];
+    const r = await digest.sendDigestForSubscription(sub({ ineligibleTold: ['L2'] }), [{ ...HELD[0] }, { ...HELD[1], problem: null }]);
+    assert.deepEqual([r.count, r.told, mail.at(-1).subject], [1, [], 'RNS Update: 1 new report'], 'L2 has recovered, so it would be reported again');
+    assert.match(mail.at(-1).html, /Held &lt;One&gt;/);
+    assert.deepEqual(withHoldings({ L1: { name: 'Mine', categories: ['Dividend Declaration'] } }, HELD).L1, { name: 'Mine', categories: ['Dividend Declaration', ...IMMEDIATE_CATEGORIES] });
   });
 });
 
