@@ -147,6 +147,12 @@ describe('lib/factors.js ranks', () => {
     assert.deepEqual([rows.A.ranks.momentum, rows.B.ranks.momentum, rows.B.metric_ranks.return_6m], [50, undefined, 100]);
   });
 
+  it('gives no accruals score on directors’ dealings alone (ADR-060)', () => {
+    const lines = new Map([['A', [{ lei: 'A', filing_url: 'u', period_end: '2026-06-30', statement: 'balance', columns: [{ period_end: '2026-06-30' }], currency: 'GBP', scale: 1e6, line: { concept: 'ifrs-full:Equity', label: 'Equity', values: [100] } }]]]);
+    const [r] = compute({ companies: [{ lei: 'A', sector: 'Financials' }], lines, prices: new Map([['A', { latest: { date: '2026-12-18', close: 100, currency: 'GBX' }, splits: [] }]]), screen: () => ({ count: { shares: 1e9, exact: true, filed: '2026-12-01' }, bought: 1000, today: '2026-12-18' }) });
+    assert.deepEqual([r.metric_ranks.director_buying !== undefined, r.ranks.accruals], [true, undefined]);
+  });
+
   it('averages ties', () => {
     const p = percentiles([{ key: 'a', v: 1 }, { key: 'b', v: 1 }, { key: 'c', v: 2 }]);
     assert.deepEqual([...p.values()], [25, 25, 100]);

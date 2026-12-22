@@ -47,7 +47,7 @@ describe('lib/portfolio.js', () => {
 
   it('sells one that becomes ineligible or disappears, at its last price', () => {
     const p = rebalance({ rows: market(80, { 2: { place: null, issues: ['Market value under £100m'] }, 3: { place: null } }).filter((r) => r.lei !== lei(4)), held: held(...range(1, 25)) });
-    assert.deepEqual([why(p, 2), why(p, 3), why(p, 4)], ['No longer eligible: Market value under £100m', 'No longer has all four ranks', 'No longer followed']);
+    assert.deepEqual([why(p, 2), why(p, 3), why(p, 4)], ['No longer eligible: Market value under £100m', 'No longer has the ranks it needs', 'No longer followed']);
     assert.equal(p.trades.find((t) => t.lei === lei(4)).value, 4000);
     assert.equal(p.holdings.length, 25);
   });
@@ -108,7 +108,7 @@ describe('lib/portfolio.js', () => {
   });
 
   it('says why a company can’t be held', () => {
-    assert.deepEqual([ineligible(), ineligible({ issues: ['Thinly traded'] }), ineligible({ issues: [], place: null }), ineligible({ issues: [], place: 90 })], ['No longer followed', 'No longer eligible: Thinly traded', 'No longer has all four ranks', null]);
+    assert.deepEqual([ineligible(), ineligible({ issues: ['Thinly traded'] }), ineligible({ issues: [], place: null }), ineligible({ issues: [], place: 90 })], ['No longer followed', 'No longer eligible: Thinly traded', 'No longer has the ranks it needs', null]);
   });
 
   it('knows its quarters', () => {

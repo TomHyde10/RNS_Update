@@ -257,11 +257,10 @@ changing forecasts. That is weaker, and the page must not call it estimate revis
       eight are above 80, average 56. With four more from an undated autumn list (hl.co.uk): NatWest 88, HSBC 51, Lloyds 42, Barclays 29.
       Of the 60 largest companies the fund's average 55 and the rest 41: the right direction, but one time in
       fourteen by chance. The agreement is in value (66 against 32); there is none in growth or momentum.
-- [ ] **10.2a** Decide: leave accruals out where it rests on directors' dealings alone (63 Financials and Real Estate companies).
-      It is a quarter of their score, and it ranks large companies low (38 on average against 53). Without it the twelve average
-      67, but this was seen after the comparison, so the comparison can't also prove it. It changes 9 of the top 29, and
-      Financials there go from 10 to 14.
-- [ ] **10.2b** Glencore's half-year report and Lion Finance's share count aren't read; both are filed. Find how many others are like them.
+- [x] **10.2a** Accruals left out where it rested on directors' dealings alone: 63 Financials and Real Estate companies (ADR-060).
+- [x] **10.2b** Lion Finance and TBC Bank report in lari, for which there was no exchange rate: added (ADR-060). Check live that EODHD has it.
+- [ ] **10.2c** Glencore's half-year announcement has only highlights; the statements are in a PDF elsewhere. 48 companies are still
+      on accounts to December 2025, 42 of them scored. Find how many are like Glencore, whose profit has since risen by over $5bn.
 - [ ] **10.3** Value's moving weight, by a fixed rule from how far apart cheap and dear shares are.
 - [ ] **10.4** Macro, sentiment, ESG: each only if a sound source is found. They need surveys, judgement or paid scores, so the
       default is to leave them out and say so.

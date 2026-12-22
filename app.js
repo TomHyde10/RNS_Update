@@ -1985,7 +1985,7 @@ function renderFactors(company) {
     const got = measures.filter(([m]) => r.metrics[m] != null);
     return got.length ? `<tr class="total"><th scope="row">${label}</th><td></td><td class="lfc">${rankCell(company, factor, r)}</td></tr>${got.map(([m, name]) => `<tr><th scope="row">${name}</th><td>${measureText(m, r.metrics[m])}</td><td class="lfc">${plainRank((r.metric_ranks || {})[m])}</td></tr>`).join('')}` : '';
   }).join('')}</tbody></table>
-    <p class="note">Ranks compare every company, whatever its sector, and run from 0 to 100; 100 is the best. Each score is the average of its measures, ranked again. For accruals, less is better: profit that is already cash is safer. Returns include dividends. ${reportLine(dates, FACTOR_MEASURES.flatMap(([, , list]) => list))}${dates.price ? ` Close on ${escapeHtml(shortDate(dates.price))}.` : ''}</p>
+    <p class="note">Ranks compare every company, whatever its sector, and run from 0 to 100; 100 is the best. Each score is the average of its measures, ranked again. For accruals, less is better: profit that is already cash is safer. Where that can’t be measured, as for Financials and Real Estate, there is no accruals score and the combined score rests on the other three. Returns include dividends. ${reportLine(dates, FACTOR_MEASURES.flatMap(([, , list]) => list))}${dates.price ? ` Close on ${escapeHtml(shortDate(dates.price))}.` : ''}</p>
     ${beta ? `<h2 class="sec">Beta against the <a class="gl" ${navLink({ view: 'indices' })}>${ALL_SHARE}</a></h2><dl class="kf" id="beta"><div><dt>Beta</dt><dd>${beta.raw.toFixed(2)}</dd></div><div><dt>Adjusted beta</dt><dd>${beta.adjusted.toFixed(2)}</dd></div><div><dt>Explained by index</dt><dd>${Math.round(beta.explained * 100)}%</dd></div></dl>${beta.explained < 0.2 ? `<p class="note">${ROUGH_BETA}</p>` : ''}` : ''}`);
 }
 
@@ -1994,7 +1994,7 @@ function renderFactors(company) {
 const SCREEN_SIZES = [['', 'Any size'], ['250', 'Over £250m'], ['1000', 'Over £1bn'], ['5000', 'Over £5bn']]; // £m
 const SCREEN_MINIMUMS = ['', '20', '30', '40', '50'];
 const MAX_WEIGHT = 4;
-const NO_RANK = { growth: 'No growth score: too few figures in its reports', value: 'No value score: too few figures in its reports', momentum: 'No momentum score: too short a price history', accruals: 'No accruals score: no cash flow or directors’ dealings the app can read' };
+const NO_RANK = { growth: 'No growth score: too few figures in its reports', value: 'No value score: too few figures in its reports', momentum: 'No momentum score: too short a price history', accruals: 'No accruals score: no cash flow to compare its profit with' };
 const pounds = (v) => (v == null ? DASH : v >= 1e9 ? `£${(v / 1e9).toFixed(1)}bn` : `£${Math.round(v / 1e6)}m`);
 const SCREEN_COLUMNS = {
   place: { label: 'No.', lg: true, value: (c) => c.place, cell: (c) => `<span class="none">${c.place}</span>` },
@@ -2038,8 +2038,8 @@ function screenRows() {
   const scored = all.filter((c) => c.place);
   return {
     scored,
-    shown: scored.filter((c) => inSector(c) && (!size || c.r.market_value_gbp >= size * 1e6) && (!min || used.every((f) => c.r.ranks[f] >= min))),
-    excluded: all.filter((c) => !c.place && inSector(c)).map((c) => Object.assign(c, { why: c.r.issues && c.r.issues.length ? c.r.issues.join('. ') : used.filter((f) => c.r.ranks[f] == null).map((f) => NO_RANK[f]).join('. ') })),
+    shown: scored.filter((c) => inSector(c) && (!size || c.r.market_value_gbp >= size * 1e6) && (!min || used.every((f) => c.r.ranks[f] == null || c.r.ranks[f] >= min))),
+    excluded: all.filter((c) => !c.place && inSector(c)).map((c) => Object.assign(c, { why: c.r.issues && c.r.issues.length ? c.r.issues.join('. ') : used.filter((f) => c.r.ranks[f] == null && (f !== 'accruals' || used.length === 1)).map((f) => NO_RANK[f]).join('. ') })),
   };
 }
 const sortedScreen = (rows) => { const { key, dir } = screenSort(state.screen.sort); return sortRows(rows, SCREEN_COLUMNS[key], dir); };

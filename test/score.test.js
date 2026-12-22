@@ -18,6 +18,11 @@ describe('score.js', () => {
     assert.deepEqual(order(rows, { value: 0 }), ['1 A 100', '2 B 0']);
     assert.deepEqual(order(rows, { value: 0, growth: 0, momentum: 0, accruals: 0 }), []);
   });
+  it('averages the other three where there is no accruals rank, as for a bank (ADR-060)', () => {
+    const rows = [row('BANK', 60, 60, 60, undefined), row('A', 60, 60, 60, 90), row('B', 60, 60, 60, 20)];
+    assert.deepEqual(order(rows), ['1 A 100', '2 BANK 50', '3 B 0']);
+    assert.deepEqual(order(rows, { value: 0, growth: 0, momentum: 0 }), ['1 A 100', '2 B 0'], 'nothing to score it on');
+  });
   it('weighs the factors, and settles ties the same way whatever order the rows come in', () => {
     const rows = [row('A', 90, 10, 50, 50), row('B', 50, 50, 50, 50), row('C', 10, 90, 50, 50)];
     assert.deepEqual(order(rows).map((x) => x[2]), ['B', 'A', 'C'], 'the one with no very weak rank, then by LEI');

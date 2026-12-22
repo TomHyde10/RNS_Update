@@ -668,7 +668,7 @@ describe('frontend (browser)', () => {
     const companies = [
       row(TESCO, 'Tesco', { value: 90, accruals: 30, momentum: 60, growth: 60 }, { sector: 'Consumer Staples' }),
       row(ED, 'Greggs', all(70), { market_value_gbp: 3e8, metrics: { pb: 4, pe: null } }),
-      row('213800J4UVB5OWG8VX82', '=Bad <b>', all(40), { metrics: { pb: 0.5 } }),
+      row('213800J4UVB5OWG8VX82', '=Bad <b>', { ...all(40), accruals: undefined }, { metrics: { pb: 0.5 } }),
       row('213800J2J3TOOI176M73', 'NoGrowth', { value: 9, accruals: 9, momentum: 9 }),
       row('213800LBQA1Y9L22JB70', 'Tiny', all(99), { eligible: false, issues: ['Market value under £100m'] }),
       row(FE, '', {}, { kind: 'trust', eligible: undefined }),
@@ -704,6 +704,8 @@ describe('frontend (browser)', () => {
       await p.click('[data-f="screen-reset"]');
       await p.selectOption('[data-f="screen-min"]', { label: 'Every rank 50 or more' });
       assert.deepEqual(await names(), ['Greggs']);
+      await p.selectOption('[data-f="screen-min"]', { label: 'Every rank 40 or more' });
+      assert.deepEqual(await names(), ['Greggs', '=Bad <b>'], 'having no accruals rank isn’t a low one (ADR-060)');
       await p.click('[data-f="screen-show"]');
       assert.deepEqual(await p.$$eval('.left-out tbody tr', (tr) => tr.map((r) => [r.querySelector('.nm').textContent, r.lastElementChild.textContent])), [['NoGrowth', 'No growth score: too few figures in its reports'], ['Tiny', 'Market value under £100m']]);
       await p.goto(`${BASE}/?view=screener&weights=0,0,0,0&sort=constructor&sector=x`);

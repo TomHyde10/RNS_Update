@@ -71,10 +71,12 @@ being best. A factor is the average of its figures' ranks, ranked again (ADR-057
 | Accruals | (Profit less cash from operations) / total assets, lower being better; shares directors bought less sold in the market over six months / shares in issue |
 
 - **Left out where they mean little**: for Financials, anything on assets, cash flow or enterprise value; for Real Estate,
-  profit less cash (revaluations). A factor needs two figures, accruals one.
+  profit less cash (revaluations). A factor needs two figures; accruals needs profit less cash,
+  so those two sectors have no accruals rank (ADR-060).
 - **Cash from operations** is after rent, which IFRS 16 counts as repaying a debt.
 - **Directors' dealings** are read from their notices. Share plans, awards, options and sales to pay tax don't count.
-- **Score**: the average of growth, value, momentum and accruals. All four are needed (ADR-051).
+- **Score**: the average of growth, value, momentum and accruals. Growth, value and momentum are needed (ADR-051); without
+  accruals it is the average of those three.
 - **Eligible**: accounts under 18 months old and readable, a price in the last 10 days, a known share count, no compulsory
   redemption, at least £100m market value and £250,000 traded on a middling day (ADR-048). The page says what failed.
 - **Earnings** are as reported in the tagged annual report, brought up to the latest twelve months from the half-year
