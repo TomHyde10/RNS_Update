@@ -74,7 +74,7 @@ and hold a database connection pool for the shared watchlist, shared
 
 ## Using the app
 
-Three sections sit in the top bar (`.10x/adrs/038-ui-redesign-and-index-beta.md`): **Companies**, **Screener**, **Filings** and
+Four sections sit in the top bar (`.10x/adrs/038-ui-redesign-and-index-beta.md`): **Companies**, **Screener**, **Filings** and
 **Indices**, with search and two menus beside them. On a phone each page is one column and the list on the left
 becomes a menu.
 

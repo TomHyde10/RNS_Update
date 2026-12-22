@@ -56,6 +56,7 @@ Defaults, so work doesn't stop to ask. The owner can change any of them here.
 | Size and trading | Market value at least £100m; median daily trading over 60 days at least £250,000 |
 | Factors | Value, quality, momentum, growth: 25% each, ranked within sector |
 | Value | P/B only, as decided in ADR-042 |
+| Loss-making companies | Stay in the ranking; their growth rank may rest on sales alone |
 | Earnings momentum | Shown, but outside the combined score |
 | Portfolio | Long only, 25 holdings, equal weight, at most 6 from one sector |
 | Rebalance | Quarterly. A holding stays until it falls out of the top 50, to limit trading |

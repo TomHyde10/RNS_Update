@@ -20,7 +20,7 @@ Each company had separate factor ranks, with nothing putting them together or li
 ## Consequences
 - The first top 25 was read against the companies' accounts: every figure matched.
 - A company with losses in both years has no EPS growth, so its growth rank rests on sales alone. This lifts Ocado and
-  Vodafone into the first top 25. Left as it is for the owner to decide.
+  Vodafone into the first top 25. The owner chose to keep loss-makers in (22 December 2026).
 - 14 eligible companies have no EPS because it isn't on their income statement (Persimmon): the same applies.
 - Growth from a tiny base ranks at the top (Funding Circle: 0.1p to 14.6p).
 - Past months have no score yet; Phase 5 needs one.
