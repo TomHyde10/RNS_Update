@@ -118,6 +118,9 @@ Every filing from your enabled companies over the chosen period (24 hours to 5 y
 and grouped by day, 300 at a time. The types on the left, the group and the search all work without a new request. A
 few type names were guessed rather than seen; one that never matches just leaves those filings in Other.
 
+The first menu switches between **UK filings** and **EU filings** (French and Dutch annual and half-year reports, one year
+by default); the two are never mixed. A European company's own page shows its filings as usual.
+
 **Routine filings** (Transaction in Own Shares, Total Voting Rights, Director/PDMR Shareholding) are left out
 everywhere and don't count as new. Tick **Show routine filings** to see them (remembered in this browser as
 `rns-show-routine`).
@@ -168,7 +171,7 @@ what it already stores (no extra data plan):
 
 The URL keeps the current page in readable params: `view` (`filings` or
 `indices`; left out for Companies), `group`, `trust` (an LEI: a company's
-page) with `tab`, `type`, `days` and `q`, so bookmarks, new tabs and Back all
+page) with `tab`, `market` (`eu`, on Filings), `type`, `days` and `q`, so bookmarks, new tabs and Back all
 work. Links from before the redesign still open: `trust=`, and `type`, `days`
 or `q` alone, which open Filings. Older links carrying
 `leis`/`days`/`categories` or an encrypted `v` token add their companies to
