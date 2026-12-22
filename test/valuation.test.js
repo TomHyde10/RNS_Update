@@ -118,10 +118,10 @@ describe('statementsStore.valuationLines', { skip: !process.env.TEST_DATABASE_UR
   let store;
   before(() => { process.env.DATABASE_URL = process.env.TEST_DATABASE_URL; store = require('../lib/statementsStore'); });
   after(async () => { const pool = require('../lib/db').getPool(); await pool.query("DELETE FROM reported_statements WHERE lei = 'VALUATIONTEST0000001'"); await pool.end(); });
-  it('reads the latest annual ESEF report only, matching tag or label', async () => {
+  it('reads the latest annual report only, matching tag or label', async () => {
     await store.ensureSchema();
     const { rows: cols } = await require('../lib/db').getPool().query("SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns WHERE table_name = 'reported_statements'");
-    const fill = (pe, value) => ({ lei: 'VALUATIONTEST0000001', filing_url: `https://x/${pe}`, period_end: pe, period_type: 'annual', source: 'esef', currency: 'GBP', scale: 1000000, statements: JSON.stringify({ balance: { columns: [{ period_end: pe }], lines: [{ label: 'Bank loans', concept: 'x:Item', values: [value] }, { label: 'Inventories', concept: 'ifrs-full:Inventories', values: [1] }] } }) });
+    const fill = (pe, value) => ({ lei: 'VALUATIONTEST0000001', filing_url: `https://x/${pe}`, period_end: pe, period_type: 'annual', source: 'claude', currency: 'GBP', scale: 1000000, statements: JSON.stringify({ balance: { columns: [{ period_end: pe }], lines: [{ label: 'Bank loans', concept: 'x:Item', values: [value] }, { label: 'Inventories', concept: 'ifrs-full:Inventories', values: [1] }] } }) });
     for (const row of [fill('2024-12-31', 5), fill('2025-12-31', 7)]) {
       for (const c of cols) if (!(c.column_name in row) && c.is_nullable === 'NO' && !c.column_default) row[c.column_name] = /int|numeric/.test(c.data_type) ? 0 : /json/.test(c.data_type) ? '{}' : /time|date/.test(c.data_type) ? '2026-01-01' : '';
       const keys = Object.keys(row);

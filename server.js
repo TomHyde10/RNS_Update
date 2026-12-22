@@ -44,7 +44,6 @@ const portfolioChecks = require('./lib/portfolioChecks');
 const shareCounts = require('./lib/shareCount');
 const directorDeals = require('./lib/directorDeals');
 const market = require('./lib/market');
-const { BUILDER_VERSION, isEsefUrl } = require('./lib/esef');
 
 const PORT = process.env.PORT || 3000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -341,17 +340,13 @@ async function handleRequest(req, res) {
     return;
   }
 
-  // Progress of the ESEF statement builds (ADR-027), for the menu's "Statement builds" panel.
+  // The background jobs (ADR-027), for the menu's panel: the FCA refresh, and the reports waiting for Claude (ADR-062).
   if (parsed.pathname === '/api/jobs' && req.method === 'GET') {
-    const { running, last, paused } = backgroundJobs.esefStatus;
-    const { failed, outdated } = await jobsDetails();
+    const { running, last, paused } = backgroundJobs.planStatus;
     sendJson(req, res, 200, {
       refresh: refreshState(),
-      enabled: Boolean(statementsStore.enabled && esefSchedule),
-      esef: {
-        running, last, failed, paused, next: esefSchedule && esefSchedule.next,
-        builder: { version: BUILDER_VERSION, outdated: outdated.length, oldest: outdated.length ? Math.min(...outdated.map((r) => r.builder_version)) : null },
-      },
+      enabled: Boolean(statementsStore.enabled && nightSchedule),
+      reports: { running, last, paused, next: nightSchedule && nightSchedule.next, waiting: await reportsWaiting() },
     });
     return;
   }
@@ -359,9 +354,9 @@ async function handleRequest(req, res) {
   // The Data integrity window (ADR-040): live checks, what is stored and what is missing.
   if (parsed.pathname === '/api/integrity' && req.method === 'GET') {
     try {
-      const [report, checks, { failed }] = await Promise.all([integrityReport(), integrity.checks(watchlist), jobsDetails()]);
+      const [report, checks, waiting] = await Promise.all([integrityReport(), integrity.checks(watchlist), reportsWaiting()]);
       const { leis, ...shown } = report;
-      sendJson(req, res, 200, { ...shown, checks, statementsFailed: failed.length, running: refreshState().running, last: lastRequest });
+      sendJson(req, res, 200, { ...shown, checks, reportsWaiting: waiting.annual.length, running: refreshState().running, last: lastRequest });
     } catch (err) {
       console.error('Data integrity failed:', err.message || err);
       sendJson(req, res, 502, { error: "Couldn't read the stored data." });
@@ -380,43 +375,15 @@ async function handleRequest(req, res) {
     return;
   }
 
-  // Pause or resume the ESEF builds (ADR-028): { action: 'pause' | 'resume' }.
-  if (parsed.pathname === '/api/jobs/esef' && req.method === 'POST') {
+  // Pause or resume the night's reading (ADR-028): { action: 'pause' | 'resume' }.
+  if (parsed.pathname === '/api/jobs/pause' && req.method === 'POST') {
     readJsonBody(req, res, async (body) => {
-      jobsCache = null; // the panel shows the outcome straight away
-      if (!statementsStore.enabled || !esefSchedule || !buildNight) { sendJson(req, res, 503, { error: 'Statement builds need the database (DATABASE_URL).' }); return; }
+      if (!statementsStore.enabled || !nightSchedule) { sendJson(req, res, 503, { error: 'This needs the database (DATABASE_URL).' }); return; }
+      if (body.action !== 'pause' && body.action !== 'resume') { sendJson(req, res, 400, { error: 'action must be pause or resume.' }); return; }
       // Saved, so a restart keeps the pause (the startup run reads it back before it starts).
-      if (body.action === 'pause') { backgroundJobs.pauseEsef(); await buildLogStore.setPaused(true); }
-      else if (body.action === 'resume') { backgroundJobs.resumeEsef(); await buildLogStore.setPaused(false); }
-      else if (body.action === 'retry-failed' || body.action === 'rebuild-outdated') {
-        // ADR-030: build exactly the filings concerned now, straight from the log and the saved rows (not via each
-        // company's plan, which may no longer pick them). Refused while a run is going.
-        const retry = body.action === 'retry-failed';
-        const failed = await buildLogStore.listLog({ status: 'failed' });
-        const outdated = retry ? [] : await statementsStore.outdated(BUILDER_VERSION);
-        const targets = [
-          ...failed.filter((r) => retry || (r.builder_version || 0) < BUILDER_VERSION),
-          ...outdated.map((r) => ({ ...r, kind: 'annual', filed: null })),
-        ].map((r) => ({ lei: r.lei, url: r.filing_url, kind: r.kind, period_end: r.period_end, filed: r.filed }));
-        const all = watchlistStore.enabled ? await watchlistStore.listCompanies() : watchlist;
-        const names = Object.fromEntries([...(await delistedStore.list()).companies, ...all].map((c) => [c.lei, c.name || c.lei]));
-        // Checked after the awaits and started in the same tick, so no other run can slip in between.
-        if (backgroundJobs.esefStatus.running) { sendJson(req, res, 409, { error: 'A build is running; try again when it has finished.' }); return; }
-        if (targets.length) {
-          const urls = targets.map((t) => t.url);
-          runEsef(retry ? 'retry' : 'rebuild', {
-            targets,
-            names,
-            before: async () => {
-              for (const u of urls) backgroundJobs.failedFilings.delete(u);
-              await buildLogStore.clearFailed({ urls });
-            },
-          }).catch((err) => console.error('ESEF build failed:', err.message || err));
-        }
-        sendJson(req, res, 202, { started: targets.length > 0, companies: new Set(targets.map((t) => t.lei)).size, filings: targets.length });
-        return;
-      } else { sendJson(req, res, 400, { error: 'action must be pause, resume, retry-failed or rebuild-outdated.' }); return; }
-      sendJson(req, res, 200, { paused: backgroundJobs.esefStatus.paused });
+      if (body.action === 'pause') backgroundJobs.pauseReading(); else backgroundJobs.resumeReading();
+      await buildLogStore.setPaused(body.action === 'pause');
+      sendJson(req, res, 200, { paused: backgroundJobs.planStatus.paused });
     });
     return;
   }
@@ -900,9 +867,9 @@ function startDigestTimer() {
   tick();
 }
 
-// ADR-031: the FCA filing refresh at startup and 07:15 and 13:15 UK on weekdays; ESEF statements built at startup
-// and 02:30 UK. BACKGROUND_JOBS=0 turns both off; they never run under node --test (NODE_TEST_CONTEXT).
-let esefSchedule = null;
+// ADR-031: the FCA filing refresh at startup and 07:15 and 13:15 UK on weekdays; the reports
+// still to be read, and what the server reads itself, at startup and 02:30 UK. BACKGROUND_JOBS=0 turns both off; they never run under node --test (NODE_TEST_CONTEXT).
+let nightSchedule = null;
 let refreshSchedule = null;
 const allCompanies = async () => (watchlistStore.enabled ? watchlistStore.listCompanies() : watchlist);
 // A redeploy shortly after a refresh skips the companies fetched within the hour (they'd only be re-asked for nothing).
@@ -919,7 +886,7 @@ async function refreshFilings(trigger) {
   const r = await backgroundJobs.refreshAll({ leis, refreshCompany, trigger });
   if (!r) return;
   console.log(`FCA refresh (${trigger}): ${r.companies} companies, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
-  // Not awaited: the splash still covers it (refreshState), but digests and the startup builds don't wait on EODHD.
+  // Not awaited: the splash still covers it (refreshState), but digests and the startup reading don't wait on EODHD.
   updatePrices(trigger, codes);
   await runDueDigests({ immediate: true });
 }
@@ -1057,32 +1024,28 @@ function refreshState() {
     || (p && { step: 'prices', trigger: p.trigger, started: p.started, companies: p.total, done: p.done, failed: p.errors.length });
   return { ...backgroundJobs.refreshStatus, running, next: refreshSchedule ? refreshSchedule.next : null };
 }
-// The panel polls every 3 seconds; the build log and outdated statements change only when a run
-// finishes, a filing fails or the panel acts, so they are read again then, or after 30 seconds.
-let jobsCache = null;
-function jobsDetails() {
-  const e = backgroundJobs.esefStatus;
-  const key = [e.last && e.last.finished, e.running && e.running.failed, e.running && e.running.built].join('|');
-  if (jobsCache && jobsCache.key === key && Date.now() - jobsCache.at < 30 * 1000) return jobsCache.value;
+// The reports Claude hasn't read yet: { annual: [{ lei, name, period_end, filed, url }] newest first, halfYears: how many }.
+// De-listed companies' count too. The panel polls every 3 seconds, so kept for 30.
+let waitingCache = { at: 0, value: null };
+function reportsWaiting() {
+  if (Date.now() - waitingCache.at < 30 * 1000) return waitingCache.value;
   const value = (async () => {
-    let failed = [];
-    let outdated = [];
-    if (statementsStore.enabled) {
-      try {
-        const names = Object.fromEntries([...(await delistedStore.list()).companies, ...await enabledCompanies()].map((c) => [c.lei, c.name || c.lei]));
-        failed = (await buildLogStore.listLog({ status: 'failed' })).map((r) => ({ ...r, name: names[r.lei] || r.lei, url: r.filing_url }));
-      } catch (err) {
-        console.error('Loading the build log failed:', err.message || err);
-      }
-      try { outdated = await statementsStore.outdated(BUILDER_VERSION); } catch (err) { console.error('Loading outdated statements failed:', err.message || err); }
+    if (!statementsStore.enabled) return { annual: [], halfYears: 0 };
+    try {
+      const companies = [...(await delistedStore.list()).companies.filter((c) => c.included), ...await enabledCompanies()];
+      const names = new Map(companies.map((c) => [c.lei, c.name || c.lei]));
+      const rows = (await buildLogStore.listLog({ status: 'needs_claude' })).filter((r) => names.has(r.lei));
+      const annual = rows.filter((r) => r.kind === 'annual').sort((a, b) => String(b.filed).localeCompare(String(a.filed)))
+        .map((r) => ({ lei: r.lei, name: names.get(r.lei), period_end: r.period_end, filed: r.filed, url: r.filing_url }));
+      return { annual, halfYears: rows.length - annual.length };
+    } catch (err) {
+      console.error('Loading the reports to read failed:', err.message || err);
+      return { annual: [], halfYears: 0 };
     }
-    return { failed, outdated };
   })();
-  jobsCache = { key, at: Date.now(), value };
+  waitingCache = { at: Date.now(), value };
   return value;
 }
-let buildNight = null; // set by startBackgroundJobs when builds are on
-let runEsef = null;
 async function enabledCompanies() {
   return watchlistStore.enabled ? (await watchlistStore.listCompanies()).filter((c) => c.enabled) : watchlist;
 }
@@ -1093,72 +1056,41 @@ function startBackgroundJobs() {
   refreshSchedule = backgroundJobs.scheduleAt(['07:15', '13:15'], { weekdaysOnly: true }, () => refreshFilings('scheduled'));
   const startupRefresh = refreshFilings('startup').catch((err) => console.error('FCA refresh failed:', err.message || err));
   if (!statementsStore.enabled) return;
-  // Starts a run before its first await (see buildAllEsef), so a caller's running check holds.
-  // `refresh: false`: the caller recalculates the factors itself once its runs are done.
-  runEsef = (trigger, { refresh = true, ...opts } = {}) => {
-    const t = Date.now();
-    return backgroundJobs.buildAllEsef({
-      plan: mcpServer.extractionPlan,
-      build: mcpServer.buildEsef,
-      log: buildLogStore,
-      trigger,
-      version: BUILDER_VERSION,
-      ...opts,
-    }).then((r) => {
-      if (r) console.log(`ESEF build (${trigger}): ${r.companies} companies, ${r.built} filings built, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
-      if (refresh && r && r.built) mcpServer.refreshFactors(); // ADR-037: on the new statements; not awaited
-      return r;
-    });
-  };
-  // At startup and 02:30: plan every company weekly, otherwise only those with new results or never planned
-  // (backgroundJobs.planLeis); then rebuild statements and failures from an older builder, leaving out what already
-  // failed with this one. Each built filing is saved before the next starts (by filing link). A Rebuild cut short by
-  // a restart finishes here too.
-  buildNight = async (trigger = 'nightly') => {
+  // ADR-062: once per database. A failure is logged and tried again at the next start.
+  const loading = statementsStore.loadReadings().then((n) => {
+    if (n) { console.log(`Statements: ${n} annual reports loaded from data/statements.json.gz`); mcpServer.refreshFactors(); }
+    return n;
+  }, (err) => console.error("Couldn't load data/statements.json.gz:", err.message || err));
+  // At startup and 02:30: list the reports still to be read, for every company weekly, otherwise only for those with new
+  // results or never planned (backgroundJobs.planLeis); then what the server reads itself.
+  const night = async (trigger) => {
     const watched = (await enabledCompanies()).filter((c) => c.kind === 'company');
     const have = new Set(watched.map((c) => c.lei));
     const companies = [...watched, ...(await delistedStore.list()).companies.filter((c) => c.included && !have.has(c.lei))]; // ADR-049
-    const names = Object.fromEntries(companies.map((c) => [c.lei, c.name || c.lei]));
     const all = companies.map((c) => c.lei);
-    await statementsStore.ensureSchema();
-    const [plannedAt, checkedAt] = await Promise.all([buildLogStore.getPlannedAt(), buildLogStore.getCheckedAt()]).catch(() => [null, null]);
+    const [last, checkedAt] = await Promise.all([buildLogStore.getPlannedAt(), buildLogStore.getCheckedAt()]).catch(() => [null, null]);
+    const plannedAt = trigger === 'startup' && await loading ? null : last; // the load removed statements: list every company's again
     const plan = backgroundJobs.planLeis({
       leis: all,
       plannedAt,
       checkedAt,
       results: plannedAt ? await cacheStore.latestResults(all) : new Map(),
       unplanned: plannedAt ? await buildLogStore.unplannedLeis(all) : new Set(),
-      readable: plannedAt ? new Set([
-        ...(await buildLogStore.listLog({ status: 'needs_claude' })).filter((r) => isEsefUrl(r.filing_url)).map((r) => r.lei),
-        ...(await buildLogStore.listLog({ status: 'plan_failed' })).map((r) => r.lei),
-      ]) : new Set(),
+      failed: plannedAt ? new Set((await buildLogStore.listLog({ status: 'plan_failed' })).map((r) => r.lei)) : new Set(),
     });
+    const names = Object.fromEntries(companies.map((c) => [c.lei, c.name || c.lei]));
+    const planned = await backgroundJobs.planReports({ leis: plan.leis, plan: mcpServer.extractionPlan, log: buildLogStore, names, trigger });
+    if (planned) {
+      console.log(`Reports to read (${trigger}): ${planned.companies} companies checked, ${planned.failed} failed`);
+      await buildLogStore.setPlannedAt({ full: plan.full }).catch((err) => console.error("Couldn't record the plan time:", err.message || err));
+    }
     // ADR-059: a few announcements a month.
     const paid = await mcpServer.checkDividends().catch((err) => console.error("Couldn't check the dividends:", err.message || err));
     if (paid && (paid.confirmed || paid.unconfirmed || paid.failed)) console.log(`Dividends of companies held (${trigger}): ${paid.confirmed} confirmed, ${paid.unconfirmed} not confirmed, ${paid.failed} not downloaded`);
-    // Share counts first: a few minutes, and the figures from every statement rest on them.
     const counts = await shareCounts.readNew(all, { cacheStore, whilePaused: backgroundJobs.whilePaused })
-      .catch((err) => console.error("Couldn't read the share counts:", err.message || err)); // the builds go on without them
+      .catch((err) => console.error("Couldn't read the share counts:", err.message || err)); // the rest goes on without them
     if (counts && (counts.read || counts.unclear || counts.failed)) console.log(`Share counts (${trigger}): ${counts.read} read, ${counts.unclear} unclear, ${counts.failed} not downloaded`);
     if (counts && counts.read) mcpServer.refreshFactors();
-    let built = 0;
-    const planned = await runEsef(trigger, { leis: plan.leis, names, refresh: false });
-    if (planned) {
-      built += planned.built;
-      await buildLogStore.setPlannedAt({ full: plan.full }).catch((err) => console.error("Couldn't record the build plan time:", err.message || err));
-    }
-    const targets = backgroundJobs.rebuildTargets({
-      names,
-      failed: await buildLogStore.listLog({ status: 'failed' }),
-      outdated: await statementsStore.outdated(BUILDER_VERSION),
-      failedNow: await buildLogStore.failedUrls(BUILDER_VERSION),
-      version: BUILDER_VERSION,
-    });
-    if (targets.length) {
-      const r = await runEsef(`${trigger} rebuild`, { names, targets, refresh: false });
-      if (r) built += r.built;
-    }
-    if (built) mcpServer.refreshFactors(); // once for the night's builds
     // ADR-046: then the half-year reports, about 2,200 the first time (an hour or so); a restart carries on from there.
     const halves = await factorHistory.readHalfYears(all, { cacheStore, whilePaused: backgroundJobs.whilePaused });
     if (halves && (halves.read || halves.unreadable || halves.failed)) console.log(`Half-year reports (${trigger}): ${halves.read} read, ${halves.unreadable} without readable statements, ${halves.failed} not downloaded`);
@@ -1169,11 +1101,11 @@ function startBackgroundJobs() {
     if (deals && (deals.read || deals.unclear)) mcpServer.refreshFactors();
   };
   // After the startup refresh, so the plans read fresh filings from the cache.
-  Promise.all([startupRefresh, buildLogStore.getPaused()
-    .then((paused) => { if (paused) backgroundJobs.pauseEsef(); }, (err) => console.error("Couldn't read the build pause:", err.message || err))])
-    .then(() => buildNight('startup'))
-    .catch((err) => console.error('ESEF build failed:', err.message || err));
-  esefSchedule = backgroundJobs.scheduleAt(['02:30'], {}, () => buildNight('nightly'));
+  Promise.all([startupRefresh, loading, buildLogStore.getPaused()
+    .then((paused) => { if (paused) backgroundJobs.pauseReading(); }, (err) => console.error("Couldn't read the pause:", err.message || err))])
+    .then(() => night('startup'))
+    .catch((err) => console.error('The startup reading failed:', err.message || err));
+  nightSchedule = backgroundJobs.scheduleAt(['02:30'], {}, () => night('nightly'));
 }
 
 server.listen(PORT, () => {

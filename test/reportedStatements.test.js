@@ -1,7 +1,7 @@
 // Claude's transcriptions and the subtotal check (ADR-024).
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { validateStatements, checkSums, checkSizes, checkContent, gradeStatements } = require('../lib/reportedStatements');
+const { validateStatements, checkSums, checkSizes, checkContent, gradeStatements, missingParts } = require('../lib/reportedStatements');
 
 const col = [{ label: '26 weeks to 31 Aug 2025', period_end: '2025-08-31' }, { label: '26 weeks to 31 Aug 2024', period_end: '2024-08-31' }];
 const statement = (lines) => ({ title: 'Group income statement', columns: col, lines });
@@ -39,7 +39,6 @@ describe('lib/reportedStatements.js', () => {
   });
 
   it('checks the shape', () => {
-    assert.match(validateStatements({ ...base, filing_url: 'https://data.fca.org.uk/artefacts/NSM/X/a.zip' }).error, /use build_statements/);
     assert.match(validateStatements({ ...base, period_end: '2025-02-30' }).error, /period_end must be a real past date/);
     assert.match(validateStatements({ ...base, scale: 7 }).error, /scale must be one of/);
     assert.match(validateStatements({ ...base, cashflow: undefined }).error, /cashflow is required/);
@@ -50,6 +49,50 @@ describe('lib/reportedStatements.js', () => {
 
   it('checkSums skips columns the total leaves blank', () => {
     assert.deepEqual(checkSums({ columns: col, lines: [{ label: 'a', values: [1, 2] }, { label: 't', kind: 'total', values: [1, null], sum_of: [0] }] }), []);
+  });
+});
+
+// ADR-062: the screener finds an annual report's figures by tag and by the plain column.
+describe('validateStatements, annual reports', () => {
+  const columns = (more = []) => [...more, { label: '2025', period_start: '2025-01-01', period_end: '2025-12-31' }];
+  const st = (lines, more) => ({ columns: columns(more), lines: lines.map(([label, concept, ...values]) => ({ label, kind: 'line', values, ...(concept && { concept: `ifrs-full:${concept}` }) })) });
+  const annual = {
+    ...base, filing_url: 'https://data.fca.org.uk/artefacts/NSM/X/a.zip', period_end: '2025-12-31', period_type: 'annual', eps_scale: 0.01,
+    income: st([['Profit before tax', 'ProfitLossBeforeTax', 9], ['Profit', 'ProfitLoss', 7], ['Basic (p)', 'BasicEarningsLossPerShare', 23.79]]),
+    balance: st([['Total assets', 'Assets', 50], ['Total equity', 'Equity', 50]]),
+    cashflow: st([['Operating', 'CashFlowsFromUsedInOperatingActivities', 5], ['Investing', 'CashFlowsFromUsedInInvestingActivities', -2]]),
+  };
+
+  it('takes a tagged report package, with earnings per share in whole pounds beside the printed pence', () => {
+    const { row, error } = validateStatements(annual);
+    assert.equal(error, undefined);
+    assert.deepEqual(row.statements.income.lines[2], { label: 'Basic (p)', kind: 'line', values: [23.79], concept: 'ifrs-full:BasicEarningsLossPerShare', per_share: { currency: 'GBP', values: [0.2379] } });
+    assert.equal(row.statements.balance.columns[0].period_start, null, 'a balance sheet is at a date');
+    assert.match(row.warnings[0], /^Income statement: looks incomplete \(only 3 lines\)/);
+  });
+
+  it('refuses one the screener could not use: untagged, no EPS unit, or no single total column', () => {
+    assert.match(validateStatements({ ...annual, balance: st([['Total assets', null, 50], ['Total equity', 'Equity', 50]]) }).error, /balance: no line has the tag for its assets total/);
+    assert.match(validateStatements({ ...annual, eps_scale: undefined }).error, /eps_scale is needed/);
+    assert.match(validateStatements({ ...annual, eps_scale: 100 }).error, /eps_scale must be/);
+    assert.match(validateStatements({ ...annual, income: { ...annual.income, columns: [{ label: '2025 · Adjusted', period_end: '2025-12-31' }] } }).error, /income needs exactly one column to 2025-12-31/);
+    assert.match(validateStatements({ ...annual, income: { columns: columns(), lines: [{ label: 'Revenue', concept: 'Revenue <b>', values: [1] }] } }).error, /concept must be/);
+  });
+});
+
+describe('lib/reportedStatements.js missingParts', () => {
+  const st = (n, ...tags) => ({ lines: [{ kind: 'heading', label: 'H' }, ...Array.from({ length: n }, (_, i) => ({ kind: 'line', concept: tags[i] || 'x:Other' }))] });
+
+  it('says what a cut-off statement lacks', () => {
+    assert.equal(missingParts('balance', st(3)), 'only 3 lines, no equity or net assets, no assets total');
+    assert.equal(missingParts('income', st(12, 'ifrs-full:ProfitLossBeforeTax')), 'no profit for the year');
+    assert.equal(missingParts('cashflow', st(20, 'ifrs-full:CashFlowsFromUsedInOperatingActivities')), 'no investing total, no financing total');
+  });
+
+  it('accepts whole statements, and a cash flow with no financing total (banks)', () => {
+    assert.equal(missingParts('income', st(8, 'ifrs-full:ProfitLoss', 'ifrs-full:IncomeTaxExpenseContinuingOperations')), '');
+    assert.equal(missingParts('balance', st(12, 'ifrs-full:NetAssetsLiabilities')), '');
+    assert.equal(missingParts('cashflow', st(15, 'ifrs-full:CashFlowsFromUsedInOperatingActivities', 'ifrs-full:CashFlowsFromUsedInInvestingActivities')), '');
   });
 });
 
@@ -112,7 +155,7 @@ describe('checkContent', () => {
 });
 
 describe('gradeStatements', () => {
-  const row = (extra) => ({ source: 'esef', builder_version: 6, statements: { income: {}, balance: {} }, warnings: [], ...extra });
+  const row = (extra) => ({ source: 'claude', statements: { income: {}, balance: {} }, warnings: [], ...extra });
   const grades = (r) => Object.values(gradeStatements(r)).map((g) => g.grade);
 
   it('grades each statement on its own warnings; one that is missing is 3', () => {
@@ -122,9 +165,7 @@ describe('gradeStatements', () => {
     assert.deepEqual(g.cashflow.details, ['Cash flow statement: no presentation role found in the filing.']);
   });
 
-  it('ignores untagged parts of a total, and leaves rows from an older reader ungraded', () => {
+  it('ignores untagged parts of a total', () => {
     assert.equal(grades(row({ warnings: ['Income statement: "Total" adds up 5 tagged items but only 4 are printed lines.'] }))[0], 1);
-    assert.deepEqual(grades(row({ builder_version: 5 })), [null, null, null]);
-    assert.equal(grades(row({ source: 'claude', builder_version: null }))[0], 1);
   });
 });

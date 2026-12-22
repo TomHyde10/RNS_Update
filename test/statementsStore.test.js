@@ -2,6 +2,10 @@
 // a disposable database, as figuresStore.test.js.
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const zlib = require('zlib');
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 
@@ -44,38 +48,43 @@ if (!TEST_DATABASE_URL) {
       assert.equal(rows[0].n, 0);
     });
 
-    it('records the builder version and lists ESEF rows built by an older one (ADR-030)', async () => {
-      const esef = (url, version) => ({ ...row(1), filing_url: url, source: 'esef', builder_version: version });
-      await store.saveStatements(LEI, esef('https://data.fca.org.uk/artefacts/v1.zip', 1));
-      await store.saveStatements(LEI, esef('https://data.fca.org.uk/artefacts/v2.zip', 2));
-      const saved = await store.listStatements([LEI]);
-      assert.equal(saved.find((r) => r.filing_url.endsWith('v2.zip')).builder_version, 2);
-      assert.equal(saved.find((r) => r.filing_url === URL1).builder_version, null, 'read by Claude: no builder');
-      const old = (await store.outdated(2)).filter((r) => r.lei === LEI).map((r) => r.filing_url);
-      assert.deepEqual(old, ['https://data.fca.org.uk/artefacts/v1.zip']);
-      // The plan's "done": every saved link, a filing saved twice listed once.
-      const urls = await store.savedUrls(LEI);
-      assert.deepEqual([...urls].sort(), [URL1, 'https://data.fca.org.uk/artefacts/v1.zip', 'https://data.fca.org.uk/artefacts/v2.zip'].sort());
+    it('lists every saved link once (the plan\'s "done")', async () => {
+      await store.saveStatements(LEI, { ...row(1), filing_url: 'https://data.fca.org.uk/artefacts/v1.zip' });
+      assert.deepEqual([...await store.savedUrls(LEI)].sort(), [URL1, 'https://data.fca.org.uk/artefacts/v1.zip'].sort());
     });
 
-    it('grades rows across companies, with failed builds as grade 3 (ADR-045)', async () => {
+    it('grades rows across companies (ADR-045)', async () => {
       const { handleMessage } = require('../lib/mcpServer');
       const callTool = async (name, args) => (await handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })).result.structuredContent;
-      const log = require('../lib/buildLogStore');
-      const failedUrl = 'https://data.fca.org.uk/artefacts/failed.zip';
-      await store.saveStatements(LEI, { ...row(1), filing_url: 'https://data.fca.org.uk/artefacts/v6.zip', source: 'esef', builder_version: 6, warnings: ['Income statement: looks incomplete (only 1 line); check it against the report.'] });
-      await log.listLog({ leis: [LEI] }); // makes the table
-      await pool.query("INSERT INTO build_log (lei, filing_url, kind, status, error) VALUES ($1, $2, 'annual', 'failed', 'too large')", [LEI, failedUrl]);
+      await store.saveStatements(LEI, { ...row(1), filing_url: 'https://data.fca.org.uk/artefacts/v1.zip', warnings: ['Income statement: looks incomplete (only 1 line); check it against the report.'] });
+      const all = await callTool('get_statement_grades', { leis: [LEI] });
+      assert.deepEqual(all.counts, { 1: 1, 2: 1, 3: 4 }); // income only in both
+      assert.deepEqual(all.reasons, { 'not read': 4, incomplete: 1 });
+      const two = await callTool('get_statement_grades', { leis: [LEI], grade: 2 });
+      assert.deepEqual(two.statements.map((s) => [s.statement, s.reasons]), [['income', ['incomplete']]]);
+    });
+
+    it('loads the readings once, removes what the old reader made, keeps a copy, and leaves Claude\'s own rows alone (ADR-062)', async () => {
+      const file = path.join(os.tmpdir(), `readings-${process.pid}.json.gz`);
+      const old = 'https://data.fca.org.uk/artefacts/old.zip';
+      const other = 'https://data.fca.org.uk/artefacts/other.zip';
+      const mine = 'https://data.fca.org.uk/artefacts/mine.zip';
+      const { source, ...reading } = { ...row(500), filing_url: old, lei: LEI, warnings: [] };
+      fs.writeFileSync(file, zlib.gzipSync(JSON.stringify([reading])));
+      await pool.query('DROP TABLE IF EXISTS reported_statements_before_adr062');
       try {
-        const all = await callTool('get_statement_grades', { leis: [LEI] });
-        // One Claude row (income only), two from old readers, the v6 one and the failure.
-        assert.deepEqual(all.counts, { 1: 1, 2: 1, 3: 7, ungraded: 6 });
-        assert.deepEqual(all.reasons, { 'not read': 7, incomplete: 1 });
-        const two = await callTool('get_statement_grades', { leis: [LEI], grade: 2 });
-        assert.deepEqual(two.statements.map((s) => [s.statement, s.reasons]), [['income', ['incomplete']]]);
-        assert.ok(all.statements.some((s) => s.filing_url === failedUrl && s.statement === 'all three' && s.details[0] === 'too large'));
+        await store.saveStatements(LEI, { ...row(5), filing_url: old, source: 'esef' });
+        await store.saveStatements(LEI, { ...row(6), filing_url: other, source: 'esef' });
+        await store.saveStatements(LEI, { ...row(7), filing_url: mine });
+        await assert.rejects(() => store.loadReadings('/no/such/file'));
+        assert.deepEqual(await Promise.all([store.loadReadings(file), store.loadReadings(file)]).then((n) => n.sort()), [0, 1], 'once, even when started twice, and after a failure');
+        const saved = new Map((await store.listStatements([LEI])).map((r) => [r.filing_url, [r.source, r.statements.income.lines[0].values[0]]]));
+        assert.deepEqual([saved.get(old), saved.get(other), saved.get(mine)], [['claude', 500], undefined, ['claude', 7]]);
+        const { rows } = await pool.query("SELECT source, statements #>> '{income,lines,0,values,0}' AS v FROM reported_statements_before_adr062 WHERE filing_url = $1", [old]);
+        assert.deepEqual(rows, [{ source: 'esef', v: '5' }]);
       } finally {
-        await pool.query('DELETE FROM build_log WHERE lei = $1', [LEI]);
+        fs.unlinkSync(file);
+        await pool.query('DROP TABLE IF EXISTS reported_statements_before_adr062');
       }
     });
 

@@ -160,7 +160,7 @@ describe('lib/factorHistory.js', { skip: !process.env.TEST_DATABASE_URL && 'TEST
       { key: 'p', filedAt: '2024-08-04T06:00:00Z', item: item('NSM/RNS/x.pdf', 'Half-year Financial Report') },
     ], { size: 1, oldest: new Date('2020-01-01'), replace: true });
     const a = annual('2025-12-31', '2024-12-31', FY25);
-    await statementsStore.saveStatements(LEI, { ...a, filing_url: 'https://data.fca.org.uk/artefacts/2025-12-31.zip', period_type: 'annual', source: 'esef', builder_version: 1, warnings: [] });
+    await statementsStore.saveStatements(LEI, { ...a, filing_url: 'https://data.fca.org.uk/artefacts/2025-12-31.zip', period_type: 'annual', source: 'claude', warnings: [] });
     const closes = [];
     for (let d = Date.parse('2024-12-02'); d <= now; d += 7 * 86400000) closes.push({ code: 'FHTEST', date: new Date(d).toISOString().slice(0, 10), close: 340, volume: 1, currency: 'GBX' });
     await priceStore.saveCloses(closes);
