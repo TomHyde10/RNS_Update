@@ -9,6 +9,8 @@ disclosures. No API key, no account, no cost.
 Static HTML/CSS/JS frontend served by a small persistent Node server
 (`server.js`), deployed on Northflank (see [How it runs](#how-it-runs)).
 
+What the app does, feature by feature, and what is planned next: [ROADMAP.md](ROADMAP.md).
+
 ## Contents
 
 - [Quick start](#quick-start)

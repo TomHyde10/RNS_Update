@@ -1,5 +1,7 @@
 # Project status
 
+**The plan is now [`ROADMAP.md`](../ROADMAP.md).** This file is the history of work up to 2026-12-22.
+
 **Phase:** Factor and valuation history with half-year reports: ADR-046, merged to main; deploy to be confirmed.
 **Last updated:** 2026-12-22
 
