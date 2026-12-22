@@ -73,6 +73,45 @@ describe('adapters', () => {
     assert.deepEqual(records.filter((r) => /consolid/i.test(r.title)).map((r) => r.type), [ANNUAL, ANNUAL]);
   });
 
+  it('France: without an AMF ID, everything comes from info-financiere on LEI', async () => {
+    const records = await FR.fetchFilings({ ...LVMH, source_id: '' }, FROM);
+    const doc = records.find((r) => /FC156622038/.test(r.url));
+    assert.deepEqual([doc.type, doc.language, isDocumentUrl(doc.url)], [ANNUAL, 'fr', true]); // filed under two codes
+    assert.ok(asked.every((u) => u.includes('info-financiere')));
+    // With one, the AMF's copies are used, not both.
+    assert.ok(!(await FR.fetchFilings(LVMH, FROM)).some((r) => /FC156622038/.test(r.url)));
+  });
+
+  it('France: matches on the ISIN too, for filings with no LEI or an old one', async () => {
+    const d = JSON.parse(fixture('fr-lvmh-reports.json'));
+    d.records[0].record.fields.identificationsociete_iso_cd_lei = null;
+    d.records[1].record.fields.identificationsociete_iso_cd_lei = 'OLD0OLD0OLD0OLD0OL11';
+    d.records[2].record.fields.identificationsociete_iso_cd_isi = '999999999999';
+    site.info = () => JSON.stringify(d);
+    const company = { ...LVMH, source_id: 'FR0000121014' };
+    assert.equal((await FR.fetchFilings(company, FROM)).length, d.records.length);
+    assert.match(decodeURIComponent(asked[0]), /cd_isi="FR0000121014"/);
+    const group = (rows) => () => JSON.stringify({ records: rows.map(([lei, isin]) => ({ record: { fields: { identificationsociete_iso_cd_lei: lei, identificationsociete_iso_cd_isi: isin, identificationsociete_iso_nom_soc: 'LVMH', filings: 1 } } })) });
+    site.infoGroup = group([['OLD0OLD0OLD0OLD0OL11', 'FR0000121014'], [LVMH.lei, 'FR0000121014']]);
+    assert.equal((await FR.checkCompany(company)).source_id, 'FR0000121014');
+    site.infoGroup = group([['OLD0OLD0OLD0OLD0OL11', 'FR0000121014']]);
+    await assert.rejects(FR.checkCompany(company), /not IOG4/);
+    site.infoGroup = group([[null, 'FR0000121014']]);
+    assert.equal((await FR.checkCompany(company)).name, 'LVMH');
+  });
+
+  it('France: a refresh of recent days asks once for every company, and a failure once too', async () => {
+    const recent = (days) => new Date(Date.now() - days * 86400000);
+    const companies = [LVMH.lei, 'A'.repeat(20), 'B'.repeat(20)].map((lei) => ({ lei, source_id: '' }));
+    const got = await Promise.all(companies.map((c) => FR.fetchFilings(c, recent(2))));
+    assert.equal(asked.length, 1);
+    assert.deepEqual(got.slice(1), [[], []]);
+    asked = [];
+    site.info = () => new Response('', { status: 503 });
+    for (const r of await Promise.allSettled(companies.map((c) => FR.fetchFilings(c, recent(5))))) assert.equal(r.status, 'rejected');
+    assert.equal(asked.length, 3); // the 3 attempts of one request
+  });
+
   it('Netherlands: only the exact filed name, annual and half-year, with Amsterdam times', async () => {
     const records = await freshNL().fetchFilings(ASML, FROM);
     assert.ok(records.length && records.every((r) => r.company === 'ASML Holding N.V.' && [ANNUAL, HALF_YEAR].includes(r.type)));
@@ -231,8 +270,9 @@ describe('find_company and add_company', () => {
     assert.equal(nl.companies[0].source_id, 'ASML Holding N.V.');
   });
 
-  it('France needs a confirmed AMF ID', async () => {
-    await assert.rejects(FR.checkCompany({ lei: LVMH.lei }), /RS00001689 LVMH.*Ask the user to confirm/);
+  it('France needs only the LEI; an AMF ID is checked', async () => {
+    assert.deepEqual(await FR.checkCompany({ lei: LVMH.lei }), { name: 'LVMH MOET HENNESSY-LOUIS VUITTON', source_id: '' });
+    await assert.rejects(FR.checkCompany({ ...LVMH, source_id: 'LVMH' }), /ISIN, or the AMF's company ID/);
     assert.equal((await FR.checkCompany(LVMH)).source_id, LVMH.source_id);
     site.amf = () => '{"total":0,"result":[]}';
     await assert.rejects(FR.checkCompany(LVMH), /no filings under/);
