@@ -637,7 +637,7 @@ describe('frontend (browser)', () => {
   it('charts a measure month by month and shows the tables as they stood in a picked month (ADR-046)', async () => {
     const months = Array.from({ length: 40 }, (_, i) => {
       const month = new Date(Date.UTC(2023, 7 + i + 1, 0)).toISOString().slice(0, 10);
-      return { month, sector: 'Consumer Staples', metrics: { pb: i === 5 ? null : 1 + i / 20, book_yield: 0.5, pe: 10 + i / 10, eps_growth: i / 100 }, ranks: { value: i, growth: 2 * i }, metric_ranks: { book_yield: i }, ranked_across: {}, medians: { pb: 2, pe: 15 }, as_of: { statement: '2025-06-30', half_year: true, price: month, currency: 'GBP' } };
+      return { month, sector: 'Consumer Staples', metrics: { pb: i === 5 ? null : 1 + i / 20, book_yield: 0.5, pe: 10 + i / 10, eps_growth: i / 100 }, ranks: { value: i, growth: 2 * i }, metric_ranks: { book_yield: i }, ranked_across: {}, medians: { pb: 2, pe: 15 }, as_of: { statement: '2025-06-30', half_year: true, price: month, currency: 'GBP', annual: '2024-12-31', annual_metrics: ['pe', 'eps_growth'] } };
     });
     const { p, context } = await storedPage({ '/api/factor-history': { months, reading: { done: 120, total: 2234 } } });
     try {
@@ -652,7 +652,7 @@ describe('frontend (browser)', () => {
       const box = await p.locator('.chart').boundingBox();
       await p.mouse.click(box.x + 4, box.y + 60); // the first month
       assert.match(await p.textContent('#valuation'), /P\/B1\.02\.0/);
-      assert.match(await p.textContent('#measures'), /Half-year report to (30 Jun|Jun 30,) 2025/);
+      assert.match(await p.textContent('#measures'), /Half-year report to (30 Jun|Jun 30,) 2025\. Still from the annual report to (31 Dec|Dec 31,) 2024: P\/E\./);
       assert.equal(await p.inputValue('#month'), '2023-08-31');
       assert.equal(await p.locator('.picked').count(), 1);
       await p.selectOption('#measure', 'pe');

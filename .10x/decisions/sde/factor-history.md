@@ -6,3 +6,5 @@
   profits matched the tagged annual report. Not run against the live database.
 - Raise READER_VERSION after changing the reader, HISTORY_VERSION after changing the calculation.
 - Future: de-listed companies (user, 2026-12-22). Not built: history in MCP get_factors.
+- Review fixes (2026-12-22): continuing EPS never replaced by total; `as_of.annual_metrics` names what is still annual;
+  corrected half-years used from their filing date; history reruns on new results filings and drops months over 5 years old.

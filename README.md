@@ -186,10 +186,11 @@ what it already stores (no extra data plan):
   an hour or so, and carries on after a restart. Reports without full statements, and PDFs, are skipped with the reason.
 - One is used only if the year-end equity it prints matches the tagged annual report; each figure then has its own check,
   or the annual one is kept. Profits, revenue and dividends become the latest twelve months; the balance sheet is the
-  half-year's. They don't appear on the Financials tab.
+  half-year's; the page names any measure still from the annual report. A corrected report replaces the first from the day
+  it was filed. They don't appear on the Financials tab.
 - **History** (`lib/factorHistory.js`, `GET /api/factor-history?lei=`): every company's figures and ranks at each month end
   of the last five years, in `factor_history`, using only reports, prices and exchange rates out by then. Worked out again
-  only when statements, half-years, older prices, splits or the watchlist change.
+  only when statements, half-years, results filings, older prices, splits or the watchlist change.
 - Limits: reported figures begin around 2022, when ESEF did. Ranks compare today's watchlist, so companies since taken over
   or de-listed are missing: not for back-tests. Adding de-listed companies is planned.
 

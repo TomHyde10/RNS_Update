@@ -1993,7 +1993,12 @@ const plainRank = (v) => (v == null ? DASH : `<div class="rk${v >= 80 ? ' hi' : 
 let pickedMonth = null; // null: today
 const pickedMeasure = { valuation: 'pb', factors: 'rank:value' };
 const multipleText = (metric, v) => (metric === 'dividend_yield' ? `${(v * 100).toFixed(1)}%` : v.toFixed(1));
-const reportLine = (dates) => (dates.statement ? `${dates.half_year ? 'Half-year' : 'Annual'} report to ${escapeHtml(shortDate(dates.statement))}.` : '');
+// `names`: [[metric, name]] on this tab, to say which are still the annual report's after a half-year one.
+function reportLine(dates, names) {
+  if (!dates.statement) return '';
+  const old = names.filter(([k]) => (dates.annual_metrics || []).includes(k)).map(([, label]) => label);
+  return `${dates.half_year ? 'Half-year' : 'Annual'} report to ${escapeHtml(shortDate(dates.statement))}.${old.length ? ` Still from the annual report to ${escapeHtml(shortDate(dates.annual))}: ${escapeHtml(old.join('; '))}.` : ''}`;
+}
 const HALF_YEAR_NOTE = 'After a half-year report, profits, sales and dividends are for the twelve months to its end, and the balance sheet is its own.';
 
 // The measures each tab can chart: [key, name, value of a month's row, how it is written, the sector's middle].
@@ -2068,7 +2073,7 @@ function renderValuation(company) {
     (r.ranked_across || {}).value ? '* Ranked across every company: too few in this group.' : '',
     rows.some(([k]) => m[k] === null) ? 'n/m: not meaningful, because of a loss or negative equity.' : '',
     rows.some(([k]) => m[k] === undefined || medians[k] === undefined) ? 'A dash: the report doesn’t give the figures, or too few in the sector do.' : '',
-    reportLine(dates), dates.price ? `Close on ${escapeHtml(shortDate(dates.price))}.` : '',
+    reportLine(dates, rows), dates.price ? `Close on ${escapeHtml(shortDate(dates.price))}.` : '',
   ];
   const method = [
     financial ? 'Enterprise value isn’t used for financial companies: borrowing is their trade.' : 'EV is market value plus borrowings, leases and minority interests, less cash. Pension deficits are left out. Profits are as reported, one-offs included.',
@@ -2105,7 +2110,7 @@ function renderFactors(company) {
     const got = measures.filter(([m]) => r.metrics[m] != null);
     return got.length ? `<tr class="total"><th scope="row">${label}</th><td></td><td class="lfc">${rankCell(company, factor, r)}</td></tr>${got.map(([m, name]) => `<tr><th scope="row">${name}</th><td>${(r.metrics[m] * 100).toFixed(1).replace('-', '−')}%</td><td class="lfc">${plainRank((r.metric_ranks || {})[m])}</td></tr>`).join('')}` : '';
   }).join('')}</tbody></table>
-    <p class="note">Ranks run from 0 to 100; 100 is the best.${Object.keys(r.ranked_across || {}).length ? ' * Ranked across every company: too few in this group.' : ''} ${reportLine(dates)}${dates.price ? ` Close on ${escapeHtml(shortDate(dates.price))}.` : ''}</p>
+    <p class="note">Ranks run from 0 to 100; 100 is the best.${Object.keys(r.ranked_across || {}).length ? ' * Ranked across every company: too few in this group.' : ''} ${reportLine(dates, FACTOR_MEASURES.flatMap(([, , list]) => list))}${dates.price ? ` Close on ${escapeHtml(shortDate(dates.price))}.` : ''}</p>
     ${beta ? `<h2 class="sec">Beta against the <a class="gl" ${navLink({ view: 'indices' })}>FTSE All-Share</a></h2><dl class="kf" id="beta"><div><dt>Beta</dt><dd>${beta.raw.toFixed(2)}</dd></div><div><dt>Adjusted beta</dt><dd>${beta.adjusted.toFixed(2)}</dd></div><div><dt>Explained by index</dt><dd>${Math.round(beta.explained * 100)}%</dd></div></dl>${beta.explained < 0.2 ? `<p class="note">${ROUGH_BETA}</p>` : ''}` : ''}`);
 }
 

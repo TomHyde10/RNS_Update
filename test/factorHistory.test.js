@@ -103,6 +103,30 @@ describe('lib/factors.js trailing (ADR-046)', () => {
     assert.equal(now.metrics.eps_growth, 0.1071, 'no trailing year before it: the annual growth stays');
     assert.deepEqual(at('2026-08-31').metrics, now.metrics);
   });
+  it('never takes total EPS for continuing, and names the measures left on the annual report', () => {
+    const sold = rowsOf('A', annual('2025-12-31', '2024-12-31', FY25)).concat(rowsOf('A', annual('2025-12-31', '2024-12-31', FY25)).filter((r) => r.line.concept === CONCEPTS.eps)
+      .map((r) => ({ ...r, line: { ...r.line, concept: CONCEPTS.epsContinuing, per_share: { currency: 'GBP', values: [0.2, 0.19] } } })));
+    const [p] = trailing(sold, [half()], inputs);
+    assert.equal(p.eps, undefined);
+    const [r] = compute({ companies: [{ lei: 'A' }], lines: new Map([['A', sold]]), reports: new Map([['A|2025-12-31', inputs()]]), halves: new Map([['A', [p]]]), prices: new Map([['A', { latest: { date: '2026-12-18', close: 340, currency: 'GBX' }, splits: [] }]]) });
+    assert.equal(r.metrics.pe, 17);
+    assert.deepEqual([r.as_of.statement, r.as_of.annual, r.as_of.annual_metrics], ['2026-06-30', '2025-12-31', ['eps', 'earnings_yield', 'pe', 'eps_growth', 'revenue_growth']]);
+    // Continuing and total the same: nothing was sold, so the plain EPS will do.
+    const same = sold.map((r2) => (r2.line.concept === CONCEPTS.epsContinuing ? { ...r2, line: { ...r2.line, per_share: { currency: 'GBP', values: [0.31, 0.28] } } } : r2));
+    close(trailing(same, [half()], inputs)[0].eps, 0.34);
+  });
+  it('doesn’t take a full year’s profit or dividend for the half’s when nothing else can check it', () => {
+    const h = half();
+    Object.assign(h.prior, { ebit: 44e6, dividends: 10e6 });
+    const [p] = trailing(lines, [h], inputs);
+    assert.deepEqual([p.inputs.ebit, p.inputs.dividends, [...p.kept]], [44e6, 10e6, ['ebit', 'dividends']]);
+  });
+  it('uses a corrected report from the day it was filed', () => {
+    const fixed = { ...half({ eps: ['20.0p', '15.0p'], profit: [20, 15] }), filed: '2026-09-10' };
+    const halves = new Map([['A', trailing(lines, [half(), fixed], inputs)]]);
+    const eps = (at) => compute({ companies: [{ lei: 'A' }], lines: new Map([['A', lines]]), halves, at, prices: new Map([['A', { latest: { date: at, close: 340, currency: 'GBX' }, splits: [] }]]) })[0].metrics.eps;
+    assert.deepEqual([eps('2026-08-31'), eps('2026-09-30')], [0.34, 0.36]);
+  });
   it('puts half-year EPS and shares on the share count at the date', () => {
     const halves = new Map([['A', trailing(lines, [half()], inputs)]]);
     const [r] = compute({ companies: [{ lei: 'A' }], lines: new Map([['A', lines]]), halves, prices: new Map([['A', { latest: { date: '2026-12-18', close: 34, currency: 'GBX' }, splits: [{ date: '2026-10-01', ratio: 10 }] }]]) });
@@ -176,5 +200,21 @@ describe('lib/factorHistory.js', { skip: !process.env.TEST_DATABASE_URL && 'TEST
     assert.equal(await h.update(companies, stores), 0, 'a new close is not in any past month');
     assert.equal(await h.update([{ ...companies[0], sector: 'Energy' }], stores), 60);
     assert.equal((await h.history(LEI))[0].sector, 'Energy');
+
+    // A results filing that arrives late, a second call during a run, and a month that has left the window.
+    await pool.query("INSERT INTO factor_history (lei, month, data) VALUES ($1, '2021-11-30', '{}')", [LEI]);
+    await pool.query("INSERT INTO nsm_filings (lei, key, filed_at, item) VALUES ($1, 'late', '2025-08-05', '{\"type\":\"Half-year Financial Report\"}')", [LEI]);
+    const [first, second] = await Promise.all([h.update(companies, stores), h.update([{ ...companies[0], sector: 'Materials' }], stores)]);
+    assert.deepEqual([first, second], [120, 0], 'one run, twice round');
+    const after = await h.history(LEI);
+    assert.equal(after[0].sector, 'Materials');
+    assert.ok(after[0].month > '2021-11-30');
+    assert.ok('results_reaction' in after.find((r) => r.month === '2025-08-31').metrics);
+
+    // A corrected filing keeps what only the first one gave.
+    await pool.query("INSERT INTO half_year_figures (filing_url, lei, filed, figures, reader_version) VALUES ('https://data.fca.org.uk/artefacts/fix.html', $1, '2026-09-10', $2, 1)",
+      [LEI, { period_end: '2026-06-30', currency: 'GBP', scale: 1e6, now: { revenue: 125e6 }, prior: {}, end: {} }]);
+    const rows = await h.halfYearFigures([LEI]);
+    assert.deepEqual(rows.map((r) => [r.filed, r.now.revenue, r.now.equityTotal]), [['2026-08-04', 120e6, 230e6], ['2026-09-10', 125e6, 230e6]]);
   });
 });
