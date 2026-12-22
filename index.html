@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <a href="#feed" class="skip-link">Skip to filings</a>
+  <a href="#main" class="skip-link">Skip to content</a>
   <!-- ADR-031: covers the site while the server refreshes filings from the FCA. -->
   <div id="refresh-splash" class="refresh-splash" hidden>
     <div class="refresh-splash-box" role="status" aria-live="polite">
@@ -17,111 +17,52 @@
       <p id="refresh-splash-text" class="refresh-splash-text">Starting…</p>
     </div>
   </div>
-  <header class="topbar">
-    <h1 class="brand">RNS Update</h1>
-    <div id="kind-switch" class="kind-switch" role="group" aria-label="Show trusts or companies">
-      <button type="button" data-kind="trust" aria-pressed="true">Trusts</button>
-      <button type="button" data-kind="company" aria-pressed="false">Companies</button>
-    </div>
-    <button type="button" id="screen-button" class="screen-button" aria-pressed="false" title="Value, growth and momentum, ranked within each sector">Screen</button>
+  <header class="top">
+    <a class="brand" href="/" data-nav>RNS Update</a>
+    <nav aria-label="Main">
+      <a href="/" data-nav data-view="companies">Companies</a>
+      <a href="/?view=filings" data-nav data-view="filings">Filings</a>
+      <a href="/?view=indices" data-nav data-view="indices" id="nav-indices" hidden>Indices</a>
+    </nav>
     <div class="search-wrap">
-      <label for="search" class="visually-hidden">Search filings</label>
-      <input type="search" id="search" placeholder="Search trusts, tickers, headlines…  ( / )" autocomplete="off" />
+      <input type="search" id="search" class="find" placeholder="Find a company or headline" aria-label="Find a company or headline" autocomplete="off" />
+      <div id="search-results" class="menu search-results" role="region" aria-label="Search results" hidden></div>
     </div>
-    <div class="topbar-actions">
-      <span id="last-updated" class="last-updated" aria-live="polite"></span>
-      <div class="menu-wrap">
-        <button type="button" id="menu-button" class="menu-button" aria-haspopup="true" aria-expanded="false" aria-controls="menu">Menu &#x25be;</button>
-        <div id="menu" class="menu" hidden>
-          <button type="button" id="notifications-button" class="menu-item" data-closes-menu>Email notifications…</button>
-          <button type="button" id="push-toggle" class="menu-item" hidden>Push notifications: off</button>
-          <label class="menu-item menu-field">Theme
-            <select id="theme-select">
-              <option value="auto">Auto</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-          </label>
-          <div class="menu-separator" role="separator"></div>
-          <a id="feed-link" class="menu-item" href="#" target="_blank" rel="noopener" data-closes-menu>RSS feed of this view</a>
-          <button type="button" id="export-csv" class="menu-item">Download CSV of this view</button>
-          <button type="button" id="export-figures" class="menu-item" hidden>Download key figures (CSV)</button>
-          <div class="menu-separator" role="separator"></div>
-          <button type="button" id="edit-company-open" class="menu-item" data-closes-menu>Edit companies…</button>
-          <button type="button" id="jobs-button" class="menu-item" data-closes-menu>Background jobs…</button>
-          <button type="button" id="debug-button" class="menu-item" data-closes-menu>Diagnostics…</button>
-        </div>
+    <div class="menu-wrap">
+      <button type="button" id="alerts-button" class="tool menu-button" aria-expanded="false" aria-controls="alerts-menu">Alerts</button>
+      <div id="alerts-menu" class="menu" hidden>
+        <button type="button" id="notifications-button" class="menu-item" data-closes-menu>Email digests…</button>
+        <button type="button" id="push-toggle" class="menu-item" hidden>Push notifications: off</button>
+        <a id="feed-link" class="menu-item" href="#" target="_blank" rel="noopener" data-closes-menu>RSS feed of this view</a>
+      </div>
+    </div>
+    <div class="menu-wrap">
+      <button type="button" id="settings-button" class="tool menu-button" aria-expanded="false" aria-controls="settings-menu">Settings</button>
+      <div id="settings-menu" class="menu" hidden>
+        <label class="menu-item menu-field">Theme
+          <select id="theme-select">
+            <option value="auto">Auto</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+        <button type="button" id="edit-company-open" class="menu-item" data-closes-menu>Edit companies…</button>
+        <button type="button" id="integrity-button" class="menu-item" data-closes-menu>Data integrity…</button>
+        <button type="button" id="jobs-button" class="menu-item" data-closes-menu>Background jobs…</button>
+        <button type="button" id="debug-button" class="menu-item" data-closes-menu>Diagnostics…</button>
+        <button type="button" id="export-csv" class="menu-item">Download filings in this view (CSV)</button>
+        <button type="button" id="export-figures" class="menu-item" hidden>Download key figures (CSV)</button>
       </div>
     </div>
   </header>
+  <div id="notice" class="notice" role="alert" hidden><span id="notice-text"></span><button type="button" id="notice-close" class="overlay-close" aria-label="Close">&times;</button></div>
 
-  <div class="layout">
-    <aside class="watchlist" aria-label="Watchlist">
-      <div class="watchlist-header">
-        <button type="button" id="watchlist-toggle" class="watchlist-toggle" aria-expanded="false" aria-controls="watchlist-list">Watchlist</button>
-        <h2 class="watchlist-heading">Watchlist</h2>
-        <button type="button" id="add-company-open" class="add-button" title="Add trusts" aria-label="Add trusts">+ Add</button>
-      </div>
-      <label class="watchlist-group"><span class="wide-only">Group</span>
-        <select id="group-filter" aria-label="Group" title="Limit the watchlist and feed to a group - set per company in Edit companies">
-          <option value="all">All groups</option>
-        </select>
-      </label>
-      <label class="watchlist-group"><span class="wide-only">Sector</span>
-        <select id="sector-filter" aria-label="Sector" title="Group the watchlist by GICS sector, or limit the watchlist and feed to one sector">
-          <option value="all">All sectors</option>
-        </select>
-      </label>
-      <ul id="watchlist-list" class="watchlist-list"></ul>
-    </aside>
-    <div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Resize watchlist" tabindex="0"></div>
-
-    <main class="feed-pane">
-      <div id="history-header" class="history-header" hidden>
-        <button type="button" id="history-exit" class="link-button">&larr; All trusts</button>
-        <h2 id="history-title"></h2>
-        <div id="history-activity" class="history-activity" hidden></div>
-        <div id="history-factors" class="history-factors" hidden></div>
-        <div id="history-tabs" class="history-tabs" role="tablist" aria-label="History view" hidden></div>
-      </div>
-
-      <section id="screen" class="screen" hidden aria-labelledby="screen-heading">
-        <div class="screen-header">
-          <h2 id="screen-heading">Screen</h2>
-          <p id="screen-status" class="hint" aria-live="polite"></p>
-        </div>
-        <div class="screen-scroll"><table id="screen-table" class="screen-table"></table></div>
-        <p class="hint">Ranks are percentiles within the GICS sector (100 = most). * ranked across the watchlist: too few in the sector. Value and growth use the latest ESEF annual report; trusts have momentum only. No forecasts.</p>
-      </section>
-
-      <div class="feed-controls">
-        <div id="type-chips" class="chips" role="group" aria-label="Filing type"></div>
-        <label class="visually-hidden" for="days-select">Time period</label>
-        <select id="days-select">
-          <option value="1">Last 24 hours</option>
-          <option value="7">Last 7 days</option>
-          <option value="14">Last 14 days</option>
-          <option value="30">Last 30 days</option>
-          <option value="90">Last 90 days</option>
-          <option value="180">Last 6 months</option>
-          <option value="365">Last 12 months</option>
-          <option value="730">Last 2 years</option>
-          <option value="1825">Last 5 years</option>
-        </select>
-        <label id="routine-toggle" class="routine-toggle" hidden title="Buybacks, voting rights and director dealings"><input type="checkbox" id="show-routine" /> Show routine filings</label>
-        <p id="status" class="status" aria-live="polite">Loading…</p>
-      </div>
-
-      <section id="new-section" class="new-section" hidden aria-labelledby="new-heading">
-        <div class="new-header">
-          <h3 id="new-heading">New since last visit <span id="new-count" class="count-badge">0</span></h3>
-          <button type="button" id="mark-seen" class="link-button">Mark all as seen</button>
-        </div>
-        <ul id="new-list" class="filing-list"></ul>
-      </section>
-
-      <div id="feed" class="feed" tabindex="-1"></div>
-      <section id="history-figures" class="history-figures" role="tabpanel" aria-labelledby="history-tab-figures" hidden></section>
+  <div id="wrap" class="wrap">
+    <nav id="rail" class="rail"></nav>
+    <main id="main" tabindex="-1">
+      <div id="pick" class="pick"></div>
+      <div id="head" class="head"></div>
+      <div id="body"></div>
     </main>
   </div>
 
@@ -133,6 +74,16 @@
       </div>
       <p class="hint">All items returned in this period (matched or not) — for diagnosing a missing report.</p>
       <pre id="debug"></pre>
+    </div>
+  </div>
+
+  <div id="integrity-overlay" class="overlay" hidden>
+    <div class="overlay-card overlay-card-wide" role="dialog" aria-modal="true" aria-labelledby="integrity-title">
+      <div class="overlay-header">
+        <h2 id="integrity-title">Data integrity</h2>
+        <button type="button" id="integrity-close" class="overlay-close" aria-label="Close">&times;</button>
+      </div>
+      <div id="integrity" aria-live="polite"></div>
     </div>
   </div>
 
@@ -150,7 +101,7 @@
   <div id="add-company-overlay" class="overlay" hidden>
     <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="add-company-heading">
       <div class="overlay-header">
-        <h2 id="add-company-heading">Add to watchlist</h2>
+        <h2 id="add-company-heading">Add a company</h2>
         <button type="button" id="add-company-close" class="overlay-close" aria-label="Close">&times;</button>
       </div>
       <fieldset class="add-kind">
@@ -242,6 +193,7 @@
     </div>
   </div>
 
+  <script src="chart.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

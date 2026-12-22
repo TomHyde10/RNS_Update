@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** UI redesign (`ui-redesign`): spec approved, ADR-038; step 1 (index prices) built, not pushed.
+**Phase:** Data integrity window (`data-integrity`): ADR-040, built, tested and pushed; deploy to be confirmed.
 **Last updated:** 2026-12-22
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -20,6 +20,12 @@ Remove the tag once the user confirms or corrects each one.
 | `mcp-endpoint` | Read-only MCP server for Claude at `/mcp/<token>` | Live, 2026-12-19 |
 | `gilt-ladder` | Gilt ladder planner | Removed 2026-12-19 (ADR-005); `gilt_plans` table left in Postgres |
 
+## Data integrity (2026-12-22, ADR-040)
+- [x] Settings, Data integrity: live checks, price and filing coverage, Request missing data
+- [x] Gaps in one company's prices are now found (only wholly empty days were before)
+- [x] Pushed 2026-12-22
+- [ ] User opens the window to see how many gaps there really are
+
 ## ESEF accuracy fixes (2026-12-22, ADR-039)
 - [x] Size check between a company's reports; reader v4 (decimal points, split brackets, fullest table, no changes in equity)
 - [x] Tests: 270 pass with the database, 2 skipped
@@ -32,7 +38,11 @@ Remove the tag once the user confirms or corrects each one.
 - [x] Mockup reviewed over several rounds; spec: `specs/2026-12-22-ui-redesign-design.md`
 - [x] Spec approved 2026-12-22 (FTSE All-Share only); ADR-038
 - [x] Step 1 built: index prices alone, shown in Background jobs
-- [ ] Push step 1 (needs the user's go-ahead); user checks the FTSE All-Share line in Background jobs
+- [x] Step 1 pushed 2026-12-22 (c6bedd9)
+- [x] Steps 2-4: betas, returns and averages; star, chart and five-year endpoints; the new pages
+- [x] Step 5: README, notes, full tests, phone/desktop/light/dark check
+- [x] Steps 2-5 pushed 2026-12-22 (e010832)
+- [ ] User checks the FTSE All-Share line in Background jobs, and AEP Plantations' P/E (about 8)
 
 ## Share-split EPS fix (2026-12-22)
 - [x] EPS (and implied shares, book yield, 3-year growth, acceleration) restated for splits after the report was published; AEP P/E 0.8 -> 8.0 on its real reports

@@ -14,13 +14,13 @@ Static HTML/CSS/JS frontend served by a small persistent Node server
 - [Quick start](#quick-start)
 - [How it runs](#how-it-runs)
 - [Using the app](#using-the-app)
-  - [Trusts and companies](#trusts-and-companies)
-  - [The watchlist](#the-watchlist)
-  - [The feed](#the-feed)
-  - [A trust's history](#a-trusts-history)
-  - [Sectors and the Screen](#sectors-and-the-screen)
+  - [Companies](#companies)
+  - [A company's page](#a-companys-page)
+  - [Filings](#filings)
+  - [Indices](#indices)
+  - [Sectors and factors](#sectors-and-factors)
   - [The address bar](#the-address-bar)
-  - [The menu](#the-menu)
+  - [Alerts and Settings](#alerts-and-settings)
 - [Notifications](#notifications)
   - [Automatic email digests](#automatic-email-digests)
   - [Push notifications](#push-notifications)
@@ -70,118 +70,75 @@ and hold a database connection pool for the shared watchlist, shared
 
 ## Using the app
 
-The page has three parts: a top bar, the **watchlist** on the left and the
-**feed** on the right (layout decided in `.10x/adrs/008-frontend-feed-layout.md`).
-Below 900px wide the watchlist folds away behind a "Watchlist" button and
-the feed takes the full width.
+Three sections sit in the top bar (`.10x/adrs/038-ui-redesign-and-index-beta.md`): **Companies**, **Filings** and
+**Indices**, with search and two menus beside them. On a phone each page is one column and the list on the left
+becomes a menu.
 
-### Trusts and companies
+**Search** (or press `/`) finds a company by name or ticker, or filings by headline, type or company. Enter opens the
+first result; the arrow keys move through them. Esc closes any menu or window.
 
-The **Trusts | Companies** switch in the top bar flips between investment
-trusts and regular UK-listed operating companies (`.10x/adrs/011-operating-companies.md`).
-Each watchlist entry has a kind (`trust` or `company`; old entries are
-trusts), and each kind has its own watchlist, feed, chips and history; the
-period and search carry over, the chip and selected entry reset. The choice
-is remembered in this browser (`rns-kind`) and in the URL as `kind=company`.
+### Companies
 
-For companies:
+The **Overview** shows the **Shortlist** (companies you have starred) and **New**: companies with filings you haven't
+opened, with **Mark all as seen**. Opening a filing marks it seen. Only filings published after this browser started
+tracking (`rns-tracking-since` in `localStorage`, set on the first visit) count as new. Seen keys live in
+`localStorage` (up to 5000) or, with a database, in [shared "seen" tracking](#shared-seen-tracking).
 
-- **Chips**: All, Results (annual and half-year reports, final,
-  preliminary, interim and quarterly results, notice of results), Trading
-  updates (trading statements, operations updates, interim management
-  statements, drilling/production reports), Dividends, Deals (acquisitions,
-  disposals, agreements, offers, schemes, Form 8 opening positions and
-  dealing disclosures by the company itself), Board (directorate changes,
-  director declarations, company secretary changes), Other. A few of these
-  type names were guessed rather than seen; one that never matches just
-  leaves those filings in Other.
-- **Routine filings** (Transaction in Own Shares, Total Voting Rights,
-  Director/PDMR Shareholding) are hidden from the feed, history and new
-  section, and don't count as unseen. Tick **Show routine filings** beside
-  the period to see them (remembered in this browser as `rns-show-routine`).
+The list on the left holds the groups: each GICS sector, **Investment trusts**, and any groups of your own. A sector
+shows price, day move and factor ranks; trusts and the Shortlist show returns. Click a heading to sort, or **More
+columns** for the rest. Stars are saved with the watchlist, so everyone sharing it shares them.
 
-### The watchlist
+**Add a company** (on the Overview) searches the FCA register by name (`GET /api/lookup?q=`, 3 or more letters): the
+matches are the filers whose recent filings mention that name. You can also paste an **LEI** (Legal Entity Identifier,
+a 20-character code), one or many. Each entry is a trust or a company (`.10x/adrs/011-operating-companies.md`); adding
+an LEI already watched as the other asks whether to move it.
 
-Every trust (or company) you watch, with a count of its unseen filings.
-Click one to open its [history](#a-trusts-history); "All trusts" / "All
-companies" goes back to the feed.
-Hover a row and click **×** to remove it (after a confirmation).
+**Settings, Edit companies** renames, pauses or removes companies, sets the ticker, sector and group, and exports or
+imports the list as JSON. A name left empty comes from the FCA filings, tidied. Default tickers are kept by hand in
+`config/tickers.js`, as the NSM has none; clearing one shows the default again.
 
-The **+** button adds to the watchlist as a Trust or a Company (defaulting
-to the current view). Type 3 or more letters of the name to search the FCA
-register (`GET /api/lookup?q=`): the matches are the filers whose recent
-filings mention that name, most filings first, with their LEI and last
-filing date; click one to add it. You can also paste an **LEI** (Legal
-Entity Identifier, a 20-character code), one or many. Adding an LEI that's
-already watched under the other kind asks whether to move it.
+### A company's page
 
-A trust with no saved name shows the name from its FCA filings, tidied
-(`MERCHANTS TRUST PLC(THE);` becomes "Merchants Trust PLC (The)").
+- **Overview**: a five-year share price chart, key figures and the latest filings. A dot on the chart is a day with
+  results, a trading update, a dividend, a deal or a board change: point at it to see what was filed, click to open it.
+  Drag to move; pinch, Ctrl and scroll, or + and − to zoom. **Compare** adds the group's average and the FTSE All-Share.
+- **Filings**: up to 5 years by month, with type and period.
+- **Financials**: five years at a glance from the annual ESEF statements, each filing's statements as printed, and any
+  [key figures](#key-figures) Claude has saved. **Show year-on-year growth** fills space already kept for it.
+- **Factors** (operating companies): each measure with its rank in the sector, and beta.
 
-Each trust also shows its **ticker** (e.g. MRCH), in the watchlist, on feed
-rows, in its history header and in the CSV. The NSM has no ticker field, so
-defaults are kept by hand in `config/tickers.js`; set or change one in
-Edit companies (upper case, letters, digits and dots, up to 12 characters).
-Clearing a ticker shows the default again.
+The chart and the five-year table need the database and `EODHD_API_KEY`. Prices are closes adjusted for splits;
+dividends are left out. The group average is equal-weighted, reset monthly, and built from today's watchlist, so it
+reads a little high in earlier years.
 
-Each company can carry a free-text **group** (e.g. "Income trusts",
-"Client A"), set in Menu → Edit companies, where you can also rename,
-disable or remove companies and export or import the list as JSON. The
-group selector under the watchlist limits both the watchlist and the feed
-to one group, or to "Ungrouped". It filters what's already loaded, so it
-makes no request. With the [shared watchlist](#the-shared-watchlist)
-enabled, groups are part of the shared rows and every visitor sees them.
+### Filings
 
-### The feed
+Every filing from your enabled companies over the chosen period (24 hours to 5 years; 30 days by default), newest first
+and grouped by day, 300 at a time. The types on the left, the group and the search all work without a new request. A
+few type names were guessed rather than seen; one that never matches just leaves those filings in Other.
 
-Every filing from your enabled trusts over the chosen period (24 hours,
-7, 14, 30 or 90 days, 6 or 12 months, 2 or 5 years; 30 days by default),
-newest first, grouped by day under sticky headings. Each row shows the
-trust, the headline (a link to the filing), a type tag and the time. Long
-periods are drawn 300 rows at a time with a **Show more** button.
+**Routine filings** (Transaction in Own Shares, Total Voting Rights, Director/PDMR Shareholding) are left out
+everywhere and don't count as new. Tick **Show routine filings** to see them (remembered in this browser as
+`rns-show-routine`).
 
-The first time a long period is asked for, each company's history is
-fetched from the FCA once (a few requests per company) and saved in
-Postgres; after that it's served from there and only the newest filings
-are fetched again (see [The persistent NSM cache](#the-persistent-nsm-cache)).
+The first time a long period is asked for, each company's history is fetched from the FCA once and saved in Postgres;
+after that only the newest filings are fetched (see [The persistent NSM cache](#the-persistent-nsm-cache)).
 
-- **Type chips**: All, Results (annual and half-year reports), Dividends,
-  Portfolio, Other. The feed always loads every type (`all=1` on
-  `/api/reports`), so switching chips makes no request.
-- **Search** (top bar, or press `/`): matches trust name, ticker, headline
-  and type, also without a request. Esc closes the menu or any open window.
-- **New since last visit**: filings you haven't opened sit in their own
-  section above the feed, with **Mark all as seen**. Opening a filing
-  (left or middle click, or the keyboard) marks it seen. Only filings
-  published after this browser started tracking (stored in
-  `localStorage` as `rns-tracking-since`, set on the first visit) can count
-  as new, so a first visit, or the first visit after this redesign, shows
-  an empty "new" section rather than months of old filings. Seen keys live
-  in `localStorage` (up to 5000) or, with a database, in
-  [shared "seen" tracking](#shared-seen-tracking).
-- **Status line**: when the list was refreshed and how many trusts came
-  from the [NSM result cache](#the-persistent-nsm-cache). The refresh
-  button in the top bar reloads.
+### Indices
 
-### A trust's history
+The FTSE All-Share (`FTAS.INDX` from EODHD) with every company's **beta** against it: weekly returns over the latest two
+years, at least one. Adjusted beta is 0.67 × beta + 0.33. Where the index explains under 20% of a share's moves the page
+calls the beta a rough guide. Shares priced in dollars or euros use their own currency. The section appears once there
+are index prices; Background jobs shows their dates or the error.
 
-Clicking a trust (in the watchlist or on a feed row) shows its last 12
-months of filings of every type, or the feed's period if that's longer, grouped by month, with a short activity
-summary at the top. If Claude has saved [key figures](#key-figures), a
-**Filings | Key figures** tab bar appears; Filings is the default.
-Chips and search still apply. "← All trusts", or the browser's Back button,
-returns to the feed.
-
-### Sectors and the Screen
+### Sectors and factors
 
 Every company has a **GICS sector** (ADR-037). Defaults are drafted by hand
-in `config/sectors.js`; trusts fall in Financials. Change one in Edit
-companies (the sector dropdown; "Default: X" follows the file). The
-selector under the watchlist can show one sector, or **Group by sector**,
-which lists the watchlist under sector headings.
+in `config/sectors.js`. Change one in Edit companies (the sector dropdown;
+"Default: X" follows the file).
 
-The **Screen** button opens a sortable table of factor figures, calculated by
-the app from what it already stores (no extra data plan):
+Operating companies are ranked on four factors, calculated by the app from
+what it already stores (no extra data plan):
 
 | Factor | Figures |
 |---|---|
@@ -201,33 +158,43 @@ the app from what it already stores (no extra data plan):
   the factor; for value, cheapest). A factor's rank is the mean of its
   figures' ranks. Where fewer than 5 companies in a sector have a figure,
   it is ranked across the watchlist, marked `*`.
-- Trusts have no ESEF statements, so they show momentum only.
+- Trusts are not ranked (ADR-038).
 - A blank (—) means a figure is missing: no ESEF annual, no price, or no rate.
 - The table is recalculated after each price update and each statement build
-  run (`GET /api/factors`); the company page shows the same figures in a
-  **Factors** box.
+  run (`GET /api/factors`), with each company's returns and beta.
 
 ### The address bar
 
-The URL keeps the current view in readable params: `kind` (`company`, or
-left out for trusts), `trust` (an LEI), `type`
-(a chip id), `days` and `q`, so a bookmark or the browser's Back button
-returns to the same view. Defaults are left out, so the plain address is
-the 30-day feed. Older links carrying `leis`/`days`/`categories` or an
-encrypted `v` token still open: their companies are added to your watchlist
-(never removed) and they're then replaced with the new params.
+The URL keeps the current page in readable params: `view` (`filings` or
+`indices`; left out for Companies), `group`, `trust` (an LEI: a company's
+page) with `tab`, `type`, `days` and `q`, so bookmarks, new tabs and Back all
+work. Links from before the redesign still open: `trust=`, and `type`, `days`
+or `q` alone, which open Filings. Older links carrying
+`leis`/`days`/`categories` or an encrypted `v` token add their companies to
+your watchlist (never removed).
 
-### The menu
+### Alerts and Settings
 
-- **Notifications**: [automatic email digests](#automatic-email-digests).
+**Alerts**
+
+- **Email digests**: [automatic email digests](#automatic-email-digests).
 - **Push notifications: on/off**: see [Push notifications](#push-notifications).
-- **Theme**: Auto, Light or Dark.
-- **RSS feed**: `/api/feed` for the current view (trusts, period and chip;
+- **RSS feed**: `/api/feed` for the current view (companies, period and type;
   All and Other both give every type). Paste it into a feed reader
   (`lib/buildFeed.js`). With [encrypted view links](#encrypted-view-links)
   enabled, it carries one opaque token instead of readable LEIs.
-- **Download CSV**: the filings currently shown (trust, ticker, title, type,
-  date, link).
+
+**Settings**
+
+- **Theme**: Auto, Light or Dark.
+- **Data integrity** (ADR-040): whether the FCA and EODHD answer now (checked at most once a minute; EODHD costs 1 call),
+  how many companies' filings are up to date, and the share of historical dates with a close. A company's dates run
+  from its first stored close (at most 5 years back), on days the market traded. **Request missing data** refreshes the
+  filings that need it and asks EODHD once per company with a gap, up to 2,000 calls. Dates EODHD has no close for (a
+  suspended share) are noted and not asked for again, but still count against the percentage. Exchange rates and the
+  FTSE All-Share aren't covered.
+- **Download filings in this view (CSV)**: company, ticker, title, type,
+  date, link.
 - **Background jobs**: the FCA filing refresh (companies
   refreshed of the total, failures, next and last runs), then the server's
   ESEF statement builds (ADR-026/027): the run in progress (companies done, the one being built,
@@ -260,7 +227,7 @@ own requirements:
 
 ### Automatic email digests
 
-Menu → **Notifications** opens a subscription manager: each email address gets its own
+Alerts → **Email digests** opens a subscription manager: each email address gets its own
 schedule, its own matrix of which companies and report types to watch, and
 an optional **keyword filter** (e.g. "delisting", "merger") — a filing
 mentioning that word is included even for a company/type combination the
@@ -312,7 +279,7 @@ site closed entirely.
   these are no longer editable in the page). Changing your watchlist
   re-syncs an already-active subscription automatically
   (`maybeSyncPushSubscription()` in `app.js`). It does **not** follow the
-  group selector or the type chips.
+  group or type shown.
 - **Setup**: needs `DATABASE_URL` (subscriptions stored in Postgres, same
   database as digests — see `lib/pushStore.js`) plus a VAPID key pair:
   ```
@@ -494,7 +461,7 @@ editable from any browser or device pointed at the same deployment:
 
 ### Shared "seen" tracking
 
-The "New since last visit" section (see [The feed](#the-feed)) is normally
+The **New** list (see [Companies](#companies)) is normally
 per-browser: what counts as "seen" lives in that browser's `localStorage`
 only. Setting `DATABASE_URL` makes it shared instead
 (`lib/seenStore.js`, table `seen_reports`) — a report one visitor has
@@ -536,7 +503,7 @@ section for full setup steps. Any of these can also be provided as a
 | `MCP_TOKEN` | [Connecting Claude (MCP)](#connecting-claude-mcp) | Long random value, sent by Claude in a header. |
 | `MCP_ALLOW_WRITES` | [Key figures](#key-figures) | `1` (or `true`) lets Claude save key figures through MCP. Off by default. Needs `DATABASE_URL`. Env var or secret file; the startup log says "MCP figure saving: on". |
 | `MCP_ALLOWED_IPS` | [Connecting Claude (MCP)](#connecting-claude-mcp) | IPs/CIDRs allowed to call `/mcp`. Default: Anthropic's outbound ranges. `any` turns the check off. |
-| `EODHD_API_KEY` | Closing prices (ADR-034) | EODHD key with bulk downloads (not on the free plan). Env var or secret file. Prices are filled behind the splash screen at each filing refresh: every empty weekday of the last 5 years (about 100 calls a weekday), 2 calls per new company for 5 years of history and splits, and a split check on any 20% move; moves are split-adjusted; each company's history is fetched once (logged in `price_codes`), and a run stops at 2,000 calls (ADR-035) and shown in the sidebar, company page, feed and MCP `get_prices`. Each run also fetches GBP/USD and GBP/EUR (2 calls) for the Screen (ADR-037), and the FTSE All-Share, `FTAS.INDX` (1 call, ADR-038). Coverage shows in Background jobs. |
+| `EODHD_API_KEY` | Closing prices (ADR-034) | EODHD key with bulk downloads (not on the free plan). Env var or secret file. Prices are filled behind the splash screen at each filing refresh: every empty weekday of the last 5 years (about 100 calls a weekday), 2 calls per new company for 5 years of history and splits, and a split check on any 20% move; moves are split-adjusted; each company's history is fetched once (logged in `price_codes`), and a run stops at 2,000 calls (ADR-035) and shown on the company pages, group tables and MCP `get_prices`. Each run also fetches GBP/USD and GBP/EUR (2 calls) for the factors (ADR-037), and the FTSE All-Share, `FTAS.INDX` (1 call, ADR-038). Coverage shows in Background jobs. |
 | `SECRET_FILE_DIR` | — | Default `/etc/secrets`; see [secret files](#secret-files-instead-of-secret-variables). |
 
 ## API integration notes: the NSM search
@@ -682,8 +649,8 @@ watchlist and report data directly. Tools:
   minutes). PDFs are read too, and long documents come 200,000 characters at
   a time via `offset` or `find` (see [Statements as written](#statements-as-written)).
   An ESEF `.zip` or `.xbri` returns its three statements rebuilt as printed.
-- `get_factors` - the Screen's figures and sector ranks (see
-  [Sectors and the Screen](#sectors-and-the-screen)), by `leis`, `tickers`,
+- `get_factors` - factor figures and sector ranks (see
+  [Sectors and factors](#sectors-and-factors)), by `leis`, `tickers`,
   `kind` or `sector`; with `factor` (value, growth, momentum,
   earnings_momentum) sorted by that rank, and `top` to keep the first N.
   `list_companies` returns each sector; `add_company` takes an optional one.
@@ -743,7 +710,7 @@ figures". Stored in Postgres (`filing_figures`), so `DATABASE_URL` is needed.
   (ADR-015). To fix a bad extraction, have Claude re-save the filing.
 - **Writes are off** until `MCP_ALLOW_WRITES=1` is set; they use the same
   token and IP check as the rest of `/mcp`, and can't change the watchlist.
-- On the site: a company's history page has a **Key figures** tab (ADR-013): one
+- On the site: a company's **Financials** tab shows them under Key figures: one
   column per period, newest in bold, each value linking to its filing, with a
   trend line per figure (amounts over a period only join periods of the same
   type). Trust figures are grouped as Performance, Income, Gearing, Discount &
@@ -752,9 +719,8 @@ figures". Stored in Postgres (`filing_figures`), so `DATABASE_URL` is needed.
   Dividend cover (revenue return ÷ dividend, same period) and revenue reserve
   cover (reserve per share ÷ that year's dividend, or the latest annual one for
   a half-year) are calculated on the page, shown in grey italics, and not
-  stored or exported. Menu
-  → **Download key figures (CSV)** exports the current Trusts or Companies
-  list. Figures are read-only on the page (`GET /api/figures?leis=`).
+  stored or exported. Settings
+  → **Download key figures (CSV)** exports them. Figures are read-only on the page (`GET /api/figures?leis=`).
 
 ### Statements as written
 
@@ -787,7 +753,7 @@ saving needs `MCP_ALLOW_WRITES=1` like key figures.
   `minus` for lines printed without brackets but taken away); the server
   refuses a statement that doesn't add up.
 - **Saving again** replaces that filing's statements.
-- **On the page**: a company's Key figures tab shows the saved statements,
+- **On the page**: a company's Financials tab shows the saved statements,
   one filing at a time (picker), as printed, with any build warnings.
 
 `get_document` on an ESEF `.zip` or `.xbri` returns the rebuilt statements. Long PDFs
@@ -907,8 +873,8 @@ scheduler that shares its check loop:
 - `test/fetchReports.test.js` — the NSM caching/delta-fetch logic as pure
   functions with no network dependency.
 - `test/frontend.test.js` — the page itself in headless Chromium against a
-  real in-process server with a fake NSM: feed, chips, search, new/seen,
-  history mode, bookmarked URLs and console errors.
+  real in-process server with a fake NSM: every page, the chart, search, stars,
+  new/seen, old links, a phone width and console errors.
 - `test/hardening.test.js`, `test/mcpServer.test.js` and the rest — security
   headers, limits, removed routes, MCP auth and the smaller modules.
 
@@ -924,7 +890,10 @@ the real test" caveat as elsewhere in this document applies.
 ## Project layout
 
 ```
-index.html, style.css, app.js   Frontend: watchlist + filings feed + trust history (localStorage-backed unless the shared features below are enabled)
+index.html, style.css, app.js   Frontend: Companies, Filings, Indices and company pages (localStorage-backed unless the shared features below are enabled)
+chart.js                        The share price and index chart (no library)
+archivo.woff2                   The page font, served by the app (SIL OFL, archivo-LICENSE.txt)
+lib/integrity.js                Data integrity report: live checks, stored and missing data
 lib/fetchReports.js             NSM search call + filtering + caching logic
 lib/viewToken.js                AES-256-GCM view tokens for the RSS feed link (and older shared links)
 lib/buildFeed.js                Builds the RSS 2.0 XML for /api/feed
@@ -960,7 +929,7 @@ Dockerfile, .dockerignore       Fallback build path for Northflank (or anywhere 
   clicked. Like automatic digests, the scheduler that checks and sends
   pushes only runs on `server.js` deployments.
 - **A push subscription mirrors your enabled watchlist and the stored
-  report types, not the group selector or the type chips.**
+  report types, not the group or type shown.**
 - **"New since last visit" starts per browser.** The tracking start date
   lives in `localStorage`, so a new browser or device starts with an empty
   "new" section even when seen tracking is shared.

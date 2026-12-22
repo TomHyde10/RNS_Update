@@ -17,6 +17,7 @@ const { fetchReports, lookupCompanies, refreshCompany, LEI_RE } = require('./lib
 // Name search results by lowercased query, kept 10 minutes (ADR-011).
 const LOOKUP_TTL_MS = 10 * 60 * 1000;
 const lookupCache = new Map();
+const integrity = require('./lib/integrity');
 const { buildRssFeed } = require('./lib/buildFeed');
 const watchlist = require('./config/watchlist');
 const defaultTickers = require('./config/tickers');
@@ -41,6 +42,7 @@ const cacheStore = require('./lib/cacheStore');
 const priceStore = require('./lib/priceStore');
 const prices = require('./lib/prices');
 const factorsLib = require('./lib/factors');
+const market = require('./lib/market');
 const { BUILDER_VERSION, isEsefUrl } = require('./lib/esef');
 
 const PORT = process.env.PORT || 3000;
@@ -86,6 +88,8 @@ const STATIC_FILES = {
   '/index.html': { file: 'index.html', type: 'text/html' },
   '/style.css': { file: 'style.css', type: 'text/css' },
   '/app.js': { file: 'app.js', type: 'text/javascript' },
+  '/chart.js': { file: 'chart.js', type: 'text/javascript' },
+  '/archivo.woff2': { file: 'archivo.woff2', type: 'font/woff2' },
   // Must be served from the root (not e.g. /js/sw.js) for its default scope
   // to cover the whole site - see app.js's registerServiceWorker().
   '/sw.js': { file: 'sw.js', type: 'text/javascript' },
@@ -391,6 +395,30 @@ async function handleRequest(req, res) {
     return;
   }
 
+  // The Data integrity window (ADR-040): live checks, what is stored and what is missing.
+  if (parsed.pathname === '/api/integrity' && req.method === 'GET') {
+    try {
+      const [report, checks, { failed }] = await Promise.all([integrityReport(), integrity.checks(watchlist), jobsDetails()]);
+      const { leis, ...shown } = report;
+      sendJson(req, res, 200, { ...shown, checks, statementsFailed: failed.length, running: refreshState().running, last: lastRequest });
+    } catch (err) {
+      console.error('Data integrity failed:', err.message || err);
+      sendJson(req, res, 502, { error: "Couldn't read the stored data." });
+    }
+    return;
+  }
+  // Requests what is missing. Answers once the run has started; GET /api/refresh follows it.
+  if (parsed.pathname === '/api/integrity/request' && req.method === 'POST') {
+    readJsonBody(req, res, async () => {
+      const [{ leis }, codes] = await Promise.all([integrityReport(), prices.enabled() ? codesByLei() : new Map()]);
+      // Checked after the awaits and started in the same tick, so no other run can slip in between.
+      if (refreshState().running) { sendJson(req, res, 409, { error: 'An update is running; try again when it has finished.' }); return; }
+      requestMissing(leis, codes).catch((err) => console.error('Requesting missing data failed:', err.message || err));
+      sendJson(req, res, 202, { started: true });
+    });
+    return;
+  }
+
   // Pause or resume the ESEF builds (ADR-028): { action: 'pause' | 'resume' }.
   if (parsed.pathname === '/api/jobs/esef' && req.method === 'POST') {
     readJsonBody(req, res, async (body) => {
@@ -468,6 +496,40 @@ async function handleRequest(req, res) {
     return;
   }
 
+  // ADR-038: five years of closes for the chart, on the latest share count, with the FTSE All-Share and the group's
+  // average on the same dates. Without `lei`, the index itself.
+  if (parsed.pathname === '/api/chart' && req.method === 'GET') {
+    const company = parsed.searchParams.has('lei') ? await watchedCompany(req, res, parsed) : {};
+    if (!company) return;
+    if (!priceStore.enabled) { sendJson(req, res, 200, { enabled: false, dates: [], closes: [] }); return; }
+    try {
+      sendJson(req, res, 200, { enabled: true, ...(await chartFor(company)) });
+    } catch (err) {
+      console.error('Loading the chart failed:', err.message || err);
+      sendJson(req, res, 500, { error: "Couldn't load the chart." });
+    }
+    return;
+  }
+
+  // ADR-038: the five-year table on a company's Financials tab.
+  if (parsed.pathname === '/api/years' && req.method === 'GET') {
+    const company = await watchedCompany(req, res, parsed);
+    if (!company) return;
+    if (!statementsStore.enabled) { sendJson(req, res, 200, { enabled: false, years: [] }); return; }
+    try {
+      const rows = await statementsStore.listStatements([company.lei]);
+      const code = company.ticker && prices.eodhdCode(company.ticker);
+      const splits = code ? await priceStore.splitsFor([code]) : [];
+      const filed = splits.length ? await cacheStore.filedDates([company.lei]) : new Map();
+      for (const r of rows) r.filed = filed.get(r.filing_url.split('/artefacts/')[1]);
+      sendJson(req, res, 200, { enabled: true, years: factorsLib.yearTable(rows, splits) });
+    } catch (err) {
+      console.error('Loading the five-year table failed:', err.message || err);
+      sendJson(req, res, 500, { error: "Couldn't load the five-year table." });
+    }
+    return;
+  }
+
   if (parsed.pathname === '/api/watchlist') {
     sendJson(req, res, 200, { companies: watchlist, tickers: defaultTickers, sectors: sectors.DEFAULTS, sectorList: sectors.SECTORS });
     return;
@@ -523,6 +585,7 @@ async function handleRequest(req, res) {
           ticker: normaliseTicker(c.ticker),
           kind: c.kind === 'company' ? 'company' : 'trust', // ADR-011
           sector: sectors.SECTORS.includes(c.sector) ? c.sector : '', // ADR-037; blank falls back to config/sectors.js
+          starred: c.starred === true, // the shortlist (ADR-038)
         }));
       try {
         // Upsert these, delete only `removed` (the page's own deletions), so a company added since the page loaded survives.
@@ -887,19 +950,35 @@ async function refreshFilings(trigger) {
 }
 
 // ADR-034: fills every empty price date; costs nothing when they're all filled. Never throws.
-async function updatePrices(trigger, codes) {
+async function updatePrices(trigger, codes, { fillGaps = false } = {}) {
   if (!prices.enabled() || !codes.size) return;
   try {
-    const run = await prices.update({ codes: [...codes.values()], trigger });
+    const run = await prices.update({ codes: [...codes.values()], trigger, fillGaps });
     if (run && run.calls) console.log(`Prices (${trigger}): ${run.calls} API calls, ${run.saved} closes saved, ${run.backfilled} backfilled, ${run.splits} splits, ${run.errors.length} errors`);
     const fx = await prices.updateFx();
     if (fx.errors.length) console.error(`Exchange rates (${trigger}): ${fx.errors.join('; ')}`);
     const index = await prices.updateIndex();
     if (index.error) console.error(`FTSE All-Share (${trigger}): ${index.error}`);
-    if ((run && run.saved) || fx.saved) await mcpServer.refreshFactors(); // ADR-037: only on new closes or rates
+    if ((run && run.saved) || fx.saved || index.saved) await mcpServer.refreshFactors(); // ADR-037: only on new closes or rates
   } catch (err) {
     console.error('Price update failed:', err.message || err);
   }
+}
+
+// ADR-040. The trigger's name keeps this run from bringing up the splash screen (app.js).
+const integrityReport = async () => integrity.report({ companies: await mcpServer.listCompanies(), codes: prices.enabled() ? await codesByLei() : new Map() });
+let lastRequest = null;
+async function requestMissing(leis, codes) {
+  const out = { started: new Date().toISOString(), filings: null, prices: null };
+  if (leis.length) {
+    await backgroundJobs.refreshAll({ leis, refreshCompany, trigger: integrity.TRIGGER });
+    const { companies, failed, errors } = backgroundJobs.refreshStatus.last;
+    out.filings = { companies, failed, errors };
+  }
+  await updatePrices(integrity.TRIGGER, codes, { fillGaps: true });
+  const p = prices.status.last;
+  if (p && p.trigger === integrity.TRIGGER && p.started >= out.started) out.prices = { saved: p.saved, unavailable: p.unavailable, calls: p.calls, errors: p.errors };
+  lastRequest = { ...out, finished: new Date().toISOString() };
 }
 
 // Watched companies' EODHD codes: Map(lei -> code), companies without a ticker left out. Read on every feed page,
@@ -912,6 +991,33 @@ function codesByLei() {
     map.catch(() => { if (codesCache && codesCache.map === map) codesCache = null; });
   }
   return codesCache.map;
+}
+
+// The watched company `?lei=` names, or null once refused: 400 for a malformed LEI, 404 for one not on the watchlist.
+async function watchedCompany(req, res, parsed) {
+  const lei = (parsed.searchParams.get('lei') || '').trim().toUpperCase();
+  if (!LEI_RE.test(lei)) { sendJson(req, res, 400, { error: 'lei must be a 20-character LEI.' }); return null; }
+  const company = (await mcpServer.listCompanies()).find((c) => c.lei === lei);
+  if (!company) sendJson(req, res, 404, { error: 'That company is not on the watchlist.' });
+  return company || null;
+}
+
+async function chartFor(company) {
+  const code = company.lei ? company.ticker && prices.eodhdCode(company.ticker) : prices.INDEX_CODE;
+  if (!code) return { dates: [], closes: [] };
+  const from = market.yearsBefore(new Date().toISOString().slice(0, 10), 5);
+  const [closes, splits] = await Promise.all([priceStore.series([code, prices.INDEX_CODE], from), priceStore.splitsFor([code])]);
+  if (!closes.has(code)) return { dates: [], closes: [] };
+  const own = market.splitAdjusted(closes.get(code), splits);
+  const round = (list) => list.map((v) => (v === null ? null : Math.round(v * 10000) / 10000));
+  const out = { dates: own.dates, closes: round(own.closes) };
+  if (!company.lei) return out;
+  if (closes.has(prices.INDEX_CODE)) out.index = market.align(closes.get(prices.INDEX_CODE), own.dates);
+  const group = market.groupOf(company);
+  // The averages come with the factor table; the chart does without one that couldn't be worked out.
+  const { averages } = await mcpServer.factorTable().catch(() => ({ averages: new Map() }));
+  if (averages.has(group)) out.average = { name: group, closes: market.align(averages.get(group), own.dates) };
+  return out;
 }
 
 // Each report gets `price`: the close and move on its trading day (ADR-034), when stored.
@@ -931,7 +1037,7 @@ async function attachPrices(reports) {
 function refreshState() {
   const p = prices.status.running;
   const running = backgroundJobs.refreshStatus.running
-    || (p && { step: 'prices', started: p.started, companies: p.total, done: p.done, failed: p.errors.length });
+    || (p && { step: 'prices', trigger: p.trigger, started: p.started, companies: p.total, done: p.done, failed: p.errors.length });
   return { ...backgroundJobs.refreshStatus, running, next: refreshSchedule ? refreshSchedule.next : null };
 }
 // The panel polls every 3 seconds; the build log, outdated statements and price coverage change only when a run

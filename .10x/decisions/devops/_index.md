@@ -12,3 +12,4 @@
 - `operating-companies.md` — trusts and operating companies (ADR-011), 2026-12-19
 - `key-figures.md` — key figures via MCP (ADR-012), 2026-12-19
 - `history-layout` — history page layout refinement (ADR-016), 2026-12-20
+- [ui-redesign](ui-redesign.md) — one release, rollback (ADR-038)
