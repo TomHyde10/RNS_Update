@@ -2435,7 +2435,7 @@ function trackSection(t, company) {
   return `<h2 class="sec">Track record</h2>
     <dl class="kf" id="record">${line(`Value, ${escapeHtml(shortDate(t.to))}`, inPounds(t.value))}${line('Gain or loss after costs', gain(t.gain))}${line('Portfolio return', percent(t.return * 100))}${t.index_return === null ? '' : line('FTSE All-Share', percent(t.index_return * 100))}${line('Estimated costs so far', inPounds(t.costs))}${Math.abs(t.added) >= 1 ? line('Money added or taken out', gain(t.added)) : ''}</dl>
     ${started ? '<section class="sheet" id="chart"></section>' : '<p class="note">The chart starts with the next closing prices.</p>'}
-    <p class="note">Since ${escapeHtml(shortDate(t.from))}. Share price moves only: dividends aren't included for the portfolio or the index, and no costs are taken off the index.</p>
+    <p class="note">Since ${escapeHtml(shortDate(t.from))}. Share price moves only: dividends aren't included for the portfolio or the index, and no costs are taken off the index.${t.index_return === null ? ' There are no FTSE All-Share prices yet, so there is no comparison. Settings, Data integrity shows why if the last update failed.' : ''}</p>
     ${started ? `<div class="two"><div><h2 class="sec">By sector</h2>${table('sector-gains', 'Sector', t.sectors.map((x) => `<tr><td>${escapeHtml(x.sector)}</td><td>${gain(x.gain)}</td></tr>`))}</div>
     <div><h2 class="sec">By holding</h2>${table('holding-gains', 'Company', t.holdings.map((h) => `<tr class="go" data-lei="${escapeHtml(h.lei)}"><td>${company(h)}${h.held ? '' : '<span class="why">Sold</span>'}</td><td>${gain(h.gain)}</td></tr>`))}</div></div>
     <p class="note">What each sector and holding added or lost, before costs.</p>` : ''}`;
