@@ -259,8 +259,15 @@ changing forecasts. That is weaker, and the page must not call it estimate revis
       fourteen by chance. The agreement is in value (66 against 32); there is none in growth or momentum.
 - [x] **10.2a** Accruals left out where it rested on directors' dealings alone: 63 Financials and Real Estate companies (ADR-060).
 - [x] **10.2b** Lion Finance and TBC Bank report in lari, for which there was no exchange rate: added (ADR-060). Check live that EODHD has it.
-- [ ] **10.2c** Glencore's half-year announcement has only highlights; the statements are in a PDF elsewhere. 48 companies are still
-      on accounts to December 2025, 42 of them scored. Find how many are like Glencore, whose profit has since risen by over $5bn.
+- [ ] **10.2c** Latest half-year results missing from the figures: 79 companies on 22 December 2026, 69 of them scored, six in
+      the top tenth. Every half-year page found was read again with `lib/halfYear.js`. About 36 pages hold only highlights, the
+      statements being in a PDF (Glencore; 23 of the 36 filed one with the FCA). About 22 hold them and the reader fails (Shell,
+      Weir, SSE, Sabre, Plus500, Lion Finance, TBC). 13 are read but don't tie to the annual equity, some for a good reason
+      (Hill & Smith now reports in dollars). 8 have no page. Glencore: $5.4bn over the twelve months to June, a P/E of about 13; it shows 204.
+      Proposed: Claude reads each one's latest half-year report, as for annual ones (ADR-062). Saved half-year statements
+      aren't used by the factors yet: that part needs code.
+- [ ] **10.2d** One-off gains count as earnings (Mears: £9.4m on selling its facilities business; without it EPS fell about 4%
+      over the year, not up 16%). Reported profit is used everywhere, so others are flattered or hurt the same way.
 - [ ] **10.3** Value's moving weight, by a fixed rule from how far apart cheap and dear shares are.
 - [ ] **10.4** Macro, sentiment, ESG: each only if a sound source is found. They need surveys, judgement or paid scores, so the
       default is to leave them out and say so.
