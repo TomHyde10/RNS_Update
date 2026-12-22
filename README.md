@@ -147,12 +147,13 @@ Every company has a **GICS sector** (ADR-037). Defaults are drafted by hand
 in `config/sectors.js`. Change one in Edit companies (the sector dropdown;
 "Default: X" follows the file).
 
-Operating companies are ranked on four factors, calculated by the app from
+Operating companies are ranked on five factors, calculated by the app from
 what it already stores (no extra data plan):
 
 | Factor | Figures |
 |---|---|
 | Value | book yield (equity / market value), the inverse of P/B; this is the valuation score (ADR-042) |
+| Quality | return on capital, cash from operations less profit, equity / total assets; Financials: return on equity alone. From the latest annual report (ADR-050) |
 | Growth | EPS growth, revenue growth, 3-year EPS growth a year |
 | Momentum | 12-1 month and 6-month price return, split-adjusted |
 | Earnings momentum | EPS acceleration (this year's growth less last year's), results reaction (two-day move after the latest results, less the watchlist's median move) |
@@ -1049,7 +1050,7 @@ lib/mcpServer.js                Read-only MCP endpoint for Claude (see "Connecti
 lib/valuation.js                Debt, cash, EBITDA and dividends from one report; the multiples (ADR-042)
 lib/halfYear.js                 Reads the figures in a half-year report's tables (ADR-046)
 lib/factorHistory.js            Half-year figures and month-end factor history in Postgres (ADR-046)
-lib/factors.js                  Value, growth and momentum figures and sector ranks (ADR-037)
+lib/factors.js                  Value, quality, growth and momentum figures and sector ranks (ADR-037, ADR-050)
 lib/shareCount.js               Shares in issue from Total Voting Rights announcements, and EPS checked against them (ADR-048)
 lib/esef.js                     ESEF zip/iXBRL reader: rebuilds the three statements as printed (ADR-024)
 lib/reportedStatements.js       Checks statements: Claude's (shape, dates, that totals add up), and sizes between a company's reports (ADR-039)

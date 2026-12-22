@@ -2,7 +2,7 @@
 
 **The plan is now [`ROADMAP.md`](../ROADMAP.md).** This file is the history of work up to 2026-12-22.
 
-**Phase:** ROADMAP Phase 1 built (ADR-048: share counts, EPS units, large reports, eligibility); live check still to do. De-listed companies in the factor history (ADR-049) merged with it.
+**Phase:** ROADMAP Phase 1 done and checked live (ADR-048). Phase 2 built (ADR-050: quality factor); live check to do.
 **Last updated:** 2026-12-22
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered

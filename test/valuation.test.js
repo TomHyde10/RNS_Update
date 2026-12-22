@@ -1,7 +1,7 @@
 // Valuation multiples (ADR-042). Figures are from real reports, in millions.
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { WANTED, inputs, multiples } = require('../lib/valuation');
+const { WANTED, inputs, multiples, quality } = require('../lib/valuation');
 const { CONCEPTS, compute, reportsOf } = require('../lib/factors');
 
 const line = (statement, concept, value, label = '', kind = 'line') => ({ statement, concept: concept.includes(':') ? concept : `ifrs-full:${concept}`, value, label, kind });
@@ -23,6 +23,22 @@ describe('lib/valuation.js', () => {
     assert.equal(m.ev_ebitda.toFixed(2), '7.74');
     assert.equal(m.ev_ebita.toFixed(2), '14.14');
     assert.deepEqual(Object.keys(multiples(v, 2260, { financial: true })), ['dividend_yield']);
+  });
+
+  it('works out quality for Tesco (no total assets printed, liabilities negative), and return on equity alone for a bank (ADR-050)', () => {
+    const v = inputs([
+      line('income', 'ProfitLossFromOperatingActivities', 2711, 'Operating profit', 'subtotal'), line('income', 'ProfitLossAttributableToOwnersOfParent', 1626, '', 'subtotal'),
+      line('balance', 'NoncurrentAssets', 30000, '', 'total'), line('balance', 'CurrentAssets', 8000, '', 'total'), line('balance', 'CurrentLiabilities', -14000, '', 'total'),
+      line('cashflow', 'CashFlowsFromUsedInOperatingActivities', 2922, '', 'total'),
+    ]);
+    const of = (x, o) => Object.fromEntries(Object.entries(quality(x, { equity: 11400, earnings: 1626 }, o)).map(([k, n]) => [k, Math.round(n * 1e4) / 1e4]));
+    assert.deepEqual(of(v), { return_on_capital: 0.113, cash_backing: 0.0341, equity_ratio: 0.3 });
+    assert.deepEqual(of(v, { financial: true }), { return_on_equity: 0.1426 });
+    assert.deepEqual(of({ ...v, currentLiabilities: undefined }), { cash_backing: 0.0341, equity_ratio: 0.3 }, 'left out, not guessed');
+    assert.deepEqual(quality(undefined, {}), {});
+    const totals = (...list) => inputs(list.map(([s, c, n]) => line(s, c, n, '', 'total')));
+    assert.equal(totals(['balance', 'Assets', 275.1], ['balance', 'NoncurrentAssets', 480], ['balance', 'CurrentAssets', 99.5]).assets, 579.5, 'net assets tagged as the total (Johnson Service 2025)');
+    assert.equal(totals(['income', 'ProfitLoss', 1972], ['income', 'ProfitLossFromContinuingOperations', 157]).profit, 157, 'without the gain on a sale (Smiths 2026)');
   });
 
   it('counts no look-alikes, and leaves a figure out rather than guess', () => {

@@ -1759,6 +1759,7 @@ const COLUMNS = {
   price: { label: 'Price', value: (c) => { const p = priceByLei.get(c.lei); return p && (p.currency === 'GBX' ? p.close / 100 : p.close); }, cell: (c) => priceCell(c.lei) },
   day: { label: 'Day', value: (c) => dayMove(c.lei), cell: (c) => percent(dayMove(c.lei)) },
   value: rankColumn('value', 'Value'),
+  quality: rankColumn('quality', 'Quality'),
   growth: rankColumn('growth', 'Growth'),
   momentum: rankColumn('momentum', 'Momentum'),
   earnings: rankColumn('earnings_momentum', 'Earnings momentum'),
@@ -1771,7 +1772,7 @@ const COLUMNS = {
 };
 // Which columns each kind of group shows, which "More columns" adds, and which fit on a phone.
 const TABLES = {
-  sector: { cols: ['name', 'price', 'day', 'value', 'growth', 'momentum'], more: ['earnings', 'pb', 'pe', 'return_1y', 'beta', 'latest'], phone: ['name', 'value', 'growth', 'momentum'], sort: 'momentum' },
+  sector: { cols: ['name', 'price', 'day', 'value', 'quality', 'growth', 'momentum'], more: ['earnings', 'pb', 'pe', 'return_1y', 'beta', 'latest'], phone: ['name', 'value', 'quality', 'growth', 'momentum'], sort: 'momentum' },
   returns: { cols: ['name', 'price', 'day', 'return_1y'], more: ['return_5y', 'beta', 'latest'], phone: ['name', 'price', 'return_1y'], sort: 'name' },
   plain: { cols: ['name', 'price', 'day', 'latest'], more: [], phone: ['name', 'price', 'day'], sort: 'name' },
 };
@@ -2212,6 +2213,7 @@ function renderValuation(company) {
 
 const FACTOR_MEASURES = [
   ['value', 'Value', [['book_yield', 'Book value to price']]],
+  ['quality', 'Quality', [['return_on_capital', 'Return on capital'], ['cash_backing', 'Cash from operations less profit, to total assets'], ['equity_ratio', 'Equity to total assets'], ['return_on_equity', 'Return on equity']]],
   ['growth', 'Growth', [['eps_growth', 'EPS growth, one year'], ['revenue_growth', 'Revenue growth, one year'], ['eps_growth_3y', 'EPS growth a year, over three years']]],
   ['momentum', 'Momentum', [['return_12_1', '12-month return, less the latest month'], ['return_6m', 'Six-month return']]],
   ['earnings_momentum', 'Earnings momentum', [['eps_acceleration', 'Change in EPS growth rate'], ['results_reaction', 'Move on latest results, less the typical move']]],

@@ -36,7 +36,7 @@ A statement rebuild was running at the time, so coverage may rise by itself. Mea
 | Measure | Now |
 |---|---|
 | UK operating companies | 343 |
-| With a value rank | 283 |
+| With a value rank | 283 (315 after Phase 1) |
 | With value, growth and momentum ranks | 277 |
 | Latest accounts over 18 months old | 23 |
 | P/B under 0.05, all of them errors | 6: III, JDW, RAT, LIO, CSN, CAPD |
@@ -89,8 +89,7 @@ Each phase is one branch and one merge, useful by itself. Do them in order.
 Built 22 December 2026 (ADR-048). Changes from the plan: a missing announcement doesn't make a company ineligible if its
 EPS gives a sound share count (about 40 have none), and "grade 3" means the income statement or balance sheet couldn't be read.
 
-**Done when**, on live data (**checked 22 December 2026, 17:19 UTC: 312 value ranks, all six errors fixed. Still to confirm: the last large
-reports, and the fixes for SMIN, NXR, FVA, ENQ and ZIG. VTY's P/B of 0.048 is real, so it is the one exception to the 0.05 test**):
+**Done when**, on live data (**passed 22 December 2026, 17:31 UTC: 315 value ranks, 274 eligible, no mismatches, all 42 large reports read**):
 - the six errors above show a market value within 5% of share count x price, and no eligible company has a P/B under 0.05
 - at least 310 of 343 companies have a value rank, or a stated good reason not to (such as negative equity)
 - genuine extremes are **not** excluded as errors: VTY and CPI really fell about 75% in a day, and PTEC really paid a very
@@ -98,9 +97,9 @@ reports, and the fixes for SMIN, NXR, FVA, ENQ and ZIG. VTY's P/B of 0.048 is re
 
 ### Phase 2: Quality factor
 
-- [ ] **2.1 Inputs.** Add total assets, current liabilities and operating cash flow to `lib/factors.js` and `valuation.js`.
+- [x] **2.1 Inputs.** Add total assets, current liabilities and operating cash flow to `lib/factors.js` and `valuation.js`.
       Where total assets isn't tagged (TSCO, ITV, SVT, BT.A), use non-current + current assets.
-- [ ] **2.2 Measures**, each ranked within sector:
+- [x] **2.2 Measures**, each ranked within sector:
 
       | Measure | Formula | Found in a 40-company sample |
       |---|---|---|
@@ -110,10 +109,13 @@ reports, and the fixes for SMIN, NXR, FVA, ENQ and ZIG. VTY's P/B of 0.048 is re
 
       Financials use return on equity alone, as the others mean little for banks. Gross margin is left out: only 26 of 40
       report gross profit.
-- [ ] **2.3 Show it.** Add `quality` to `FACTORS`, the Factors tab, sector tables, `get_factors` and the history (raise
+- [x] **2.3 Show it.** Add `quality` to `FACTORS`, the Factors tab, sector tables, `get_factors` and the history (raise
       `HISTORY_VERSION`). Record it as an ADR.
 
-**Done when:** at least 85% of eligible companies have a quality rank, and ten companies' figures, worked out by hand from
+Built 22 December 2026 (ADR-050). Changes from the plan: total assets is the larger of the tag and the sum, and profit is from
+continuing operations.
+
+**Done when** (**figures checked on 57 companies; live coverage to be checked after the deploy**)**:** at least 85% of eligible companies have a quality rank, and ten companies' figures, worked out by hand from
 their statements, match.
 
 ### Phase 3: Combined score and screener page

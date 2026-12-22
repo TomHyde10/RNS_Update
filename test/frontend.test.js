@@ -568,7 +568,7 @@ describe('frontend (browser)', () => {
       '/api/companies': { enabled: true, companies: [{ lei: TESCO, name: 'Tesco', ticker: 'TSCO', kind: 'company', sector: 'Consumer Staples' }, { lei: ED, name: 'Greggs', ticker: 'GRG', kind: 'company', sector: 'Consumer Staples' }, { lei: FE, name: 'Merchants Trust', ticker: 'MRCH', kind: 'trust', starred: true }] },
       '/api/prices': { enabled: true, prices: { [TESCO]: { close: 529.4, currency: 'GBX', change_p: -0.75, date: '2026-12-18' } } },
       '/api/factors': { companies: [
-        factor(TESCO, { eligible: true, issues: [], as_of: { statement: '2026-02-28', price: '2026-12-18', currency: 'GBP', shares: { count: 6412345678, filed: '2026-11-30', url: 'https://data.fca.org.uk/artefacts/NSM/RNS/1.html' } }, metrics: { pe: 11.98, pb: 3, book_yield: 0.3333, market_value: 34.4e9, enterprise_value: 45.53e9, ev_ebit: 15.25, ev_ebitda: 9.33, dividend_yield: 0.0272, eps_growth: 0.4211 }, ranks: { value: 40, growth: 70, momentum: 60 }, metric_ranks: { book_yield: 40, ev_ebit: 62, eps_growth: 81 }, medians: { pe: 14.2 }, return_1y: 0.2, beta: { raw: 0.6, adjusted: 0.73, explained: 0.12, weeks: 104 } }),
+        factor(TESCO, { eligible: true, issues: [], as_of: { statement: '2026-02-28', price: '2026-12-18', currency: 'GBP', shares: { count: 6412345678, filed: '2026-11-30', url: 'https://data.fca.org.uk/artefacts/NSM/RNS/1.html' } }, metrics: { pe: 11.98, pb: 3, book_yield: 0.3333, market_value: 34.4e9, enterprise_value: 45.53e9, ev_ebit: 15.25, ev_ebitda: 9.33, dividend_yield: 0.0272, eps_growth: 0.4211, return_on_capital: 0.1015, equity_ratio: 0.296 }, ranks: { value: 40, quality: 55, growth: 70, momentum: 60 }, metric_ranks: { book_yield: 40, ev_ebit: 62, eps_growth: 81 }, medians: { pe: 14.2 }, return_1y: 0.2, beta: { raw: 0.6, adjusted: 0.73, explained: 0.12, weeks: 104 } }),
         factor(ED, { eligible: false, issues: ['Market value under £100m', 'Under £250,000 of shares traded on a typical day'], metrics: { pe: 5, pb: null }, ranks: { value: 90, momentum: 20 }, ranked_across: { momentum: 'watchlist' } }),
         factor(FE, { kind: 'trust', sector: 'Financials', return_1y: 0.153, return_5y: -0.04, beta: { raw: 1.1, adjusted: 1.07, explained: 0.5, weeks: 104 } }),
       ] },
@@ -647,7 +647,7 @@ describe('frontend (browser)', () => {
       await p.waitForSelector('.rk');
       const order = () => p.$$eval('table.rt tbody tr', (tr) => tr.map((r) => r.dataset.lei));
       const heads = () => p.$$eval('table.rt thead th', (th) => th.map((x) => x.textContent.replace(/\s*[↑↓]/, '')));
-      assert.deepEqual(await heads(), ['Company', 'Price', 'Day', 'Value', 'Growth', 'Momentum']);
+      assert.deepEqual(await heads(), ['Company', 'Price', 'Day', 'Value', 'Quality', 'Growth', 'Momentum']);
       assert.deepEqual(await order(), [TESCO, ED], 'momentum, highest first');
       assert.match(await p.textContent(`tr[data-lei="${ED}"]`), /20\*/);
       await p.click('[data-sort="value"]');
@@ -664,7 +664,7 @@ describe('frontend (browser)', () => {
 
       await p.goto(`${BASE}/?trust=${TESCO}&tab=factors`);
       await p.waitForSelector('#factors');
-      assert.match(await p.textContent('#factors'), /Rank in Consumer Staples.*Value40.*Book value to price33\.3%40.*Growth70.*EPS growth, one year42\.1%81/);
+      assert.match(await p.textContent('#factors'), /Rank in Consumer Staples.*Value40.*Book value to price33\.3%40.*Quality55.*Return on capital10\.2%.*Equity to total assets29\.6%.*Growth70.*EPS growth, one year42\.1%81/);
       assert.match(await p.textContent('#beta'), /Beta0\.60Adjusted beta0\.73Explained by index12%/);
       await p.click('.tabs a[data-f="tab-valuation"]');
       await p.waitForSelector('#valuation');
