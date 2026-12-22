@@ -129,10 +129,13 @@ describe('lib/esef.js buildStatements (suffixed pdf2htmlEX, Clarkson FY2021)', (
   let b;
   const find = (key, label) => b.statements[key].lines.find((l) => l.label === label);
 
-  it('reads all three statements with no warnings', () => {
+  it('reads all three statements, warning only of the filing\'s own sign error', () => {
     b = buildStatements(pages.report, pages);
     assert.deepEqual(Object.keys(b.statements), ['income', 'balance', 'cashflow']);
-    assert.deepEqual(b.warnings, []);
+    // Clarkson prints a 2020 diluted loss of (95.2)p but tags it +95.2.
+    assert.equal(b.warnings.length, 1);
+    assert.match(b.warnings[0], /^Income statement: "Diluted" is printed with the same sign as its tag in one column/);
+    assert.equal(find('income', 'Diluted').values.at(-1), -95.2);
   });
 
   it('splits a label from the number printed in the same div, keeping its bracket', () => {
@@ -205,6 +208,86 @@ ${tr(['Profit for the year', `&minus;${fact('ProfitLoss', 'c1', '5.0')}`, fact('
     assert.deepEqual(find('Cost of sales').values, [-60, -54]);
     assert.deepEqual(find('Profit for the year').values, [-5, 36]);
     assert.deepEqual(find('Revenue').values, [100, 90]);
+  });
+});
+
+// ADR-038: faults found by comparing saved statements with 41 printed reports, on made-up tables with the printed values.
+describe('lib/esef.js buildStatements (faults found against printed reports)', () => {
+  const tr = (cells) => `<tr>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`;
+  const tagged = (name, id, v, { sign = '', format = 'num-dot-decimal' } = {}) => `<ix:nonFraction name="ifrs-full:${name}" contextRef="${id}" unitRef="u1" scale="6" ${sign ? 'sign="-" ' : ''}format="ixt4:${format}">${v}</ix:nonFraction>`;
+  const table = (rows) => `<table>${rows.map(tr).join('')}</table>`;
+  const build = (body, links = incomeLinks, head = header) => buildStatements(`<html><body>${head}${body}</body></html>`, links);
+  const values = (s, label) => s.lines.find((l) => l.label === label && l.kind !== 'heading').values;
+
+  it('reads a decimal point under a comma-decimal tag (HSW 2024: 92.0 was 920, 7.28 was 728)', () => {
+    const c = { format: 'num-comma-decimal' };
+    const { income } = build(table([
+      ['Revenue', tagged('Revenue', 'c1', '92.0', c), tagged('Revenue', 'c2', '93.3', c)],
+      ['Cost of sales', tagged('CostOfSales', 'c1', '1.234,5', c), tagged('CostOfSales', 'c2', '1.234', c)],
+      ['Gross profit', tagged('GrossProfit', 'c1', '7.28', c), tagged('GrossProfit', 'c2', '1,234.5', c)],
+    ])).statements;
+    assert.deepEqual(values(income, 'Revenue'), [92, 93.3]);
+    assert.deepEqual(values(income, 'Cost of sales'), [1234.5, 1234], 'real comma decimals still read');
+    assert.deepEqual(values(income, 'Gross profit'), [7.28, 1234.5]);
+  });
+
+  it('keeps the minus when the bracket is in the cell before (GYM 2021: (47.2) was 47.2)', () => {
+    const b = build(table([
+      ['Revenue', '', tagged('Revenue', 'c1', '100'), '', '', tagged('Revenue', 'c2', '90'), ''],
+      ['Loss before tax', '(', tagged('ProfitLoss', 'c1', '44.2', { sign: '-' }), ')', '(', tagged('ProfitLoss', 'c2', '47.2', { sign: '-' }), ')'],
+      ['Gross profit', '', tagged('GrossProfit', 'c1', '40'), '', '', tagged('GrossProfit', 'c2', '36'), ''],
+    ]));
+    assert.deepEqual(values(b.statements.income, 'Loss before tax'), [-44.2, -47.2]);
+    assert.ok(!b.warnings.some((w) => w.includes('lost minus')));
+  });
+
+  it('warns when one column\'s sign disagrees with its tag and another\'s agrees', () => {
+    const b = build(table([
+      ['Revenue', tagged('Revenue', 'c1', '100'), tagged('Revenue', 'c2', '90')],
+      ['Gross profit', tagged('GrossProfit', 'c1', '40'), tagged('GrossProfit', 'c2', '36')],
+      ['Loss before tax', `(${tagged('ProfitLoss', 'c1', '44.2', { sign: '-' })})`, tagged('ProfitLoss', 'c2', '47.2', { sign: '-' })],
+    ]));
+    assert.ok(b.warnings.some((w) => w.startsWith('Income statement: "Loss before tax"') && w.endsWith('check for a lost minus.')));
+  });
+
+  it('takes the fullest table, not a highlights table before it (EXPN 2022)', () => {
+    const highlights = table([['Revenue US$m', tagged('Revenue', 'c1', '100')], ['Gross', tagged('GrossProfit', 'c1', '40')], ['Our profit', tagged('ProfitLoss', 'c1', '5')]]);
+    const statement = table([
+      ['Revenue', tagged('Revenue', 'c1', '100'), tagged('Revenue', 'c2', '90')],
+      ['Cost of sales', `(${tagged('CostOfSales', 'c1', '60')})`, `(${tagged('CostOfSales', 'c2', '54')})`],
+      ['Gross profit', tagged('GrossProfit', 'c1', '40'), tagged('GrossProfit', 'c2', '36')],
+      ['Profit for the year', tagged('ProfitLoss', 'c1', '5'), tagged('ProfitLoss', 'c2', '4')],
+    ]);
+    const layout = '<table><tr><td>text</td></tr></table>'.repeat(6);
+    const labels = build(highlights + layout + statement).statements.income.lines.map((l) => l.label);
+    assert.deepEqual(labels, ['Revenue', 'Cost of sales', 'Gross profit', 'Profit for the year']);
+  });
+
+  it('joins a statement split over tables with layout tables between', () => {
+    const one = table([['Revenue', tagged('Revenue', 'c1', '100')], ['Cost of sales', `(${tagged('CostOfSales', 'c1', '60')})`], ['Gross profit', tagged('GrossProfit', 'c1', '40')]]);
+    const two = table([['Profit for the year', tagged('ProfitLoss', 'c1', '5')], ['Total', tagged('ComprehensiveIncome', 'c1', '5')], ['Revenue again', tagged('Revenue', 'c1', '100')]]);
+    const labels = build(`${one}<table><tr><td>text</td></tr></table>${two}`).statements.income.lines.map((l) => l.label);
+    assert.deepEqual(labels, ['Revenue', 'Cost of sales', 'Gross profit', 'Profit for the year', 'Total', 'Revenue again']);
+  });
+
+  it('leaves the changes in equity out of the balance sheet (DIA 2022)', () => {
+    const at = (id, member) => `<xbrli:context id="${id}"><xbrli:entity><xbrli:segment>${member ? `<xbrldi:explicitMember dimension="ifrs-full:ComponentsOfEquityAxis">ifrs-full:${member}</xbrldi:explicitMember>` : ''}</xbrli:segment></xbrli:entity><xbrli:period><xbrli:instant>2025-12-31</xbrli:instant></xbrli:period></xbrli:context>`;
+    const names = ['Assets', 'Liabilities', 'Equity', 'Inventories'];
+    const links = {
+      pre: [incomeLinks.pre[0], `<link:presentationLink xlink:role="http://x/StatementOfFinancialPosition">${names.map(loc).join('')}</link:presentationLink>`],
+      cal: [], lab: [],
+    };
+    const income = table([['Revenue', tagged('Revenue', 'c1', '100')], ['Gross profit', tagged('GrossProfit', 'c1', '40')], ['Profit', tagged('ProfitLoss', 'c1', '5')]]);
+    const balance = table([
+      ['At 31 December', tagged('Equity', 'share', '0.6'), tagged('Equity', 'kept', '68.1'), tagged('Equity', 'i1', '68.7')],
+      ['Inventories', '', '', tagged('Inventories', 'i1', '53.6')],
+      ['Total assets', '', '', tagged('Assets', 'i1', '144.4')],
+      ['Total liabilities', '', '', tagged('Liabilities', 'i1', '75.7')],
+      ['Total equity', '', '', tagged('Equity', 'i1', '68.7')],
+    ]);
+    const s = build(income + balance, links, header + at('i1') + at('share', 'IssuedCapitalMember') + at('kept', 'RetainedEarningsMember')).statements.balance;
+    assert.equal(s.columns.length, 1);
+    assert.deepEqual(s.lines.map((l) => l.label), ['Inventories', 'Total assets', 'Total liabilities', 'Total equity']);
   });
 });
 
