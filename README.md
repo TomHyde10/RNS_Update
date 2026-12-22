@@ -105,6 +105,7 @@ imports the list as JSON. A name left empty comes from the FCA filings, tidied. 
 - **Overview**: a five-year share price chart, key figures and the latest filings. A dot on the chart is a day with
   results, a trading update, a dividend, a deal or a board change: point at it to see what was filed, click to open it.
   Drag to move; pinch, Ctrl and scroll, or + and − to zoom. **Compare** adds the group's average and the FTSE All-Share.
+  Under the chart, **Volume** sets the latest day's trading against the average of the 5, 30 and 90 trading days before it.
 - **Filings**: up to 5 years by month, with type and period.
 - **Financials**: five years at a glance from the annual ESEF statements, each filing's statements as printed, and any
   [key figures](#key-figures) Claude has saved. **Show year-on-year growth** fills space already kept for it.

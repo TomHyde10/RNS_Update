@@ -1,7 +1,7 @@
 // Betas, returns and group averages (ADR-038).
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { splitAdjusted, align, yearsBefore, returnOver, beta, average, load } = require('../lib/market');
+const { splitAdjusted, volumeTable, align, yearsBefore, returnOver, beta, average, load } = require('../lib/market');
 const { load: loadFactors } = require('../lib/factors');
 const { addDays, weekdays } = require('../lib/prices');
 
@@ -92,4 +92,14 @@ it('factors: a trust gets no ranks and does not change a company\'s', async () =
   assert.deepEqual(rows[0].ranks, {});
   assert.deepEqual(rows.slice(1), await run(companies));
   assert.equal(asked.includes('T'), false);
+});
+
+it('volume: the latest day against the days before it, in pounds, with no average until enough days are stored', () => {
+  const day = (shares, i) => ({ date: `day ${i}`, shares, value: shares * 200, currency: 'GBX' });
+  assert.deepEqual(volumeTable([500, ...Array(5).fill(1000), ...Array(25).fill(400)].map(day)), {
+    date: 'day 0', currency: 'GBP', shares: 500, value: 1000,
+    averages: [{ days: 5, shares: 1000, value: 2000, percent: 50 }, { days: 30, shares: 500, value: 1000, percent: 100 }, { days: 90, shares: null, value: null, percent: null }],
+  });
+  assert.equal(volumeTable(Array(6).fill(0).map(day)).averages[0].percent, null, 'nothing traded');
+  assert.equal(volumeTable([]), null);
 });

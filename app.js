@@ -1873,7 +1873,8 @@ function keyFigures(company, kind) {
 function renderCompanyOverview(company, kind) {
   const { chart } = companyData;
   const noChart = !company || watchlistBackend !== 'server' || (chart.data && chart.data.dates.length < 2);
-  put('body', `<div class="over${noChart ? ' flat' : ''}" data-lei="${escapeHtml(state.trust)}">${noChart ? '' : '<section class="sheet" id="chart"></section>'}<div><dl class="kf" id="key-figures"></dl><section id="latest"></section></div></div>`);
+  put('body', `<div class="over${noChart ? ' flat' : ''}" data-lei="${escapeHtml(state.trust)}">${noChart ? '' : '<section class="sheet" id="chart"></section>'}<div><dl class="kf" id="key-figures"></dl><section id="latest"></section></div>${noChart ? '' : '<section id="volume"></section>'}</div>`);
+  if (!noChart) put('volume', volumeTable((chart.data || {}).volume));
   const drawn = noChart ? null : renderChart(chart, {
     key: state.trust, title: 'Share price', part: 'chart', name: displayName(state.trust),
     format: (v) => formatClose({ close: v, currency: (priceByLei.get(state.trust) || {}).currency }), about: `${RETURNS_NOTE} ${AVERAGE_NOTE}`,
@@ -1887,6 +1888,19 @@ function renderCompanyOverview(company, kind) {
   put('latest', `<h2 class="sec">Latest filings</h2>${historyData.error ? retry('filings', historyData.error, 'history') : !historyData.loaded ? '<p class="note">Loading…</p>'
     : recent.map((f) => { const href = safeHref(f.url); return `<a class="mini"${href ? ` href="${escapeHtml(href)}" target="_blank" rel="noopener"` : ''} data-key="${escapeHtml(f.key)}" data-day="${londonDay(f.publishedAt)}" title="${escapeHtml(f.title || '')}">${escapeHtml(typeLabel(f.category))}<span>${escapeHtml(shortDate(londonDay(f.publishedAt)))}</span></a>`; }).join('')
       || '<p class="note">None in the last 5 years.</p>'}${recent.length ? `<a class="more" ${navLink({ trust: state.trust, tab: 'filings' })}>All filings</a>` : ''}`);
+}
+
+function volumeTable(v) {
+  if (!v) return '';
+  const cells = [v, ...v.averages];
+  const row = (label, format) => `<tr><th scope="row">${label}</th>${cells.map((c) => `<td>${format(c)}</td>`).join('')}</tr>`;
+  // Two decimals under a million, so a thinly traded share doesn't read 0.0.
+  const millions = (n) => (n / 1e6).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: n < 1e6 ? 2 : 1 });
+  return `<h2 class="sec">Volume</h2><div class="scroll"><table><thead><tr><th scope="col">Average trading volume</th><th scope="col">${escapeHtml(shortDate(v.date))}</th>${v.averages.map((a) => `<th scope="col">${a.days} day</th>`).join('')}</tr></thead><tbody>
+    ${row('Shares', (c) => (c.shares == null ? DASH : c.shares.toLocaleString()))}
+    ${row(`Value (millions${v.currency ? `, ${escapeHtml(v.currency)}` : ''})`, (c) => (c.value == null ? DASH : millions(c.value)))}
+    ${row('Latest volume as % of average', (c) => (c === v ? '' : c.percent == null ? DASH : c.percent.toFixed(1)))}</tbody></table></div>
+    <p class="note">Averages are of the trading days before the latest one. Value is shares traded times the closing price.</p>`;
 }
 
 // One dot per day: the filings that can move a price, results first.

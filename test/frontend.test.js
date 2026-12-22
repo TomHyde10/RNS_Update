@@ -572,7 +572,7 @@ describe('frontend (browser)', () => {
         factor(ED, { eligible: false, issues: ['Market value under £100m', 'Under £250,000 of shares traded on a typical day'], metrics: { pe: 5, pb: null }, ranks: { value: 90, momentum: 20 }, ranked_across: { momentum: 'watchlist' } }),
         factor(FE, { kind: 'trust', sector: 'Financials', return_1y: 0.153, return_5y: -0.04, beta: { raw: 1.1, adjusted: 1.07, explained: 0.5, weeks: 104 } }),
       ] },
-      '/api/chart': (req) => (/lei=/.test(req.url()) ? { enabled: true, dates, closes: wave(20), index: wave(5), average: { name: 'Consumer Staples', closes: wave(10) } } : { enabled: true, dates, closes: wave(5) }),
+      '/api/chart': (req) => (/lei=/.test(req.url()) ? { enabled: true, dates, closes: wave(20), volume: { date: '2026-12-18', currency: 'GBP', shares: 21912870, value: 124.1e6, averages: [{ days: 5, shares: 42674730, value: 230.4e6, percent: 51.3 }, { days: 30, shares: 40202140, value: 0.04e6, percent: 54.5 }, { days: 90, shares: null, value: null, percent: null }] }, index: wave(5), average: { name: 'Consumer Staples', closes: wave(10) } } : { enabled: true, dates, closes: wave(5) }),
       '/api/years': { enabled: true, years: [['2026-02-28', 110, 100], ['2025-02-22', 100, 0]].map(([period_end, now, was]) => ({ period_end, currency: 'GBP', eps_currency: 'GBP', ...figures(now), was: figures(was) })) },
       '/api/statements': { enabled: true, statements: [] },
       '/api/figures': { enabled: true, figures: [] },
@@ -681,6 +681,7 @@ describe('frontend (browser)', () => {
     try {
       await p.goto(`${BASE}/?trust=${TESCO}`);
       await p.waitForSelector('.chart .ev');
+      assert.match(await p.textContent('#volume'), /5 day30 day90 day.*Shares21,912,87042,674,73040,202,140–.*Value \(millions, GBP\)124\.1230\.40\.04–.*% of average51\.354\.5–/s);
       const range = () => p.textContent('.rng');
       const year = await range();
       assert.equal(await p.getAttribute('[data-years="1"]', 'aria-pressed'), 'true');
