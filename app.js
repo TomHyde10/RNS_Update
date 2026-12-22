@@ -2307,16 +2307,10 @@ document.getElementById('debug-close').addEventListener('click', () => {
 
 let jobsTimer = null;
 const jobTime = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
-const minutes = (a, b) => {
-  const s = Math.max(0, Math.round((new Date(b) - new Date(a)) / 1000));
-  return s < 60 ? `${s} s` : `${Math.round(s / 60)} min`;
-};
 const companiesCount = (n) => `${n} ${n === 1 ? 'company' : 'companies'}`;
 
-// What Background jobs and Data integrity share (ADR-043): a state, a row with its state or button on the right,
-// a list that is folded until asked for, and a redraw that keeps folds open and focus in place.
+// What Background jobs and Data integrity share (ADR-043): a state, a list that is folded until asked for, and a redraw that keeps folds open and focus in place.
 const stateMark = (tone, word) => `<span class="state state-${tone}">${word}</span>`;
-const sideRow = (title, detail, side) => `<div class="side-row"><div><strong>${title}</strong>${detail ? `<p>${detail}</p>` : ''}</div>${side}</div>`;
 function fold(id, title, body) {
   const old = document.getElementById(id);
   return `<details class="fold" id="${id}"${old && old.open ? ' open' : ''}><summary id="${id}-summary">${title}</summary>${body}</details>`;
@@ -2329,34 +2323,25 @@ function redraw(el, html) {
 }
 const progressBar = (done, total, label) => `<progress class="jobs-progress" max="${Math.max(1, total)}" value="${done}" aria-label="${label}"></progress>`;
 
-// One job: its state, what it is doing or last did, then when it runs. facts: [label, text], empty ones left out.
-function jobCard({ title, about, state, now, facts = [], rest = '' }) {
-  return `<section class="job"><div class="job-head"><h3>${title}</h3>${state}</div>
-    <p class="hint">${about}</p>${now}
-    <dl class="job-facts">${facts.filter(([, text]) => text).map(([label, text]) => `<div><dt>${label}</dt><dd>${escapeHtml(text)}</dd></div>`).join('')}</dl>${rest}</section>`;
+// One job: its state, then one line (progress, or when it last ran and runs next) with at most one button.
+function jobCard(title, state, line, { bar = '', button = '', list = '' } = {}) {
+  return `<section class="job"><div class="job-head"><h3>${title}</h3>${state}</div>${bar}
+    <div class="job-line"><p>${line}</p>${button}</div>${list}</section>`;
 }
-const lastRun = (last) => last && `${jobTime(last.started)}, took ${minutes(last.started, last.finished)}`;
+const runTimes = (last, next) => [last && `Last run ${jobTime(last.started)}`, next && `${last ? 'next' : 'Next run'} ${jobTime(next)}`].filter(Boolean).map(escapeHtml).join(' · ') || 'No run is planned';
 
 // The FCA filing refresh (ADR-031).
 function refreshCard({ running: r, last, next }) {
-  let state = next ? stateMark('idle', 'Waiting') : stateMark('idle', 'Off');
-  let now = '<p>No run since the server started.</p>';
+  const title = 'FCA filing refresh';
   if (r) {
-    state = stateMark('busy', 'Running');
-    now = `<p>${r.step === 'prices' ? `Updating prices: ${r.done} of ${r.companies} requests` : `${r.done} of ${companiesCount(r.companies)} refreshed`}${r.failed ? ` · ${r.failed} failed` : ''}</p>
-      ${progressBar(r.done, r.companies, r.step === 'prices' ? 'Price requests done' : 'Companies refreshed')}`;
-  } else if (last) {
-    state = last.failed ? stateMark('bad', `${last.failed} failed`) : stateMark('ok', 'Up to date');
-    now = `<p>${last.failed ? `${last.companies - last.failed} of ${companiesCount(last.companies)} refreshed. The rest failed:` : `${companiesCount(last.companies)} refreshed, none failed.`}</p>`;
-    // Why companies failed, most common reason first.
-    const reasons = Object.entries(last.errors || {}).sort((a, b) => b[1] - a[1]);
-    if (reasons.length) now += `<ul class="jobs-failed">${reasons.map(([reason, n]) => `<li>${companiesCount(n)}: ${escapeHtml(reason)}</li>`).join('')}</ul>`;
+    return jobCard(title, stateMark('busy', 'Running'), r.step === 'prices' ? `Prices: ${r.done} of ${r.companies} requests` : `${r.done} of ${companiesCount(r.companies)}`,
+      { bar: progressBar(r.done, r.companies, r.step === 'prices' ? 'Price requests done' : 'Companies refreshed') });
   }
-  return jobCard({
-    title: 'FCA filing refresh',
-    about: 'Looks for new filings at startup, and at 07:15 and 13:15 UK on weekdays.',
-    state, now,
-    facts: [r ? ['Started', jobTime(r.started)] : ['Last run', lastRun(last)], ['Next run', jobTime(next)]],
+  const state = !last ? stateMark('idle', next ? 'Waiting' : 'Off') : last.failed ? stateMark('bad', `${last.failed} failed`) : stateMark('ok', 'Up to date');
+  // Why companies failed, most common reason first.
+  const reasons = Object.entries((last && last.errors) || {}).sort((a, b) => b[1] - a[1]);
+  return jobCard(title, state, runTimes(last, next), {
+    list: reasons.length ? fold('refresh-failed', `Why ${companiesCount(last.failed)} failed`, `<ul class="jobs-failed">${reasons.map(([reason, n]) => `<li>${companiesCount(n)}: ${escapeHtml(reason)}</li>`).join('')}</ul>`) : '',
   });
 }
 
@@ -2370,45 +2355,38 @@ function failedReports(failed) {
   }).join('')}</ul>`).join('');
 }
 
-// The ESEF statement builds (ADR-027).
+// The ESEF statement builds (ADR-027). Retry and rebuild start a run, so they are offered only when none is going (ADR-030).
 function buildsCard({ enabled, esef }) {
   const title = 'Statement builds';
-  const about = 'Reads the figures from annual reports (ESEF) at startup, and at 02:30 UK each night.';
-  if (!enabled) return jobCard({ title, about, state: stateMark('idle', 'Off'), now: '<p>Needs the database (DATABASE_URL).</p>' });
+  if (!enabled) return jobCard(title, stateMark('idle', 'Off'), 'Needs the database (DATABASE_URL)');
   const { running: r, last, next, failed, paused, builder } = esef;
   const outdated = builder ? builder.outdated : 0;
+  const button = (id, action, label, cls = '') => `<button type="button" id="${id}"${cls} data-action="${action}">${label}</button>`;
+  const name = r && r.current ? escapeHtml(r.current.name) : '';
   let state;
-  if (paused) state = stateMark('warn', r && r.busy ? 'Pausing' : 'Paused');
-  else if (r) state = stateMark('busy', 'Running');
-  else if (failed.length) state = stateMark('bad', `${failed.length} failed`);
-  else state = outdated ? stateMark('warn', 'Rebuild needed') : stateMark('ok', 'Up to date');
-
-  const toggle = `<button type="button" id="jobs-pause"${paused ? ' class="primary"' : ''} data-action="${paused ? 'resume' : 'pause'}">${paused ? 'Resume' : 'Pause'}</button>`;
-  const cur = r && r.current;
-  const report = cur ? `${escapeHtml(cur.name)}${cur.period_end ? `, annual to ${escapeHtml(shortDate(cur.period_end))}` : ''}` : '';
-  let doing;
-  if (paused) doing = r && r.busy ? `Finishing ${report}, then pausing.` : 'Nothing is built until you resume.';
-  else if (r) doing = report ? `Building ${report}` : 'Starting…';
-  else doing = last ? `The last run built ${last.built} report${last.built === 1 ? '' : 's'}; ${last.failed || 'none'} failed.` : 'No run since the server started.';
-  const now = `<div class="side-row job-now"><p>${doing}</p>${toggle}</div>${r ? `${progressBar(r.done, r.companies, 'Companies done')}
-    <p class="hint">${r.done} of ${companiesCount(r.companies)} done · ${r.built} built · ${r.failed} failed</p>` : ''}`;
-
-  // Retry and rebuild start a run, so they wait while one is going (ADR-030).
-  const busy = r ? ' disabled' : '';
-  let rest = '';
-  if (failed.length) {
-    rest += sideRow(`${failed.length} report${failed.length === 1 ? '' : 's'} couldn't be built`, '', `<button type="button" id="jobs-retry" data-action="retry-failed"${busy}>Retry failed</button>`)
-      + fold('jobs-failed', 'Which reports, and why', failedReports(failed));
+  let line = r ? `${r.done} of ${companiesCount(r.companies)}` : runTimes(last, next);
+  let action = '';
+  if (paused) {
+    state = stateMark('warn', r && r.busy ? 'Pausing' : 'Paused');
+    if (r && r.busy) line += ` · finishing ${name}`;
+    if (!r) line = 'The next run waits until you resume';
+    action = button('jobs-pause', 'resume', 'Resume', ' class="primary"');
+  } else if (r) {
+    state = stateMark('busy', 'Running');
+    if (name) line += ` · ${name}`;
+    action = button('jobs-pause', 'pause', 'Pause');
+  } else if (outdated) {
+    state = stateMark('warn', 'Rebuild needed');
+    line = `${outdated.toLocaleString()} statement${outdated === 1 ? '' : 's'} from an older version`;
+    action = button('jobs-rebuild', 'rebuild-outdated', 'Rebuild');
+  } else {
+    state = failed.length ? stateMark('bad', `${failed.length} failed`) : stateMark('ok', 'Up to date');
   }
-  if (outdated) {
-    rest += sideRow(`${outdated.toLocaleString()} statement${outdated === 1 ? '' : 's'} from an older version`,
-      `The oldest used v${builder.oldest}; the current version is v${builder.version}.${r && /rebuild$/.test(r.trigger) ? ' This run rebuilds them.' : ''}`,
-      `<button type="button" id="jobs-rebuild" data-action="rebuild-outdated"${busy}>Rebuild with v${builder.version}</button>`);
-  }
-  if (rest && r) rest += `<p class="hint">${failed.length && outdated ? 'Retry and rebuild are' : failed.length ? 'Retry is' : 'Rebuild is'} available once this run has finished.</p>`;
-  return jobCard({
-    title, about, state, now, rest,
-    facts: [r ? ['Started', jobTime(r.started)] : ['Last run', lastRun(last)], ['Next run', next && `${jobTime(next)}${paused ? ', if resumed' : ''}`]],
+  return jobCard(title, state, line, {
+    bar: r ? progressBar(r.done, r.companies, 'Companies done') : '',
+    button: action,
+    list: failed.length ? fold('jobs-failed', `${failed.length} report${failed.length === 1 ? '' : 's'} couldn't be built`,
+      `${r ? '' : button('jobs-retry', 'retry-failed', 'Retry all')}${failedReports(failed)}`) : '',
   });
 }
 
@@ -2419,12 +2397,10 @@ function renderJobs(data) {
 // Data integrity (ADR-040): live checks, how complete the stored data is, and a button that requests what is missing.
 const REQUEST_TRIGGER = 'missing data'; // lib/integrity.js: this run doesn't bring up the splash screen
 const listNames = (names) => escapeHtml(names.slice(0, 10).join(', ')) + (names.length > 10 ? ` and ${names.length - 10} more` : '');
-function integrityRow(label, ok, text, bad = 'Problem') {
-  return sideRow(label, text, ok === null ? stateMark('idle', 'Off') : ok ? stateMark('ok', 'OK') : stateMark(bad === 'Incomplete' ? 'warn' : 'bad', bad));
-}
-function reachRow(label, check, ready, off = '') {
-  if (!check) return integrityRow(label, null, off);
-  return integrityRow(label, check.ok, check.ok ? `Answered in ${(check.ms / 1000).toFixed(1)} s. ${ready}` : `Can't be used now: ${escapeHtml(check.error)}`);
+// One check: what it is and its state; the detail only when something is wrong.
+function integrityRow(label, ok, detail, bad = 'Problem') {
+  const state = ok === null ? stateMark('idle', 'Off') : ok ? stateMark('ok', 'OK') : stateMark(bad === 'Incomplete' ? 'warn' : 'bad', bad);
+  return `<div class="side-row"><div><strong>${label}</strong>${ok ? '' : `<p>${detail}</p>`}</div>${state}</div>`;
 }
 function requestProgress(r) {
   return `<p>${r.step === 'prices' ? `Requesting prices: ${r.done} of ${r.companies} requests` : `Refreshing filings: ${r.done} of ${companiesCount(r.companies)}`}</p>
@@ -2448,15 +2424,10 @@ function renderIntegrity({ checks, filings, prices, statementsFailed, running, l
   if (running) {
     verdict = `<h3>${running.trigger === REQUEST_TRIGGER ? 'Requesting missing data' : 'An update is running'}</h3><div id="integrity-progress">${requestProgress(running)}</div>`;
   } else if (needed) {
-    const missing = [
-      prices && prices.missing && `${prices.missing.toLocaleString()} closing price${prices.missing === 1 ? '' : 's'} across ${companiesCount(prices.gaps.length)}`,
-      prices && prices.unfetched.length && `the price history of ${companiesCount(prices.unfetched.length)}`,
-      filings.missing.length && `filings for ${companiesCount(filings.missing.length)}`,
-    ].filter(Boolean);
-    verdict = `<h3>Some data is missing</h3>${missing.length ? `<ul class="jobs-failed">${missing.map((m) => `<li>${m}</li>`).join('')}</ul>` : ''}
+    verdict = `<h3>Some data is missing</h3>
       <p class="integrity-ask"><button type="button" class="primary" id="integrity-request">Request missing data</button>${prices && prices.calls ? ` <span class="hint">Uses about ${prices.calls.toLocaleString()} EODHD calls</span>` : ''}</p>`;
   } else {
-    verdict = `<h3>${allOk ? 'Everything is up to date' : 'Nothing to request'}</h3>${allOk ? '' : '<p>The checks marked below need a look.</p>'}`;
+    verdict = `<h3>${allOk ? 'Everything is up to date' : 'Nothing to request'}</h3>`;
   }
   const rows = [
     integrityRow('Filings stored', !filings.missing.length, `${filings.companies - filings.missing.length} of ${companiesCount(filings.companies)} up to date`, 'Incomplete'),
@@ -2466,22 +2437,23 @@ function renderIntegrity({ checks, filings, prices, statementsFailed, running, l
       : `${prices.pct}% of closing prices since ${escapeHtml(shortDate(prices.from))}`, 'Incomplete'));
   }
   rows.push(
-    integrityRow('Statement builds', !statementsFailed, statementsFailed ? `${statementsFailed} failed. Settings, Background jobs lists them.` : 'None failed'),
-    reachRow('FCA connection', checks.fca, filings.refreshed ? `Last refreshed ${escapeHtml(jobTime(filings.refreshed))}.` : ''),
-    reachRow('Price feed connection', checks.prices, '', 'Needs EODHD_API_KEY and the database.'),
+    integrityRow('Statement builds', !statementsFailed, 'Settings, Background jobs lists them', `${statementsFailed} failed`),
+    integrityRow('FCA connection', checks.fca.ok, escapeHtml(checks.fca.error || '')),
+    integrityRow('Price feed connection', checks.prices ? checks.prices.ok : null, checks.prices ? escapeHtml(checks.prices.error || '') : 'Needs EODHD_API_KEY and the database'),
   );
-  if (prices && prices.indexError) rows.push(integrityRow('FTSE All-Share', false, `Couldn't be updated: ${escapeHtml(prices.indexError)}`));
+  if (prices && prices.indexError) rows.push(integrityRow('FTSE All-Share', false, escapeHtml(prices.indexError)));
 
   const lists = [];
+  const section = (title, body) => `<h4>${title}</h4>${body}`;
   if (filings.missing.length) {
-    lists.push(fold('integrity-filings', `Filings to refresh (${filings.missing.length})`, `<ul class="jobs-failed">${filings.missing.map((c) => `<li>${escapeHtml(c.name)}: ${escapeHtml(c.reason)}</li>`).join('')}</ul>`));
+    lists.push(section(`Filings to refresh (${filings.missing.length})`, `<ul class="jobs-failed">${filings.missing.map((c) => `<li>${escapeHtml(c.name)}: ${escapeHtml(c.reason)}</li>`).join('')}</ul>`));
   }
   if (prices) {
     if (prices.gaps.length) {
-      lists.push(fold('integrity-prices', `Price gaps by company (${prices.gaps.length})`, `<table class="integrity-gaps"><thead><tr><th scope="col">Company</th><th scope="col">Missing</th><th scope="col">Between</th></tr></thead><tbody>${
+      lists.push(section(`Price gaps by company (${prices.gaps.length})`, `<table class="integrity-gaps"><thead><tr><th scope="col">Company</th><th scope="col">Missing</th><th scope="col">Between</th></tr></thead><tbody>${
         prices.gaps.map((g) => `<tr><td>${escapeHtml(g.name)}</td><td>${g.missing.toLocaleString()}</td><td>${escapeHtml(g.from === g.to ? shortDate(g.from) : `${shortDate(g.from)} and ${shortDate(g.to)}`)}</td></tr>`).join('')}</tbody></table>`));
     }
-    if (prices.unfetched.length) lists.push(fold('integrity-unfetched', `Price history not fetched yet (${prices.unfetched.length})`, `<p>${escapeHtml(prices.unfetched.join(', '))}</p>`));
+    if (prices.unfetched.length) lists.push(section(`Price history not fetched yet (${prices.unfetched.length})`, `<p>${escapeHtml(prices.unfetched.join(', '))}</p>`));
     const cant = [
       prices.notListed.length && `<li>Not on EODHD's London list (check the ticker): ${listNames(prices.notListed)}</li>`,
       prices.unusual.length && `<li>Matched a listing that isn't a share (check the ticker): ${listNames(prices.unusual)}</li>`,
@@ -2489,9 +2461,9 @@ function renderIntegrity({ checks, filings, prices, statementsFailed, running, l
       prices.noData.length && `<li>No prices on EODHD: ${listNames(prices.noData)}</li>`,
       prices.unavailable && `<li>${prices.unavailable.toLocaleString()} closes EODHD doesn't have, such as days a share was suspended. They count against the percentage.</li>`,
     ].filter(Boolean);
-    if (cant.length) lists.push(fold('integrity-cant', "What a request can't fix", `<ul class="jobs-failed">${cant.join('')}</ul>`));
+    if (cant.length) lists.push(section("What a request can't fix", `<ul class="jobs-failed">${cant.join('')}</ul>`));
   }
-  redraw(document.getElementById('integrity'), `<section class="verdict">${verdict}${lastRequestText(last)}</section>${rows.join('')}${lists.join('')}`);
+  redraw(document.getElementById('integrity'), `<section class="verdict">${verdict}${lastRequestText(last)}</section>${rows.join('')}${lists.length ? fold('integrity-details', 'Companies affected', lists.join('')) : ''}`);
 }
 
 // While an update runs, its progress is read from /api/refresh; the full report is read again when it ends.

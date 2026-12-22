@@ -201,8 +201,8 @@ your watchlist (never removed).
 **Settings**
 
 - **Theme**: Auto, Light or Dark.
-- **Data integrity** (ADR-040, ADR-043): first whether anything is missing, with the button to request it, then each check, then
-  folded lists of the companies concerned. It covers whether the FCA and EODHD answer now (checked at most once a minute; EODHD costs 1 call),
+- **Data integrity** (ADR-040, ADR-043): first whether anything is missing, with the button to request it, then each check
+  (with detail only when something is wrong), then a folded list of the companies concerned. It covers whether the FCA and EODHD answer now (checked at most once a minute; EODHD costs 1 call),
   how many companies' filings are up to date, and the share of historical dates with a close. A company's dates run
   from its first stored close (at most 5 years back), on days the market traded. **Request missing data** refreshes the
   filings that need it and asks EODHD once per company with a gap, up to 2,000 calls. Dates EODHD has no close for (a
@@ -210,18 +210,16 @@ your watchlist (never removed).
   aren't covered; the FTSE All-Share appears only when its last update failed.
 - **Download filings in this view (CSV)**: company, ticker, title, type,
   date, link.
-- **Background jobs** (ADR-043): each job's state (Running, Paused, Up to date, failed) and what it is doing. The FCA filing refresh (companies
-  refreshed of the total, failures, next and last runs), then the server's
-  ESEF statement builds (ADR-026/027): the run in progress (companies done, the one being built,
-  filings built and failed), the next and last runs, and filings that failed
-  (from the build log, so they survive restarts).
-  **Pause** lets the filing being built finish, then holds the run (and any
+- **Background jobs** (ADR-043): each job's state (Running, Paused, Up to date, failed) and what it is doing. The FCA filing refresh and
+  the ESEF statement builds (ADR-026/027) each show progress while running, otherwise the last and next runs. Failures
+  are in a folded list grouped by reason (failed builds come from the build log, so they survive restarts).
+  **Pause**, shown during a run, lets the filing being built finish, then holds the run (and any
   run due meanwhile) until **Resume** (ADR-028).
-  **Retry failed** runs the failed filings again, straight from the log
+  **Retry all**, inside the failed list when no run is going, runs the failed filings again, straight from the log
   (paused or removed companies included). The builder has a version
   (`BUILDER_VERSION` in `lib/esef.js`, recorded with each ESEF statement and
   shown in the statement picker); after it goes up, the panel offers
-  **Rebuild with vN** for statements built by an older version (ADR-030),
+  **Rebuild** (when no run is going) for statements built by an older version (ADR-030),
   rebuilt by their own filing link. One ESEF build runs at a time: Claude's
   `build_statements` waits for the filing being built. A rebuild cut short
   by a restart is finished by the next startup or nightly run.
@@ -415,7 +413,7 @@ Postgres (ADR-032). Without a database, memory is the only copy and holds everyt
   except statements from an older builder version, which are rebuilt by their
   filing link. What can't be completed goes in the `build_log` table (read
   with MCP `get_build_log`): a filing that fails isn't retried automatically
-  until the builder version goes up (**Retry failed**, or ask Claude), and
+  until the builder version goes up (**Retry all**, or ask Claude), and
   filings only Claude can read are listed there too. The factors are
   recalculated once after a run that built something.
   Each run logs a one-line summary.

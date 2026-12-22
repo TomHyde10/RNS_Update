@@ -723,22 +723,21 @@ details.st .scroll { margin-bottom: 22px; }
 .state-warn { --dot: var(--c1); }
 .state-bad { --dot: var(--down); }
 .state-idle { --dot: var(--muted); }
-.job-facts { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; margin: 0.75rem 0 0; }
-.job-facts dt { color: var(--muted); font-size: 0.8rem; }
-.job-facts dd { margin: 0; }
 .side-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.65rem 0; border-top: 1px solid var(--rule); }
 .side-row strong { font-weight: 600; }
 .side-row > div { min-width: 0; }
-.side-row button { flex: none; }
 :is(#jobs, #integrity) .side-row div p { margin: 0.1rem 0 0; color: var(--muted); font-size: 0.85rem; }
-.job-facts + .side-row { margin-top: 0.9rem; }
-.job-now { border: 0; padding: 0.35rem 0; }
+.job-line { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: 0.35rem; }
+.job-line p { color: var(--muted); }
+.job-line button { flex: none; }
+.job .jobs-progress { margin-top: 0.75rem; }
+.job .fold { margin-top: 0.5rem; border-top: 0; }
+.job .fold summary { padding: 0.35rem 0; color: var(--muted); }
+.fold > button { margin-top: 0.35rem; }
 .verdict { padding-bottom: 1rem; }
 :is(#jobs, #integrity) .integrity-ask { margin-top: 0.75rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
 .fold { border-top: 1px solid var(--rule); }
-.side-row + #jobs-failed { border-top: 0; padding-bottom: 0.4rem; }
 .fold summary { padding: 0.65rem 0; cursor: pointer; font-weight: 550; }
-#jobs-failed summary { padding: 0 0 0.4rem; color: var(--muted); font-size: 0.85rem; }
 .fold[open] { padding-bottom: 0.75rem; }
 .integrity-gaps { font-size: 0.85rem; }
 .integrity-gaps :is(th, td) { padding: 0.35rem 0.75rem 0.35rem 0; }

@@ -424,12 +424,13 @@ describe('frontend (browser)', () => {
   it('shows ESEF build progress from the menu, and stops polling once closed (ADR-027)', async () => {
     let calls = 0;
     let paused = false;
+    let idle = false;
     await page.route('**/api/jobs', (route) => {
       calls++;
       route.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, refresh: { running: null, next: null, last: { trigger: 'scheduled', started: '2026-12-22T07:15:00Z', finished: '2026-12-22T07:20:00Z', companies: 300, done: 300, failed: 93, errors: { 'NSM search API returned 403': 90, 'NSM search API returned 404': 3 } } }, esef: {
         paused,
         builder: { version: 2, outdated: 37, oldest: 1 },
-        running: { trigger: 'nightly', started: '2026-12-22T02:30:00Z', companies: 300, done: 112, built: 41, failed: 2, busy: true, current: { lei: 'X', name: 'TESCO PLC', period_end: '2024-02-24' } },
+        running: idle ? null : { trigger: 'nightly', started: '2026-12-22T02:30:00Z', companies: 300, done: 112, built: 41, failed: 2, busy: true, current: { lei: 'X', name: 'TESCO PLC', period_end: '2024-02-24' } },
         last: { trigger: 'startup', started: '2026-12-21T09:14:00Z', finished: '2026-12-21T09:20:00Z', companies: 300, built: 57, failed: 1 },
         next: '2026-12-23T02:30:00Z',
         failed: [{ lei: 'Y', name: 'SHELL PLC', url: 'https://data.fca.org.uk/artefacts/x.zip', period_end: '2025-12-31', error: 'The ESEF package is too large to read.' }],
@@ -443,34 +444,36 @@ describe('frontend (browser)', () => {
       assert.equal(await page.getAttribute('#jobs progress', 'value'), '112');
       const text = await page.textContent('#jobs');
       assert.deepEqual(await page.locator('#jobs .job-head .state').allTextContents(), ['93 failed', 'Running']);
-      assert.match(text, /Building TESCO PLC, annual to Feb 24, 2024/);
-      assert.match(text, /112 of 300 companies done · 41 built · 2 failed/);
-      assert.match(text, /207 of 300 companies refreshed/);
+      assert.match(text, /112 of 300 companies · TESCO PLC/);
+      assert.match(text, /Why 93 companies failed/);
       assert.match(text, /90 companies: NSM search API returned 403/);
       assert.match(text, /3 companies: NSM search API returned 404/);
       assert.match(text, /The ESEF package is too large to read\. \(1\)SHELL PLC, annual to Dec 31, 2025 · Filing/);
       assert.doesNotMatch(text, /Closing prices/);
       assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("jobs")).overflowY), "auto", "the panel body scrolls inside its card");
-      // ADR-030: builder version line; retry and rebuild wait while a build runs.
-      assert.match(text, /37 statements from an older version\s*The oldest used v1; the current version is v2\./);
-      assert.match(text, /available once this run has finished/);
-      assert.equal(await page.isDisabled('#jobs-rebuild'), true);
-      assert.equal(await page.textContent('#jobs-retry'), 'Retry failed');
-      assert.equal(await page.isDisabled('#jobs-retry'), true);
+      // ADR-030: retry and rebuild start a run, so they aren't offered while one is going.
+      assert.equal(await page.locator('#jobs-rebuild, #jobs-retry').count(), 0);
       await page.click('#jobs-failed summary');
       // Pause posts the action; the panel then shows the paused state from /api/jobs.
       assert.equal(await page.textContent('#jobs-pause'), 'Pause');
       let posted;
       await page.route('**/api/jobs/esef', (route) => {
         posted = route.request().postDataJSON();
-        paused = true;
+        paused = posted.action === 'pause';
         route.fulfill({ contentType: 'application/json', body: '{"paused":true}' });
       });
       await page.click('#jobs-pause');
       await page.waitForFunction(() => document.querySelector('#jobs-pause').textContent === 'Resume');
       assert.deepEqual(posted, { action: 'pause' });
-      assert.match(await page.textContent('#jobs'), /Finishing TESCO PLC, annual to Feb 24, 2024, then pausing\./);
+      assert.match(await page.textContent('#jobs'), /finishing TESCO PLC/);
       assert.equal(await page.evaluate(() => document.getElementById('jobs-failed').open), true, 'an opened list stays open when the panel is redrawn');
+      idle = true;
+      paused = false;
+      await page.waitForSelector('#jobs-rebuild');
+      assert.match(await page.textContent('#jobs'), /37 statements from an older version/);
+      await page.click('#jobs-retry');
+      await page.waitForFunction(() => !document.querySelector('#jobs-retry').disabled);
+      assert.deepEqual(posted, { action: 'retry-failed' });
       await page.unroute('**/api/jobs/esef');
       await page.keyboard.press('Escape');
       assert.equal(await page.isHidden('#jobs-overlay'), true);
@@ -506,7 +509,7 @@ describe('frontend (browser)', () => {
       await page.click('#integrity-button');
       await page.waitForSelector('#integrity-request');
       const text = await page.textContent('#integrity');
-      for (const part of [/Some data is missing/, /7,790 closing prices across 1 company/, /FCA connection\s*Answered in 0\.4 s.*?OK/, /Price feed connection.*rejected the API key.*?Problem/, /366 of 367 companies/, /98\.2% of closing prices/, /FTSE All-Share.*EODHD returned no closes/, /LIVE \(ETF\)/, /TESCO <b>PLC<\/b>: last refresh failed/, /AEP Plantations/, /about 2 EODHD calls/, /Pacific Assets/]) assert.match(text, part);
+      for (const part of [/Some data is missing/, /FCA connection\s*OK/, /Statement builds.*3 failed/, /Price feed connection.*rejected the API key.*?Problem/, /366 of 367 companies/, /98\.2% of closing prices/, /FTSE All-Share.*EODHD returned no closes/, /LIVE \(ETF\)/, /TESCO <b>PLC<\/b>: last refresh failed/, /AEP Plantations/, /about 2 EODHD calls/, /Pacific Assets/]) assert.match(text, part);
       await page.click('#integrity-request');
       await page.waitForSelector('#integrity progress');
       assert.match(await page.textContent('#integrity'), /Requesting prices: 1 of 2 requests/);
