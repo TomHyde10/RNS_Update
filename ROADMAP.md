@@ -185,48 +185,78 @@ The first request was about the app's size, and Phases 1 to 5 only added to it.
 **Done when:** every feature left is on that one page, all tests pass, and Living REIT's July and August closes read 75p to 80p.
 **Live by 4 January 2027**, the first trading day of the quarter. From 8 January the bad closes would reach six-month returns.
 
-### Stage 7: Fair returns
+### The target: a UK version of the Artemis SmartGARP process
 
-- [ ] **7.1** Dividends for each company from EODHD, by ex-date, stored like splits. Special ones too.
-- [ ] **7.2** Portfolio record with dividends added as cash, so it compares fairly with the fund, which reinvests them.
-      The saved portfolios don't change.
-- [ ] **7.3** Momentum on total return, so a large special dividend no longer reads as a price fall.
+The owner's choice, 22 December 2026, from their research note on the global smaller companies fund. Eight scores make one
+score out of 100. Holdings come from the top tenth, are checked by hand, and are sold when the score falls below 50.
+Artemis's formulas aren't published, so this copies the process, not the scores.
 
-**Owner first:** open EODHD's dividend address with the key and say whether it answers (2 minutes); it isn't known to be in the plan.
-**Done when:** five companies' dividends match their own announcements, and a hand calculation for one month matches the
-page (from 21 January 2027; this also closes Phase 5).
+| SmartGARP | Weight | Here today | Stage |
+|---|---|---|---|
+| Growth: returns on assets, capital and equity; growth in EPS, sales, cash flow, dividends; forecasts | 1 | Split between quality and growth; no cash flow, dividends or forecasts | 7, forecasts 8 |
+| Value: P/E, P/CF, dividend yield, P/B, EV/EBITDA; forecasts | 0.5 to 2 | P/B only | 7, forecasts 8, moving weight 10 |
+| Estimate revisions | 2 | Nothing | 8 |
+| Momentum: price, results-day reaction, broker ratings | 1 | Price; results-day reaction is shown but not scored | 7, ratings 8 |
+| Accruals: careful accounting, directors buying | 1 | Nothing, but the figures and filings are here | 7 |
+| Macro; investor sentiment; ESG | 1 each | Nothing | 10 |
 
-### Stage 8: Does the ranking work?
+The note states the weights of value and revisions only; 1 for the rest is an assumption.
 
-- [ ] **8.1** The owner checks the de-listed list and switches it on; without it the past looks better than it was.
-- [ ] **8.2** For each month end: the next three months' total return of each factor's top fifth less its bottom fifth, and
-      of the combined score. Uses `factor_history`; nothing new to collect.
-- [ ] **8.3** The section 3 rules run quarter by quarter, after costs, against the fund and an equal-weight portfolio of
-      every eligible company. The second is the harder test.
-- [ ] **8.4** One page with the results, the number of periods and the range of doubt beside every figure.
+**What can't be copied one for one.** Their list is about 6,500 companies, ours about 275, so the top tenth is about 27
+companies, not 650. Holding 90 to 160 would mean buying a third or more of the market, and starting at 0.3% to 0.5%
+would leave most of the money in cash. Stage 9 scales both.
 
-Accounts start around 2022, so this is about 16 quarters: enough to find something broken, not to prove an edge or pick
-weights. The rule, fixed before seeing results: weights stay at 25% each whatever it shows. A factor whose top fifth
-does worse than its bottom fifth in most quarters is brought to the owner.
-**Done when:** one quarter, worked out by hand, matches the page, and no figure uses a report filed after its date.
+### Stage 7: The score from our own data
 
-### Stage 9: Better factors
+- [ ] **7.1** Growth, value, momentum and accruals as in the table, on reported figures. Quality joins growth. Accruals:
+      profit less operating cash flow, over assets; and directors' market purchases less sales over six months, read from
+      their filings (about 440 a month; awards, options and tax sales don't count).
+- [ ] **7.2** Rank against the whole market, not within sector, as SmartGARP does. Measures that mean nothing for a sector
+      (EV/EBITDA for banks) are left out for it, and the rest averaged. **Changes ADR-042 and section 3.**
+- [ ] **7.3** Dividends from EODHD (listed in its basic plan), stored by ex-date: for momentum on total return, and for the
+      portfolio record, so that it compares fairly with the fund.
+- [ ] **7.4** Old and new scores side by side over the past months: top fifth less bottom fifth, next three months.
 
-- [ ] **9.1** Value from more than P/B: add earnings yield, cash yield and EV/EBIT where they mean something for the sector
-      (P/B and earnings yield for Financials; P/B for property). **Changes ADR-042, so it needs the owner's yes.**
-- [ ] **9.2** Free cash flow (operating cash less capital spending) read from the statements, for 9.1.
-- [ ] **9.3** Flag profits distorted by one-offs, where EPS and operating profit move very differently.
-- [ ] **9.4** Fill gaps: 14 companies without a share count, 14 with accounts missing or over 18 months old.
+**Done when:** ten companies' scores match a hand calculation, five companies' dividends match their announcements, and the
+new top tenth has been read against the accounts. It doesn't touch the saved portfolio.
 
-Why: value is one ratio, and it works against quality (correlation -0.33 across eligible companies). The first
-portfolio's median value rank is 57, against 80 for momentum: it is mostly a momentum portfolio.
-**Done when:** Stage 8 run on old and new value side by side, the new top 25 read against the accounts, and the trades it
-would cause shown before it goes live. It takes effect at a quarter's rebalance, not between.
+### Stage 8: Forecasts
+
+- [ ] **8.1** Check first, before building: for 30 companies from large to small, does EODHD give estimates, revisions over
+      7 to 90 days and the number of analysts? **Costs money** (the plan with forecasts lists at $59.99 a month, or $99.99
+      with prices), and using it at work needs a commercial licence. Go on only if at least 200 of 275 have three analysts.
+- [ ] **8.2** Store every company's estimates weekly from the first day. Past estimates may not be sold later, so what isn't
+      kept can't be tested.
+- [ ] **8.3** Estimate revisions at double weight; forecast growth and value; broker ratings if given; at least three analysts.
+
+**Done when:** ten companies' estimates agree with a second source the owner trusts.
+**If coverage fails or the owner says no:** the results-day reaction and trading statements are the nearest free signs of
+changing forecasts. That is weaker, and the page must not call it estimate revisions.
+
+### Stage 9: Portfolio by the SmartGARP rules
+
+- [ ] **9.1** Buy from the top tenth, sell below 50, check monthly. About 25 to 40 holdings.
+- [ ] **9.2** Size by score and how long it has lasted: start near 2%, 5% at most. Sectors within 10 points of the market's.
+- [ ] **9.3** A check on every purchase before it can be accepted: what drives the score, one-off profits, takeover bids, late
+      accounts, odd prices. The owner passes or rejects it, and the reason is kept.
+- [ ] **9.4** The current portfolio stays as a second record, so the new rules can be judged against the old ones.
+
+**Done when:** every rule holds on live data and the trades from old to new, with their cost, were shown before accepting.
+
+### Stage 10: Test it, then the top-down scores
+
+- [ ] **10.1** The owner checks the de-listed list and switches it on. Then the whole process quarter by quarter, after costs,
+      against the All-Share fund and an equal-weight portfolio of every eligible company. About 16 quarters, without past
+      revisions: enough to find something broken, not to prove an edge.
+- [ ] **10.2** Compare with Artemis SmartGARP UK Equity, which runs the real process on UK shares: how many of its published
+      top holdings score above 80 here. The best outside check there is.
+- [ ] **10.3** Value's moving weight, by a fixed rule from how far apart cheap and dear shares are.
+- [ ] **10.4** Macro, sentiment, ESG: each only if a sound source is found. They need surveys, judgement or paid scores, so the
+      default is to leave them out and say so.
 
 ### Not planned
 
-Forecasts (paid data), optimised weights (too little history), placing trades, more companies, and a record of the
-owner's real purchases at real prices. The last is worth adding if real money follows the portfolio.
+Trade placing, companies outside the UK, weights fitted to past returns.
 
 ## 5. How to run it
 
