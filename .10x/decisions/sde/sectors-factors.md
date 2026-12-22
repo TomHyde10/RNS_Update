@@ -30,3 +30,9 @@ Spec: `specs/2026-12-21-sectors-factors-design.md`. Commits 038bfd6 (sectors), e
 - Default sectors are a hand draft; uncertain: FVA, FOUR, ATG, COA, CAPD, MTLN, RM, SWC, MKS, GRG.
 - `get_factors` filters/sort have no automated test (tool list only).
 - Checked against real reports: Tesco, Unilever, BAT only.
+
+## Share splits (2026-12-22)
+- Bug: a split after the latest annual report left EPS on the old share count against a post-split price (AEP Plantations, 10-for-1 on 2026-06-25: P/E 0.8, top of value).
+- Fix in `annualFigures`: each statement's EPS is divided by the splits after that report's publication date. Not the period end: IAS 33.64 already restates EPS for a split before the accounts are authorised.
+- Publication dates come from `cacheStore.filedDates` (nsm_filings, by link), read only for companies with a split. Unknown date: the period end.
+- Limit: a consolidation paired with a special dividend (IAS 33.29) is treated like any other split.

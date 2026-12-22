@@ -43,3 +43,34 @@ it('a refresh writes only new or changed filings, and drops ones older than 8 ye
   const { body } = await fr.fetchReports({ leis: NEW, days: 7, allTypes: true });
   assert.deepEqual(body.reports.map((r) => r.title), ['n0', 'amended', 'n2']);
 });
+
+it('load() finds a statement\'s publication date by its link, so a later split restates its EPS', { skip }, async () => {
+  const LEI = 'SPLITTEST00000000001';
+  const link = 'NSM/ESEF/split-test.zip';
+  const cacheStore = require('../lib/cacheStore');
+  const statementsStore = require('../lib/statementsStore');
+  const { load } = require('../lib/factors');
+  await cacheStore.write(LEI, [{ key: 's1', filedAt: '2026-04-20T23:30:00.000Z', item: { lei: LEI, type: 'Annual Financial Report', download_link: link } }], { size: 1, oldest: new Date('2020-01-01') });
+  try {
+    assert.deepEqual([...await cacheStore.filedDates([LEI])], [[link, '2026-04-21']], 'the UK date');
+    await statementsStore.saveStatements(LEI, {
+      filing_url: `https://data.fca.org.uk/artefacts/${link}`, period_end: '2025-12-31', period_type: 'annual', source: 'esef', currency: 'GBP', scale: 1, builder_version: 3,
+      statements: { income: { title: 'Income', columns: [{ label: 'FY', period_end: '2025-12-31' }], lines: [{ label: 'EPS', concept: 'ifrs-full:BasicEarningsLossPerShare', values: [200], per_share: { currency: 'GBP', values: [2] } }] } },
+    });
+    const pe = async (splitDate) => (await load([{ lei: LEI, kind: 'company', code: 'SPL' }], {
+      statementsStore, tradingDay: () => null,
+      cacheStore: { latestResults: async () => new Map(), filedDates: cacheStore.filedDates },
+      priceStore: {
+        enabled: true, closesAround: async () => [], marketDaily: async () => new Map(),
+        pointCloses: async (codes, dates) => (codes[0] === 'SPL' ? dates.map((asked) => ({ code: 'SPL', asked, date: '2026-12-18', close: 160, currency: 'GBX' })) : []),
+        splitsFor: async () => [{ code: 'SPL', date: splitDate, ratio: 10 }],
+      },
+    }))[0].metrics.pe;
+    assert.equal(await pe('2026-06-25'), 8, 'split after publication');
+    assert.equal(await pe('2026-02-10'), 0.8, 'split before publication: the report already has it');
+  } finally {
+    await pool().query('DELETE FROM nsm_filings WHERE lei = $1', [LEI]);
+    await pool().query('DELETE FROM nsm_refresh WHERE lei = $1', [LEI]);
+    await pool().query('DELETE FROM reported_statements WHERE lei = $1', [LEI]);
+  }
+});

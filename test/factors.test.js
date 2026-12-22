@@ -95,6 +95,30 @@ describe('lib/factors.js metrics', () => {
     assert.equal(r.metrics.return_6m, 0.2); // after the split: 60 / 50
   });
 
+  it('restates EPS for a split after the report was published, not for one the report already reflects', () => {
+    // AEP Plantations: 10-for-1 on 2026-06-25, 2025 report filed in April; 1,520p became about 150p.
+    const lines = (filed) => simple('AEP', { eps: 2, prevEps: 1.6 }).concat(
+      { lei: 'AEP', period_end: '2025-12-31', scale: 1, currency: 'GBP', statement: 'income', columns: [{ period_end: '2025-12-31' }], line: { concept: CONCEPTS.profit, values: [200] } },
+      { lei: 'AEP', period_end: '2025-12-31', scale: 1, currency: 'GBP', statement: 'balance', columns: [{ period_end: '2025-12-31' }], line: { concept: CONCEPTS.equityOwners, values: [1000] } },
+    ).map((r) => ({ ...r, filed }));
+    const run = (filed) => compute({ companies: [{ lei: 'AEP' }], lines: new Map([['AEP', lines(filed)]]), prices: new Map([['AEP', { ...price(160), splits: [{ date: '2026-06-25', ratio: 10 }] }]]) })[0].metrics;
+    const m = run('2026-04-20');
+    assert.equal(m.eps, 0.2);
+    assert.equal(m.pe, 8); // £1.60 / 20p, not 0.8
+    assert.equal(m.book_yield, 0.625); // 1,000 shares now: £1 each / £1.60
+    assert.equal(m.eps_growth, 0.25, 'both years in one report: growth unchanged');
+    assert.equal(run('2026-07-10').eps, 2, 'published after the split: already restated');
+    assert.equal(run(undefined).pe, 8, 'publication date unknown: the period end');
+  });
+
+  it('compares EPS across a split between two reports', () => {
+    const older = simple('S', { eps: 1, prevEps: 0.8, pe: '2024-12-31', prevPe: '2023-12-31' }).map((r) => ({ ...r, filed: '2025-03-01' }));
+    const newer = simple('S', { eps: 0.6, prevEps: 0.5 }).map((r) => ({ ...r, filed: '2026-03-01' }));
+    const [r] = compute({ companies: [{ lei: 'S' }], lines: new Map([['S', [...older, ...newer]]]), prices: new Map([['S', { ...price(900), splits: [{ date: '2025-06-01', ratio: 2 }] }]]) });
+    assert.equal(r.metrics.eps_growth, 0.2);
+    assert.equal(r.metrics.eps_acceleration, -0.05); // 2024 grew 25% (50p on 40p), not -37.5% (50p on 80p)
+  });
+
   it('keeps the results reaction it is given (already net of the market)', () => {
     const [r] = compute({ companies: [{ lei: 'R' }], prices: new Map([['R', { ...price(100), reaction: { value: 0.031 } }]]) });
     assert.equal(r.metrics.results_reaction, 0.031);
