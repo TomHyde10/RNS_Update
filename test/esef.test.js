@@ -211,7 +211,7 @@ ${tr(['Profit for the year', `&minus;${fact('ProfitLoss', 'c1', '5.0')}`, fact('
   });
 });
 
-// ADR-038: faults found by comparing saved statements with 41 printed reports, on made-up tables with the printed values.
+// ADR-039: faults found by comparing saved statements with 41 printed reports, on made-up tables with the printed values.
 describe('lib/esef.js buildStatements (faults found against printed reports)', () => {
   const tr = (cells) => `<tr>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`;
   const tagged = (name, id, v, { sign = '', format = 'num-dot-decimal' } = {}) => `<ix:nonFraction name="ifrs-full:${name}" contextRef="${id}" unitRef="u1" scale="6" ${sign ? 'sign="-" ' : ''}format="ixt4:${format}">${v}</ix:nonFraction>`;

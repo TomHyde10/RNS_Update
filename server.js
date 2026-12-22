@@ -381,7 +381,7 @@ async function handleRequest(req, res) {
     const { failed, outdated, coverage } = await jobsDetails();
     sendJson(req, res, 200, {
       refresh: refreshState(),
-      prices: { enabled: prices.enabled(), running: prices.status.running, last: prices.status.last, coverage },
+      prices: { enabled: prices.enabled(), running: prices.status.running, last: prices.status.last, indexError: prices.status.indexError, coverage },
       enabled: Boolean(statementsStore.enabled && esefSchedule),
       esef: {
         running, last, failed, paused, next: esefSchedule && esefSchedule.next,
@@ -894,6 +894,8 @@ async function updatePrices(trigger, codes) {
     if (run && run.calls) console.log(`Prices (${trigger}): ${run.calls} API calls, ${run.saved} closes saved, ${run.backfilled} backfilled, ${run.splits} splits, ${run.errors.length} errors`);
     const fx = await prices.updateFx();
     if (fx.errors.length) console.error(`Exchange rates (${trigger}): ${fx.errors.join('; ')}`);
+    const index = await prices.updateIndex();
+    if (index.error) console.error(`FTSE All-Share (${trigger}): ${index.error}`);
     if ((run && run.saved) || fx.saved) await mcpServer.refreshFactors(); // ADR-037: only on new closes or rates
   } catch (err) {
     console.error('Price update failed:', err.message || err);
@@ -955,7 +957,7 @@ function jobsDetails() {
     if (prices.enabled()) {
       try {
         const codes = [...new Set((await codesByLei()).values())];
-        coverage = { companies: codes.length, ...(await priceStore.coverage(codes)) };
+        coverage = { companies: codes.length, ...(await priceStore.coverage(codes)), index: await priceStore.coverage([prices.INDEX_CODE]) };
       } catch (err) { console.error('Loading price coverage failed:', err.message || err); }
     }
     return { failed, outdated, coverage };

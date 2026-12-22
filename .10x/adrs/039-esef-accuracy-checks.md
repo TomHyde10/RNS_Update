@@ -1,4 +1,4 @@
-# ADR-038: Reader fixes from a test against printed reports; sizes checked between reports
+# ADR-039: Reader fixes from a test against printed reports; sizes checked between reports
 
 **Status:** Proposed
 **Date:** 2026-12-22

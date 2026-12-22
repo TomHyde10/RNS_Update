@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** UI redesign (`ui-redesign`): mockup under review, no app code yet. Share-split EPS fix committed, not pushed.
+**Phase:** UI redesign (`ui-redesign`): spec approved, ADR-038; step 1 (index prices) built, not pushed.
 **Last updated:** 2026-12-22
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -20,16 +20,22 @@ Remove the tag once the user confirms or corrects each one.
 | `mcp-endpoint` | Read-only MCP server for Claude at `/mcp/<token>` | Live, 2026-12-19 |
 | `gilt-ladder` | Gilt ladder planner | Removed 2026-12-19 (ADR-005); `gilt_plans` table left in Postgres |
 
-## ESEF accuracy fixes (2026-12-22, ADR-038)
+## ESEF accuracy fixes (2026-12-22, ADR-039)
 - [x] Size check between a company's reports; reader v4 (decimal points, split brackets, fullest table, no changes in equity)
 - [x] Tests: 270 pass with the database, 2 skipped
 - [ ] Run `node scripts/esef-answers.js` and `esef-eval.js --compare` on the real filings (the FCA was out of reach)
 - [ ] Review and merge `esef-accuracy-fixes`, deploy, then Rebuild with v4
 
+## UI redesign (2026-12-22)
+- [x] Mockup reviewed over several rounds; spec: `specs/2026-12-22-ui-redesign-design.md`
+- [x] Spec approved 2026-12-22 (FTSE All-Share only); ADR-038
+- [x] Step 1 built: index prices alone, shown in Background jobs
+- [ ] Push step 1 (needs the user's go-ahead); user checks the FTSE All-Share line in Background jobs
+
 ## Share-split EPS fix (2026-12-22)
 - [x] EPS (and implied shares, book yield, 3-year growth, acceleration) restated for splits after the report was published; AEP P/E 0.8 -> 8.0 on its real reports
 - [x] Tests: 262 pass with the database, 2 skipped
-- [ ] Push (needs the user's go-ahead); the factor table recalculates on restart
+- [x] Pushed 2026-12-22 (ec4bbae); the factor table recalculates on restart
 
 ## Audit fixes (2026-12-21)
 - [x] All 20 audit findings handled (3 cut back or not needed) — `decisions/sde/audit-fixes.md`

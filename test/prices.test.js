@@ -207,3 +207,27 @@ describe('updateFx (ADR-037)', () => {
     assert.equal(again.calls, 1);
   });
 });
+
+describe('updateIndex (ADR-038)', () => {
+  it('fetches 5 years of the FTSE All-Share once, then only from the day after the last close, and reports a failure', async () => {
+    const store = fakeStore();
+    const asked = [];
+    let answer = [{ date: '2021-12-22', close: 4100 }, { date: '2026-12-18', close: 5760 }];
+    const get = async (path, calls) => { calls.n += 1; asked.push(path); if (answer instanceof Error) throw answer; return answer; };
+    const now = new Date('2026-12-22T10:00:00Z');
+    assert.deepEqual(await prices.updateIndex({ now, get, store }), { calls: 1, saved: 2, error: null });
+    answer = new Error('HTTP 403');
+    assert.equal((await prices.updateIndex({ now, get, store })).error, 'HTTP 403');
+    assert.equal(prices.status.indexError, 'HTTP 403');
+    answer = [{ date: '2026-12-21', close: 5797.4 }];
+    assert.equal((await prices.updateIndex({ now, get, store })).saved, 1);
+    assert.equal(prices.status.indexError, null);
+    assert.equal((await prices.updateIndex({ now, get, store })).calls, 0); // Monday's close is in
+    assert.deepEqual(asked, ['eod/FTAS.INDX?from=2021-12-22', 'eod/FTAS.INDX?from=2026-12-19', 'eod/FTAS.INDX?from=2026-12-19']);
+  });
+
+  it('says so when EODHD has nothing for the index', async () => {
+    const r = await prices.updateIndex({ now: new Date('2026-12-22T10:00:00Z'), get: async () => [], store: fakeStore() });
+    assert.equal(r.error, 'EODHD returned no closes');
+  });
+});

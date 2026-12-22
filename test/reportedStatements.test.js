@@ -53,7 +53,7 @@ describe('lib/reportedStatements.js', () => {
   });
 });
 
-// ADR-038: the values the app had saved; the reports print 92.0, 7.24p and thousands of euros.
+// ADR-039: the values the app had saved; the reports print 92.0, 7.24p and thousands of euros.
 describe('checkSizes', () => {
   const report = (lei, end, scale, concept, values, extra = {}) => ({
     lei, period_end: end, scale, warnings: [],
