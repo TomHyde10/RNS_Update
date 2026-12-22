@@ -1053,11 +1053,12 @@ async function updatePrices(trigger, codes, { fillGaps = false } = {}) {
     const run = await prices.update({ codes: [...codes.values()], trigger, fillGaps });
     if (run && run.calls) console.log(`Prices (${trigger}): ${run.calls} API calls, ${run.saved} closes saved, ${run.backfilled} backfilled, ${run.splits} splits, ${run.errors.length} errors`);
     const gone = await updateDelistedPrices();
+    const fixed = await priceStore.fixPounds();
     const fx = await prices.updateFx();
     if (fx.errors.length) console.error(`Exchange rates (${trigger}): ${fx.errors.join('; ')}`);
     const index = await prices.updateIndex();
     if (index.error) console.error(`FTSE All-Share fund (${trigger}): ${index.error}`);
-    if ((run && run.saved) || gone || fx.saved || index.saved) await mcpServer.refreshFactors(); // ADR-037: only on new closes or rates
+    if ((run && run.saved) || gone || fixed || fx.saved || index.saved) await mcpServer.refreshFactors(); // ADR-037: only on new closes or rates
   } catch (err) {
     console.error('Price update failed:', err.message || err);
   }

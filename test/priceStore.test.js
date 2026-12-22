@@ -31,6 +31,29 @@ it('adjusts the move on a split day, and a recorded split stops the split check'
   assert.deepEqual(rows.map((r) => [r.date, r.close, r.change_p]), [['2001-01-08', 680, null], ['2001-01-09', 345, 1.47]]);
 });
 
+it('puts closes given in pounds back into pence, and leaves splits and other currencies alone', { skip }, async () => {
+  const put = (code, currency, ...values) => values.map((v, i) => ({ code, date: `2001-01-${String(i + 10)}`, close: v, volume: 1, currency }));
+  await store.saveCloses([
+    ...put('ZZGAPP1', 'GBX', 77, 0.768, 0.75, 76, 75), // a spell that ended
+    ...put('ZZGAPP2', 'GBX', 500, 510, 5.05), // still going
+    ...put('ZZGAPP3', 'GBX', 500, 5), // a 100-for-1 split
+    ...put('ZZGAPP4', 'USD', 500, 5),
+    ...put('ZZGAPP5', 'GBX', 5, 500, 5), // a jump that came back
+    ...put('ZZGAPP6', 'GBX', 500, 20), // a real fall
+  ]);
+  await store.saveSplits([{ code: 'ZZGAPP3', date: '2001-01-11', ratio: 100 }]);
+  assert.equal(await store.fixPounds(), 3);
+  const now = async (code) => (await store.closes([code], '2001-01-10', '2001-01-14', 9)).map((r) => r.close);
+  assert.deepEqual(await now('ZZGAPP1'), [77, 76.8, 75, 76, 75]);
+  assert.deepEqual(await now('ZZGAPP2'), [500, 510, 505]);
+  for (const [code, values] of [['ZZGAPP3', [500, 5]], ['ZZGAPP4', [500, 5]], ['ZZGAPP5', [5, 500, 5]], ['ZZGAPP6', [500, 20]]]) assert.deepEqual(await now(code), values, code);
+  assert.equal(await store.fixPounds(), 0, 'nothing left to correct');
+  await store.saveCloses([{ code: 'ZZGAPP2', date: '2001-01-15', close: 5.1, volume: 1, currency: 'GBX' }]);
+  assert.equal(await store.fixPounds(), 1, 'the next day of a spell');
+  await pool().query("DELETE FROM price_splits WHERE code = 'ZZGAPP3'");
+  await pool().query("DELETE FROM price_closes WHERE code LIKE 'ZZGAPP%'");
+});
+
 it('lists empty weekdays but not ones already answered for (a bank holiday); exchange rates and the index don\'t count', { skip }, async () => {
   await store.saveCloses([close('2001-01-10', 350), close('2001-01-12', 352), close('2001-01-16', 360)]);
   await store.saveCloses(['GBPUSD.FOREX', 'FTAL.INDX'].map((code) => ({ code, date: '2001-01-11', close: 1.48, currency: '' })));
