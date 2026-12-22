@@ -1105,7 +1105,7 @@ function startBackgroundJobs() {
   // failed with this one. Each built filing is saved before the next starts (by filing link). A Rebuild cut short by
   // a restart finishes here too.
   buildNight = async (trigger = 'nightly') => {
-    const companies = (await enabledCompanies()).filter((c) => c.kind === 'company');
+    const companies = (await enabledCompanies()).filter((c) => c.kind === 'company' && (c.country || 'GB') === 'GB'); // ADR-041
     const names = Object.fromEntries(companies.map((c) => [c.lei, c.name || c.lei]));
     const all = companies.map((c) => c.lei);
     await statementsStore.ensureSchema();

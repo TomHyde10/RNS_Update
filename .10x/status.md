@@ -25,6 +25,13 @@ Remove the tag once the user confirms or corrects each one.
 - [ ] Push (needs the user's go-ahead)
 - [ ] User checks a few companies against figures they trust
 
+## European filings (2026-12-22, `eu-filings`)
+- [x] Phase 0: Netherlands works, France works with the AMF database added, Norway stopped on its terms: `reviews/2026-12-22-eu-filings-phase0.md`
+- [x] User: build France and the Netherlands, leave Norway out
+- [x] Phase 1 built and checked live (ADR-041); 302 tests after merging main, none failing
+- [x] Merged to main 2026-12-22
+- [ ] Deploy, refresh the MCP connector, then add LVMH and ASML with add_company
+
 ## Data integrity (2026-12-22, ADR-040)
 - [x] Settings, Data integrity: live checks, price and filing coverage, Request missing data
 - [x] Gaps in one company's prices are now found (only wholly empty days were before)

@@ -281,6 +281,30 @@ describe('frontend (browser)', () => {
     assert.match(page.url(), /group=Consumer\+Staples/, 'the group stays with the type');
   });
 
+  it('keeps UK and EU filings apart on Filings, behind a menu', async () => {
+    const report = (id, title, country, days) => ({ id, lei: FE, company: 'X', title, country, category: 'Annual Financial Report', publishedAt: ago(days * DAY), url: null });
+    const reports = [report('u1', 'UK report', 'GB', 1), report('e1', 'French report', 'FR', 100), report('e2', 'Dutch report', 'NL', 200)];
+    await page.route('**/api/reports', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ reports }) }));
+    try {
+      await page.goto(`${BASE}/?view=filings&q=report`);
+      await shown(1);
+      assert.deepEqual(await texts('#body .hl'), ['UK report']);
+      const saved = await page.evaluate(() => localStorage.getItem('rns-settings'));
+      await page.selectOption('[aria-label="Market"]', { label: 'EU filings' });
+      await shown(2);
+      assert.match(page.url(), /market=eu/);
+      assert.deepEqual(await texts('#body .hl'), ['French report', 'Dutch report']);
+      await page.selectOption('[aria-label="Period"]', { label: 'Last 6 months' });
+      await shown(1);
+      assert.equal(await page.evaluate(() => localStorage.getItem('rns-settings')), saved, 'the UK period is left alone');
+      await page.click('text=Search UK filings');
+      await shown(1);
+      assert.deepEqual(await texts('#body .hl'), ['UK report']);
+    } finally {
+      await page.unroute('**/api/reports');
+    }
+  });
+
   it('shows key figures with links and trend lines on Financials, and downloads them as CSV', async () => {
     const row = (period, type, nav, disc, url) => ({
       lei: FE, filing_url: `https://data.fca.org.uk/artefacts/NSM/RNS/${url}.html`, period_end: period, period_type: type,

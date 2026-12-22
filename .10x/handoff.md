@@ -1,3 +1,9 @@
+# Handoff: eu-filings, 2026-12-22
+
+France and the Netherlands built (ADR-041) and merged to main, not confirmed deployed. Next: user confirms the deploy, refreshes the MCP
+connector, adds LVMH (FR, RS00001689) and ASML (NL, "ASML Holding N.V."). Rebuild UK statements once, with builder v5.
+Don't call the Norwegian hosts. README "European filings" has terms, limits and removal.
+
 # Handoff — as-written-statements (ADR-024), 2026-12-21
 
 Built, verified, pushed to main. Next: user deploys on Northflank, refreshes the MCP connector in Claude (new tools:

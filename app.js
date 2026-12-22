@@ -16,6 +16,8 @@ const THEME_OPTIONS = ['auto', 'light', 'dark'];
 const DAY_OPTIONS = [1, 7, 14, 30, 90, 180, 365, 730, 1825];
 const DEFAULT_DAYS = 30;
 const DEFAULT_COMPANY_DAYS = 365;
+// EU filings are annual and half-year reports only, so a shorter period is mostly empty.
+const DEFAULT_EU_DAYS = 365;
 // A company's own page loads all five years at once: its chart marks filings across them.
 const COMPANY_DAYS = 1825;
 // Rows drawn at a time; five years of filings is tens of thousands.
@@ -1160,7 +1162,7 @@ const NO_SECTOR = 'No sector';
 const OWN_GROUP = 'my:'; // a group of the user's own, so one named "Energy" isn't taken for the sector
 const TABS = { overview: 'Overview', filings: 'Filings', financials: 'Financials', valuation: 'Valuation', factors: 'Factors' };
 
-const state = { view: 'companies', trust: null, tab: 'overview', group: '', type: 'all', days: DEFAULT_DAYS, q: '' };
+const state = { view: 'companies', trust: null, tab: 'overview', market: '', group: '', type: 'all', days: DEFAULT_DAYS, q: '' };
 const feedData = { filings: [], meta: null, days: 0, loaded: false, error: null, loading: false };
 const historyData = { lei: null, filings: [], meta: null, loaded: false, error: null, loading: false };
 
@@ -1213,13 +1215,15 @@ function readStateFromUrl() {
   state.tab = !state.trust ? '' : TABS[params.get('tab')] ? params.get('tab') : type !== 'all' ? 'filings' : 'overview';
   state.type = state.view === 'filings' || state.tab === 'filings' ? type : 'all';
   state.group = state.view === 'companies' || state.view === 'filings' ? params.get('group') || '' : '';
-  state.days = parseDays(params.get('days'), state.trust ? DEFAULT_COMPANY_DAYS : loadSettings().days);
+  state.market = state.view === 'filings' && params.get('market') === 'eu' ? 'eu' : '';
+  state.days = parseDays(params.get('days'), state.trust ? DEFAULT_COMPANY_DAYS : state.market ? DEFAULT_EU_DAYS : loadSettings().days);
 }
 
-function pageHref({ trust, tab, view, group, type, days, q }) {
+function pageHref({ trust, tab, view, market, group, type, days, q }) {
   const params = new URLSearchParams();
   if (trust) params.set('trust', trust);
   else if (view === 'filings' || view === 'indices') params.set('view', view);
+  if (market && view === 'filings') params.set('market', market);
   if (trust && tab && tab !== 'overview') params.set('tab', tab);
   if (group && !trust) params.set('group', group);
   if (type && type !== 'all') params.set('type', type);
@@ -1499,12 +1503,15 @@ function filingMatches(f, q) {
     || lower(f.title).includes(q) || lower(f.category).includes(q) || lower(typeLabel(f.category)).includes(q);
 }
 
+const marketOf = (f) => (f.country && f.country !== 'GB' ? 'eu' : '');
 // The filings in the current view, for the page itself, the CSV and "Mark all as seen". `type` false: every type.
+// The Filings page shows UK or EU filings, never both.
 function visibleFilings({ type = true } = {}) {
   const since = Date.now() - state.days * 86400000;
   const q = lower(state.q.trim());
   const members = state.group ? new Set(loadWatchlist().filter((c) => inGroup(c, state.group)).map((c) => c.lei)) : null;
   return (state.trust ? historyData : feedData).filings.filter((f) => (!type || state.type === 'all' || typeOf(f.category) === state.type)
+    && (state.view !== 'filings' || marketOf(f) === state.market)
     && (state.view === 'companies' || !f.publishedAt || Date.parse(f.publishedAt) >= since)
     && (!members || members.has(f.lei))
     && (!q || filingMatches(f, q)));
@@ -1800,8 +1807,8 @@ const routineBox = (f) => `<label class="routine"><input type="checkbox" data-ro
 const filingCount = (n) => `${n.toLocaleString()} filing${n === 1 ? '' : 's'}`;
 
 function renderFilings() {
-  const { group, type, days, q } = state;
-  const here = { view: 'filings', group, type, days, q };
+  const { market, group, type, days, q } = state;
+  const here = { view: 'filings', market, group, type, days, q };
   const visible = visibleFilings();
   const counts = {};
   const anyType = visibleFilings({ type: false });
@@ -1811,12 +1818,13 @@ function renderFilings() {
   const groups = [['', 'All groups'], [SHORTLIST, SHORTLIST], ...groupCounts().map(([id]) => [id, groupLabel(id)])];
   put('head', `<h1>Filings</h1><p id="status" aria-live="polite">${!feedData.loaded ? (feedData.error ? '' : 'Loading…') : `${filingCount(visible.length)}${unseen ? `, ${unseen} new` : ''}`}</p>${
     unseen ? '<button type="button" class="link" id="mark-seen">Mark all as seen</button>' : ''}
-    <div class="menus">${periodSelect(here)}<select data-go data-f="group" aria-label="Group">${groups.map(([id, label]) => `<option value="${escapeHtml(pageHref({ ...here, group: id }))}"${id === group ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>
+    <div class="menus"><select data-go data-f="market" aria-label="Market">${[['', 'UK filings'], ['eu', 'EU filings']].map(([id, label]) => `<option value="${escapeHtml(pageHref(id === market ? here : { view: 'filings', market: id, q }))}"${id === market ? ' selected' : ''}>${label}</option>`).join('')}</select>${periodSelect(here)}<select data-go data-f="group" aria-label="Group">${groups.map(([id, label]) => `<option value="${escapeHtml(pageHref({ ...here, group: id }))}"${id === group ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>
     <span class="phone">${routineBox('routine-phone')}</span></div>`);
-  const matching = q ? `<p class="note">Matching “${escapeHtml(q)}”. <a class="more" ${navLink({ ...here, q: '' }, 'id="clear-search"')}>Clear search</a></p>` : '';
+  const other = market ? '' : 'eu';
+  const matching = q ? `<p class="note">Matching “${escapeHtml(q)}”. <a class="more" ${navLink({ view: 'filings', market: other, q })}>Search ${other ? 'EU' : 'UK'} filings</a> <a class="more" ${navLink({ ...here, q: '' }, 'id="clear-search"')}>Clear search</a></p>` : '';
   if (feedData.error) put('body', retry('filings', feedData.error, 'feed'));
   else if (!feedData.loaded || (feedData.loading && feedData.days < feedDays())) put('body', '<p class="note">Loading filings…</p>');
-  else if (!visible.length) put('body', `${matching}<p class="note">No filings match in the ${escapeHtml(periodLabel(days))}. Choose another type or a longer period.</p>`);
+  else if (!visible.length) put('body', `${matching}<p class="note">No filings match in the ${escapeHtml(periodLabel(days))}. Choose another type or a longer period.${market ? ' To add a French or Dutch company, ask Claude.' : ''}</p>`);
   else put('body', matching + filingList(visible, false) + failedNote());
 }
 
@@ -2193,7 +2201,7 @@ function initControls() {
   main.addEventListener('change', (e) => {
     const { target } = e;
     if (target.matches('[data-go]')) {
-      if (state.view === 'filings' && target.dataset.f === 'period') saveSettings({ ...loadSettings(), days: Number(new URLSearchParams(target.value.split('?')[1]).get('days')) });
+      if (state.view === 'filings' && !state.market && target.dataset.f === 'period') saveSettings({ ...loadSettings(), days: Number(new URLSearchParams(target.value.split('?')[1]).get('days')) });
       navigate(target.value);
     } else if (target.matches('[data-routine]')) {
       localStorage.setItem(ROUTINE_KEY, target.checked ? '1' : '0');

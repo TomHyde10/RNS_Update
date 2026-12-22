@@ -17,3 +17,4 @@
 - `mcp-add-company.md` — find/add watchlist companies over MCP (ADR-025), 2026-12-21
 - [ui-redesign](ui-redesign.md) — 26 browser tests, phone and dark checks (ADR-038)
 - [data-integrity](data-integrity.md) — gap SQL, refill, browser (ADR-040)
+- [eu-filings](eu-filings.md) — French and Dutch filings (ADR-041), 2026-12-22

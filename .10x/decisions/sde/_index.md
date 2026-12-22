@@ -45,3 +45,4 @@
 - [ui-redesign](ui-redesign.md) — new pages, chart, betas, shortlist (ADR-038)
 - [data-integrity](data-integrity.md) — the Data integrity window (ADR-040)
 - [valuation](valuation.md) — the Valuation tab, P/B as the value rank (ADR-042)
+- [eu-filings](eu-filings.md) — French and Dutch filings (ADR-041), 2026-12-22

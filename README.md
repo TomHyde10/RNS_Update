@@ -35,6 +35,7 @@ Static HTML/CSS/JS frontend served by a small persistent Node server
 - [Connecting Claude (MCP)](#connecting-claude-mcp)
   - [Key figures](#key-figures)
   - [Statements as written](#statements-as-written)
+- [European filings (France and the Netherlands)](#european-filings-france-and-the-netherlands)
 - [Deploying](#deploying)
   - [Northflank](#deploying-northflank)
 - [Testing](#testing)
@@ -119,6 +120,9 @@ Every filing from your enabled companies over the chosen period (24 hours to 5 y
 and grouped by day, 300 at a time. The types on the left, the group and the search all work without a new request. A
 few type names were guessed rather than seen; one that never matches just leaves those filings in Other.
 
+The first menu switches between **UK filings** and **EU filings** (French and Dutch annual and half-year reports, one year
+by default); the two are never mixed. A European company's own page shows its filings as usual.
+
 **Routine filings** (Transaction in Own Shares, Total Voting Rights, Director/PDMR Shareholding) are left out
 everywhere and don't count as new. Tick **Show routine filings** to see them (remembered in this browser as
 `rns-show-routine`).
@@ -177,7 +181,7 @@ what it already stores (no extra data plan):
 
 The URL keeps the current page in readable params: `view` (`filings` or
 `indices`; left out for Companies), `group`, `trust` (an LEI: a company's
-page) with `tab`, `type`, `days` and `q`, so bookmarks, new tabs and Back all
+page) with `tab`, `market` (`eu`, on Filings), `type`, `days` and `q`, so bookmarks, new tabs and Back all
 work. Links from before the redesign still open: `trust=`, and `type`, `days`
 or `q` alone, which open Filings. Older links carrying
 `leis`/`days`/`categories` or an encrypted `v` token add their companies to
@@ -645,20 +649,24 @@ Content-Type: application/json
 server (`lib/mcpServer.js`, Streamable HTTP, stateless) so Claude can pull
 watchlist and report data directly. Tools:
 
-- `list_companies` - the watchlist with LEI, name, ticker and kind (`trust`
+- `list_companies` - the watchlist with LEI, name, ticker, country and kind (`trust`
   or `company`; the database one when `DATABASE_URL` is set, otherwise
   `config/watchlist.js`).
 - `search_reports` - same search as `/api/reports`: optional `leis` and/or
   `tickers` (watchlist tickers; an unknown one is an error), or `kind` to
   search every trust or every company on the watchlist, `days`
   (1-1825, default 7), `categories`, `keyword`, plus `all_types: true` to get
-  every filing in the window regardless of category.
+  every filing in the window regardless of category. `country` (GB, FR, NL)
+  keeps one country's companies; `source_warnings` lists companies whose last
+  check failed or is over 3 days old.
 - `get_document` - one filing as plain text, by its `url` from
   `search_reports`. Only `https://data.fca.org.uk/artefacts/...` links are
   fetched (no redirects followed; 5 MB for HTML, 40 MB for PDF; cached 10
   minutes). PDFs are read too, and long documents come 200,000 characters at
   a time via `offset` or `find` (see [Statements as written](#statements-as-written)).
   An ESEF `.zip` or `.xbri` returns its three statements rebuilt as printed.
+  French and Dutch links work too, from an exact list of hosts checked again
+  after every redirect.
 - `get_factors` - factor figures and sector ranks (see
   [Sectors and factors](#sectors-and-factors)), by `leis`, `tickers`,
   `kind` or `sector`; with `factor` (value, growth, momentum,
@@ -675,6 +683,7 @@ watchlist and report data directly. Tools:
   `DATABASE_URL`. Adds an LEI to the watchlist with a `kind` (trust or
   company) and optional ticker; the LEI must file on the NSM and its
   registered name is used. Already listed: left unchanged (ADR-025).
+  Both take `country` for [European filings](#european-filings-france-and-the-netherlands).
 - `get_figures` - key figures saved with `save_figures`, newest period first,
   by `leis`, `tickers` or `kind`.
 - `save_figures` - only offered when `MCP_ALLOW_WRITES=1`. Stores the key
@@ -768,6 +777,78 @@ saving needs `MCP_ALLOW_WRITES=1` like key figures.
 come 200,000 characters at a time: use `offset`, or `find` to jump to the
 first match (e.g. "Group income statement"). Up to 40 MB; scanned PDFs with
 no text layer can't be read.
+
+## European filings (France and the Netherlands)
+
+Annual and half-year reports of watchlist companies that file in France or
+the Netherlands (ADR-041). A bridge until the European Single Access Point
+(ESAP) opens, due by July 2027. When it does, test it against these sources
+and delete what it replaces, but keep the filings and documents already
+collected: national filings are likely to start there from about July 2026.
+
+**Adding a company** is done through Claude, not the page: `find_company`
+with `country` `FR` or `NL`, confirm the match, then `add_company` with the
+`lei`, `country` and `source_id`. No company is matched on its name alone.
+The page lists European companies and their filings like any other.
+
+| | France: AMF | France: info-financiere | Netherlands: AFM |
+|---|---|---|---|
+| Used for | Universal registration documents (the annual report of most large companies) | Half-year reports, and annual reports filed there | Annual and half-year reports |
+| Address | `bdif.amf-france.org/back/api/v1/informations` | `www.info-financiere.gouv.fr/api/explore/v2.0`, dataset `flux-amf-new-prod` | `www.afm.nl/export.aspx` (XML), then each filing's page |
+| Status | The site's own search; public but undocumented, so it could change | Official open API | Official export |
+| Documents from | `bdif.amf-france.org` | `fr.ftp.opendatasoft.com` | `www.afm.nl` |
+| Matched on | AMF company ID | LEI | Exact filed name; the LEI is checked against the company's latest ESEF package when it is added |
+| Period end | Not given | Not given | From an ESEF file's name, else not given |
+| Language | Given | Given | Not given |
+
+**Terms and robots.txt**, read December 2026:
+
+- **AMF:** may be used "only for personal, educational, non-profit or
+  professional purposes"; commercial and advertising use is not allowed.
+  Reproduction must name the source with the last update date and "©Autorité
+  des marchés financiers – droits réservés". It has no robots.txt.
+- **info-financiere:** the official listing on data.gouv.fr says the API is
+  open to everyone, to list the archived documents and to download them, up
+  to 10,000 calls a day per IP address. Site content is under Open Licence
+  2.0. Its robots.txt disallows `/api/`, and that of
+  `fr.ftp.opendatasoft.com` disallows everything. The published permission
+  was relied on, a decision the owner made knowing this.
+- **AFM:** may be copied and distributed if the AFM is named as the source.
+  robots.txt allows everything but `/sitecore`.
+- **Norway is left out:** Oslo Børs allows copying for private use only
+  without its written consent.
+
+**Limits**
+
+- One request at a time per site, a second apart, at most 3 attempts, with an
+  honest User-Agent (`lib/politeFetch.js`). A document read once is kept in
+  the `eu_documents` table and not downloaded again.
+- Needs `DATABASE_URL`, like the shared watchlist.
+- LVMH files its audited annual accounts under the half-year code every
+  year, so filings called "consolidated financial statements" are given as
+  annual, unless the title mentions a half-year.
+- French notices that a report is available elsewhere are left out: they
+  carry no report.
+- A registration document is listed twice: its ESEF package (figures) and its
+  PDF (text). Amendments to one are not included.
+- The AFM and AMF give no time zone; their times are read as local.
+- Statements, factors, prices and nightly builds stay UK only.
+- A failed or changed source never looks like "no filings": `search_reports`
+  returns `source_warnings` with the reason and the last successful refresh,
+  and cached filings stay.
+
+**Checking the live sites by hand:** `node scripts/check-eu-sources.js`, with
+`--documents` to read the latest reports too. Behind a proxy, set
+`NODE_USE_ENV_PROXY=1`.
+
+**Removing it.** One country: delete `lib/filingsFR.js` or
+`lib/filingsNL.js`, its line in `SOURCES` and its hosts in `DOCUMENTS` in
+`lib/euFilings.js`, and its tests; remove its companies from the watchlist
+first. All of it: also delete `lib/euFilings.js`, `lib/politeFetch.js`,
+`scripts/check-eu-sources.js` and `test/euFilings.test.js`, then everything
+marked `ADR-041` or using `eu.` in `lib/fetchReports.js`,
+`lib/mcpServer.js`, `lib/cacheStore.js`, `lib/watchlistStore.js` and
+`server.js`. Keep the `eu_documents` table and the saved filings.
 
 ## Deploying
 
@@ -885,6 +966,8 @@ scheduler that shares its check loop:
   new/seen, old links, a phone width and console errors.
 - `test/hardening.test.js`, `test/mcpServer.test.js` and the rest — security
   headers, limits, removed routes, MCP auth and the smaller modules.
+- `test/euFilings.test.js` — the French and Dutch sources against saved
+  responses in `test/fixtures/`, never the network.
 
 Nothing else in the app (the NSM integration beyond what's unit-tested
 above, CSV/RSS export, the overlays) has
@@ -926,6 +1009,9 @@ lib/valuation.js                Debt, cash, EBITDA and dividends from one report
 lib/factors.js                  Value, growth and momentum figures and sector ranks (ADR-037)
 lib/esef.js                     ESEF zip/iXBRL reader: rebuilds the three statements as printed (ADR-024)
 lib/reportedStatements.js       Checks statements: Claude's (shape, dates, that totals add up), and sizes between a company's reports (ADR-039)
+lib/euFilings.js                European filings: picks the national source, reads its documents (ADR-041)
+lib/filingsFR.js, filingsNL.js  French (AMF, info-financiere) and Dutch (AFM) sources
+lib/politeFetch.js              The only code that calls those sites: spacing, retries, redirect checks
 lib/pdfText.js                  PDF filing -> text for get_document (ADR-019)
 lib/statementsStore.js          Postgres storage for saved statements (shares figuresStore's pool)
 Dockerfile, .dockerignore       Fallback build path for Northflank (or anywhere else that wants a container)
