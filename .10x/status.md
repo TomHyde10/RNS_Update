@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** UI redesign (`ui-redesign`): spec approved, ADR-038; all steps built; steps 2-5 not pushed.
+**Phase:** UI redesign (`ui-redesign`): spec approved, ADR-038; all steps built and pushed; deploy to be confirmed.
 **Last updated:** 2026-12-22
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -33,7 +33,7 @@ Remove the tag once the user confirms or corrects each one.
 - [x] Step 1 pushed 2026-12-22 (c6bedd9)
 - [x] Steps 2-4: betas, returns and averages; star, chart and five-year endpoints; the new pages
 - [x] Step 5: README, notes, full tests, phone/desktop/light/dark check
-- [ ] Push steps 2-5 (needs the user's go-ahead)
+- [x] Steps 2-5 pushed 2026-12-22 (e010832)
 - [ ] User checks the FTSE All-Share line in Background jobs, and AEP Plantations' P/E (about 8)
 
 ## Share-split EPS fix (2026-12-22)
