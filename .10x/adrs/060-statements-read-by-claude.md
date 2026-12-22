@@ -21,5 +21,6 @@ each fix helped a few reports, and a rebuild would have written its remaining mi
 ## Consequences
 - Nothing reads a new annual report by itself: its company keeps last year's figures until Claude is asked.
 - 136 of 4,641 statements are grade 2. Most have a sum that doesn't add up, usually in the printed report too.
-- Rows the old reader made for reports outside the 1,547 (de-listed companies) stay, with source `esef`.
+- Everything else the old reader made is deleted: 289 reports of de-listed companies on 2026-12-22. Until Claude reads those,
+  the companies drop out of the factor history and past months look better than they were (ADR-049).
 - To undo: copy the kept table back. The comparison's scripts and evidence are in git history (`scripts/esef-check/`).

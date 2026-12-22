@@ -64,20 +64,22 @@ if (!TEST_DATABASE_URL) {
       assert.deepEqual(two.statements.map((s) => [s.statement, s.reasons]), [['income', ['incomplete']]]);
     });
 
-    it('loads the readings once, over what the old reader made, keeping a copy and leaving other rows alone (ADR-060)', async () => {
+    it('loads the readings once, removes what the old reader made, keeps a copy, and leaves Claude\'s own rows alone (ADR-060)', async () => {
       const file = path.join(os.tmpdir(), `readings-${process.pid}.json.gz`);
       const old = 'https://data.fca.org.uk/artefacts/old.zip';
       const other = 'https://data.fca.org.uk/artefacts/other.zip';
+      const mine = 'https://data.fca.org.uk/artefacts/mine.zip';
       const { source, ...reading } = { ...row(500), filing_url: old, lei: LEI, warnings: [] };
       fs.writeFileSync(file, zlib.gzipSync(JSON.stringify([reading])));
       await pool.query('DROP TABLE IF EXISTS reported_statements_before_adr060');
       try {
         await store.saveStatements(LEI, { ...row(5), filing_url: old, source: 'esef' });
         await store.saveStatements(LEI, { ...row(6), filing_url: other, source: 'esef' });
+        await store.saveStatements(LEI, { ...row(7), filing_url: mine });
         await assert.rejects(() => store.loadReadings('/no/such/file'));
         assert.deepEqual(await Promise.all([store.loadReadings(file), store.loadReadings(file)]).then((n) => n.sort()), [0, 1], 'once, even when started twice, and after a failure');
         const saved = new Map((await store.listStatements([LEI])).map((r) => [r.filing_url, [r.source, r.statements.income.lines[0].values[0]]]));
-        assert.deepEqual([saved.get(old), saved.get(other)], [['claude', 500], ['esef', 6]]);
+        assert.deepEqual([saved.get(old), saved.get(other), saved.get(mine)], [['claude', 500], undefined, ['claude', 7]]);
         const { rows } = await pool.query("SELECT source, statements #>> '{income,lines,0,values,0}' AS v FROM reported_statements_before_adr060 WHERE filing_url = $1", [old]);
         assert.deepEqual(rows, [{ source: 'esef', v: '5' }]);
       } finally {

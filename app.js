@@ -975,7 +975,7 @@ const GRADE_WORDS = { 1: ' <span class="st-grade">Checks passed</span>', 2: ' <s
 function statementsTable(stmts, pick) {
   const row = stmts.find((r) => r.filing_url === pick) || stmts[0];
   const when = shortDate;
-  const options = stmts.map((r) => `<option value="${escapeHtml(r.filing_url)}"${r === row ? ' selected' : ''}>${escapeHtml(`${r.period_type === 'annual' ? 'Annual' : 'Half-year'} to ${when(r.period_end)} · ${r.source === 'esef' ? 'ESEF' : 'read by Claude'}`)}</option>`).join('');
+  const options = stmts.map((r) => `<option value="${escapeHtml(r.filing_url)}"${r === row ? ' selected' : ''}>${escapeHtml(`${r.period_type === 'annual' ? 'Annual' : 'Half-year'} to ${when(r.period_end)}`)}</option>`).join('');
   const printed = (v, dp) => {
     if (v === null || v === undefined) return '';
     const text = Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: 2 });
