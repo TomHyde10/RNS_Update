@@ -105,6 +105,8 @@ imports the list as JSON. A name left empty comes from the FCA filings, tidied. 
 - **Filings**: up to 5 years by month, with type and period.
 - **Financials**: five years at a glance from the annual ESEF statements, each filing's statements as printed, and any
   [key figures](#key-figures) Claude has saved. **Show year-on-year growth** fills space already kept for it.
+- **Valuation** (operating companies): a score from 0 to 100, which is the P/B rank in the sector (100 = lowest P/B), then
+  P/B, P/E, EV/EBITDA, EV/EBITA, EV/EBIT and dividend yield beside the sector median. Only P/B counts in the score.
 - **Factors** (operating companies): each measure with its rank in the sector, and beta.
 
 The chart and the five-year table need the database and `EODHD_API_KEY`. Prices are closes adjusted for splits;
@@ -142,7 +144,7 @@ what it already stores (no extra data plan):
 
 | Factor | Figures |
 |---|---|
-| Value | earnings yield and P/E (basic EPS / price), book yield (equity per share / price) |
+| Value | book yield (equity / market value), the inverse of P/B; this is the valuation score (ADR-041) |
 | Growth | EPS growth, revenue growth, 3-year EPS growth a year |
 | Momentum | 12-1 month and 6-month price return, split-adjusted |
 | Earnings momentum | EPS acceleration (this year's growth less last year's), results reaction (two-day move after the latest results, less the watchlist's median move) |
@@ -151,7 +153,15 @@ what it already stores (no extra data plan):
   which keeps each per-share amount with its currency. EPS is basic EPS
   from continuing operations where the report tags it, else total basic
   EPS, and a year is compared with the year before on the same basis.
-  Shares are implied as profit attributable / total basic EPS.
+  Shares are implied as profit attributable / total basic EPS (not where
+  EPS is printed so coarsely that rounding could move it over 10%).
+- Valuation multiples (`lib/valuation.js`) are for information, not ranked
+  into a factor. EV = market value + borrowings + leases + minority
+  interests - cash and short-term deposits; pensions are left out. Operating
+  profit is as reported. EBITDA needs depreciation and amortisation in the
+  cash flow or income statement, so it is blank for about half of companies,
+  EBITA for two thirds. Financials get no EV multiples. Dividend yield is
+  dividends paid in the year / market value.
 - Prices are converted to the reporting currency (GBX / 100, then GBP/USD or
   GBP/EUR from EODHD). No rate, no value figures.
 - Each figure is ranked as a percentile **within the sector** (100 = most of
@@ -912,6 +922,7 @@ config/tickers.js               Default LSE ticker per LEI (ADR-009)
 config/sectors.js               GICS sector list and default sector per LEI (ADR-037)
 config/watchlist.js             Default company list - seeds a fresh browser/shared watchlist, and the fallback for /api/reports called with no leis param
 lib/mcpServer.js                Read-only MCP endpoint for Claude (see "Connecting Claude (MCP)")
+lib/valuation.js                Debt, cash, EBITDA and dividends from one report; the multiples (ADR-041)
 lib/factors.js                  Value, growth and momentum figures and sector ranks (ADR-037)
 lib/esef.js                     ESEF zip/iXBRL reader: rebuilds the three statements as printed (ADR-024)
 lib/reportedStatements.js       Checks statements: Claude's (shape, dates, that totals add up), and sizes between a company's reports (ADR-039)

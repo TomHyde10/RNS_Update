@@ -44,3 +44,4 @@
 - [audit-fixes](audit-fixes.md) — whole-repo audit: digest/push cursor, minus negatives (cut back after the corpus run), refresh delta, save ordering, lean-up
 - [ui-redesign](ui-redesign.md) — new pages, chart, betas, shortlist (ADR-038)
 - [data-integrity](data-integrity.md) — the Data integrity window (ADR-040)
+- [valuation](valuation.md) — the Valuation tab, P/B as the value rank (ADR-041)

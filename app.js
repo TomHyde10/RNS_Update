@@ -1158,7 +1158,7 @@ const SHORTLIST = 'Shortlist';
 const ALL_COMPANIES = 'All companies';
 const NO_SECTOR = 'No sector';
 const OWN_GROUP = 'my:'; // a group of the user's own, so one named "Energy" isn't taken for the sector
-const TABS = { overview: 'Overview', filings: 'Filings', financials: 'Financials', factors: 'Factors' };
+const TABS = { overview: 'Overview', filings: 'Filings', financials: 'Financials', valuation: 'Valuation', factors: 'Factors' };
 
 const state = { view: 'companies', trust: null, tab: 'overview', group: '', type: 'all', days: DEFAULT_DAYS, q: '' };
 const feedData = { filings: [], meta: null, days: 0, loaded: false, error: null, loading: false };
@@ -1637,6 +1637,7 @@ const COLUMNS = {
   growth: rankColumn('growth', 'Growth'),
   momentum: rankColumn('momentum', 'Momentum'),
   earnings: rankColumn('earnings_momentum', 'Earnings momentum'),
+  pb: { label: 'P/B', value: (c) => factorRow(c).metrics.pb, cell: (c) => { const v = factorRow(c).metrics.pb; return v == null ? DASH : v.toFixed(1); } },
   pe: { label: 'P/E', value: (c) => factorRow(c).metrics.pe, cell: (c) => { const v = factorRow(c).metrics.pe; return v == null ? DASH : v.toFixed(1); } },
   return_1y: { label: '1-year return', value: (c) => factorRow(c).return_1y, cell: (c) => fraction(factorRow(c).return_1y) },
   return_5y: { label: '5-year return', value: (c) => factorRow(c).return_5y, cell: (c) => fraction(factorRow(c).return_5y) },
@@ -1645,7 +1646,7 @@ const COLUMNS = {
 };
 // Which columns each kind of group shows, which "More columns" adds, and which fit on a phone.
 const TABLES = {
-  sector: { cols: ['name', 'price', 'day', 'value', 'growth', 'momentum'], more: ['earnings', 'pe', 'return_1y', 'beta', 'latest'], phone: ['name', 'value', 'growth', 'momentum'], sort: 'momentum' },
+  sector: { cols: ['name', 'price', 'day', 'value', 'growth', 'momentum'], more: ['earnings', 'pb', 'pe', 'return_1y', 'beta', 'latest'], phone: ['name', 'value', 'growth', 'momentum'], sort: 'momentum' },
   returns: { cols: ['name', 'price', 'day', 'return_1y'], more: ['return_5y', 'beta', 'latest'], phone: ['name', 'price', 'return_1y'], sort: 'name' },
   plain: { cols: ['name', 'price', 'day', 'latest'], more: [], phone: ['name', 'price', 'day'], sort: 'name' },
 };
@@ -1831,8 +1832,8 @@ function renderCompany() {
   const { years, statements, figures } = companyData;
   const parts = [years, statements, figures];
   const hasFinancials = parts.some((p) => (p.data || []).length || p.error);
-  const tabs = ['overview', 'filings', ...(hasFinancials ? ['financials'] : []), ...(company && kind === 'company' && Object.keys(factorRow(company).ranks).length ? ['factors'] : [])];
-  const waiting = { financials: parts.some((p) => p.loading), factors: factorData.loading }[state.tab];
+  const tabs = ['overview', 'filings', ...(hasFinancials ? ['financials'] : []), ...(company && kind === 'company' && MULTIPLES.some(([m]) => factorRow(company).metrics[m] !== undefined) ? ['valuation'] : []), ...(company && kind === 'company' && Object.keys(factorRow(company).ranks).length ? ['factors'] : [])];
+  const waiting = { financials: parts.some((p) => p.loading), valuation: factorData.loading, factors: factorData.loading }[state.tab];
   const tab = tabs.includes(state.tab) || waiting ? state.tab : 'overview';
   const ticker = tickerFor(lei);
   const price = priceByLei.get(lei);
@@ -1843,7 +1844,7 @@ function renderCompany() {
       <p class="sub">${ticker ? `${escapeHtml(ticker)}, ` : ''}${company ? `<a class="gl" ${navLink({ group: groupOf(company) })}>${escapeHtml(groupOf(company))}</a>${isCompanyEnabled(company) ? '' : ', paused'}` : 'not on your watchlist'}</p></div>
       ${price ? `<div class="price">${escapeHtml(formatClose(price))} <span>${percent(price.change_p)}</span><small>Close, ${escapeHtml(shortDate(price.date))}</small></div>` : ''}</div>
     <nav class="tabs" aria-label="Sections">${tabs.map((t) => `<a ${navLink({ trust: lei, tab: t }, `data-f="tab-${t}"`)}${t === tab ? ' aria-current="page"' : ''}>${TABS[t]}</a>`).join('')}</nav>`);
-  ({ overview: renderCompanyOverview, filings: renderCompanyFilings, financials: renderFinancials, factors: renderFactors })[tab](company, kind);
+  ({ overview: renderCompanyOverview, filings: renderCompanyFilings, financials: renderFinancials, valuation: renderValuation, factors: renderFactors })[tab](company, kind);
 }
 
 function keyFigures(company, kind) {
@@ -1968,10 +1969,55 @@ function renderFinancials(company, kind) {
     ${loading ? '<p class="note">Loading…</p>' : ''}</div>`);
 }
 
+// ---- Valuation (ADR-041) --------------------------------------------------------------------
+
+// Each multiple, its name, and the measure it's ranked by where that isn't itself.
+const MULTIPLES = [['pb', 'P/B', 'book_yield'], ['pe', 'P/E'], ['ev_ebitda', 'EV/EBITDA'], ['ev_ebita', 'EV/EBITA'], ['ev_ebit', 'EV/EBIT'], ['dividend_yield', 'Dividend yield']];
+const EV_MULTIPLES = ['ev_ebitda', 'ev_ebita', 'ev_ebit'];
+const plainRank = (v) => (v == null ? DASH : `<div class="rk${v >= 80 ? ' hi' : ''}"><span>${v}</span><i><b style="width:${v}%"></b></i></div>`);
+
+// The middle of a sector's meaningful figures; too few to say anything below five.
+function sectorMedian(sector, metric) {
+  const values = [...factorData.byLei.values()].filter((r) => r.kind !== 'trust' && r.sector === sector && r.metrics[metric] != null).map((r) => r.metrics[metric]).sort((a, b) => a - b);
+  return values.length < 5 ? null : (values[(values.length - 1) >> 1] + values[values.length >> 1]) / 2;
+}
+
+function renderValuation(company) {
+  const r = company && factorRow(company);
+  if (!r || !r.as_of) { put('body', '<p class="note">Loading…</p>'); return; }
+  const m = r.metrics;
+  const dates = r.as_of;
+  const financial = r.sector === 'Financials';
+  const show = (metric, v) => (metric === 'dividend_yield' ? `${(v * 100).toFixed(1)}%` : v.toFixed(1));
+  const money = (v) => { const [n, unit] = Math.abs(v) >= 1e9 ? [v / 1e9, 'bn'] : [v / 1e6, 'm']; return `${n < 0 ? '−' : ''}${CURRENCY_SIGNS[dates.currency] || `${escapeHtml(dates.currency)} `}${Math.abs(n).toFixed(unit === 'bn' ? 2 : 0)}${unit}`; };
+  const why = m.pb === null ? 'No score: equity is negative.' : 'No score: the report doesn’t give what P/B needs.';
+  const rows = MULTIPLES.filter(([k]) => !(financial && EV_MULTIPLES.includes(k)));
+  const notes = [
+    'The score is the P/B rank alone. Ranks run from 0 to 100; 100 is the cheapest, or the highest yield.',
+    (r.ranked_across || {}).value ? '* Ranked across every company: too few in this group.' : '',
+    rows.some(([k]) => m[k] === null) ? 'n/m: not meaningful, because of a loss or negative equity.' : '',
+    rows.some(([k]) => m[k] === undefined || sectorMedian(r.sector, k) === null) ? 'A dash: the report doesn’t give the figures, or too few in the sector do.' : '',
+    dates.statement ? `Annual report to ${escapeHtml(shortDate(dates.statement))}.` : '', dates.price ? `Close on ${escapeHtml(shortDate(dates.price))}.` : '',
+  ];
+  const method = [
+    financial ? 'Enterprise value isn’t used for financial companies: borrowing is their trade.' : 'EV is market value plus borrowings, leases and minority interests, less cash. Pension deficits are left out. Profits are as reported, one-offs included.',
+    r.sector === 'Real Estate' ? 'Operating profit can include changes in property values, which distorts the EV multiples.' : '',
+    m.dividend_yield != null ? 'Dividend yield uses dividends paid in the year, specials included.' : '',
+  ];
+  put('body', `<div class="narrow"><dl class="kf" id="valuation-score"><div><dt>Valuation score</dt><dd>${r.ranks.value == null ? '–' : `${r.ranks.value}${(r.ranked_across || {}).value ? '*' : ''}<small>out of 100</small>`}</dd></div>${m.market_value ? `<div><dt>Market value</dt><dd>${money(m.market_value)}</dd></div>` : ''}${m.enterprise_value ? `<div><dt>Enterprise value</dt><dd>${money(m.enterprise_value)}</dd></div>` : ''}</dl>
+    ${r.ranks.value == null ? `<p class="note">${why}</p>` : ''}
+    <table id="valuation"><thead><tr><th scope="col">Measure</th><th scope="col">${escapeHtml(displayName(company.lei))}</th><th scope="col">Sector median</th><th scope="col" class="lfc">Rank in ${escapeHtml(groupOf(company))}</th></tr></thead><tbody>${rows.map(([k, label, by]) => {
+    const median = sectorMedian(r.sector, k);
+    return `<tr><th scope="row">${label}</th><td>${m[k] === null ? '<span class="none">n/m</span>' : m[k] === undefined ? DASH : show(k, m[k])}</td><td>${median === null ? DASH : show(k, median)}</td><td class="lfc">${k === 'pb' ? rankCell(company, 'value') : plainRank((r.metric_ranks || {})[by || k])}</td></tr>`;
+  }).join('')}</tbody></table>
+    <p class="note">${notes.filter(Boolean).join(' ')}</p>
+    <details class="about"><summary>How these are worked out</summary><p class="note">${method.filter(Boolean).join(' ')}</p></details></div>`);
+}
+
 // ---- Factors -------------------------------------------------------------------------------
 
 const FACTOR_MEASURES = [
-  ['value', 'Value', [['earnings_yield', 'Earnings yield'], ['book_yield', 'Book value to price']]],
+  ['value', 'Value', [['book_yield', 'Book value to price']]],
   ['growth', 'Growth', [['eps_growth', 'EPS growth, one year'], ['revenue_growth', 'Revenue growth, one year'], ['eps_growth_3y', 'EPS growth a year, over three years']]],
   ['momentum', 'Momentum', [['return_12_1', '12-month return, less the latest month'], ['return_6m', 'Six-month return']]],
   ['earnings_momentum', 'Earnings momentum', [['eps_acceleration', 'Change in EPS growth rate'], ['results_reaction', 'Move on latest results, less the typical move']]],
@@ -1982,12 +2028,11 @@ function renderFactors(company) {
   const r = company && factorRow(company);
   if (!r || !Object.keys(r.ranks).length) { put('body', '<p class="note">Loading…</p>'); return; }
   const group = groupOf(company);
-  const rank = (v) => (v == null ? DASH : `<div class="rk${v >= 80 ? ' hi' : ''}"><span>${v}</span><i><b style="width:${v}%"></b></i></div>`);
   const { beta } = r;
   const dates = r.as_of || {};
   put('body', `<div class="narrow"><table id="factors"><thead><tr><th scope="col">Measure</th><th scope="col">${escapeHtml(displayName(company.lei))}</th><th scope="col" class="lfc">Rank in ${escapeHtml(group)}</th></tr></thead><tbody>${FACTOR_MEASURES.map(([factor, label, measures]) => {
     const got = measures.filter(([m]) => r.metrics[m] != null);
-    return got.length ? `<tr class="total"><th scope="row">${label}</th><td></td><td class="lfc">${rankCell(company, factor)}</td></tr>${got.map(([m, name]) => `<tr><th scope="row">${name}</th><td>${(r.metrics[m] * 100).toFixed(1).replace('-', '−')}%</td><td class="lfc">${rank((r.metric_ranks || {})[m])}</td></tr>`).join('')}` : '';
+    return got.length ? `<tr class="total"><th scope="row">${label}</th><td></td><td class="lfc">${rankCell(company, factor)}</td></tr>${got.map(([m, name]) => `<tr><th scope="row">${name}</th><td>${(r.metrics[m] * 100).toFixed(1).replace('-', '−')}%</td><td class="lfc">${plainRank((r.metric_ranks || {})[m])}</td></tr>`).join('')}` : '';
   }).join('')}</tbody></table>
     <p class="note">Ranks run from 0 to 100; 100 is the best.${Object.keys(r.ranked_across || {}).length ? ' * Ranked across every company: too few in this group.' : ''}${dates.statement ? ` Annual report to ${escapeHtml(shortDate(dates.statement))}.` : ''}${dates.price ? ` Close on ${escapeHtml(shortDate(dates.price))}.` : ''}</p>
     ${beta ? `<h2 class="sec">Beta against the <a class="gl" ${navLink({ view: 'indices' })}>FTSE All-Share</a></h2><dl class="kf" id="beta"><div><dt>Beta</dt><dd>${beta.raw.toFixed(2)}</dd></div><div><dt>Adjusted beta</dt><dd>${beta.adjusted.toFixed(2)}</dd></div><div><dt>Explained by index</dt><dd>${Math.round(beta.explained * 100)}%</dd></div></dl>${beta.explained < 0.2 ? `<p class="note">${ROUGH_BETA}</p>` : ''}` : ''}</div>`);
