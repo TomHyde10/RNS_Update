@@ -2339,6 +2339,9 @@ function priceParts(job) {
     parts.push(`<p><strong>Coverage:</strong> ${cov.withHistory} of ${companiesCount(cov.companies)} have prices${cov.from && cov.to ? ` from ${escapeHtml(shortDate(cov.from))} to ${escapeHtml(shortDate(cov.to))}` : ''}${
       cov.noData.length ? ` · no prices on EODHD: ${escapeHtml(cov.noData.join(', '))}` : ''}</p>`);
   }
+  const idx = cov && cov.index;
+  if (idx && idx.withHistory) parts.push(`<p><strong>FTSE All-Share:</strong> ${escapeHtml(shortDate(idx.from))} to ${escapeHtml(shortDate(idx.to))}</p>`);
+  if (job.indexError) parts.push(`<p><strong>FTSE All-Share:</strong> <span class="jobs-error">couldn't be updated: ${escapeHtml(job.indexError)}</span></p>`);
   const last = job.last;
   if (!last) return [...parts, job.running ? '' : '<p>No update yet: runs after the next filing refresh.</p>'];
   const days = last.days.length > 3 ? `${last.days.length} days filled` : last.days.length ? `days ${last.days.map(shortDate).join(', ')}` : '';

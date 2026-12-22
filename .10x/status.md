@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** UI redesign (`ui-redesign`): spec written, awaiting the user's review; no app code yet.
+**Phase:** UI redesign (`ui-redesign`): spec approved, ADR-038; step 1 (index prices) built, not pushed.
 **Last updated:** 2026-12-22
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -22,8 +22,9 @@ Remove the tag once the user confirms or corrects each one.
 
 ## UI redesign (2026-12-22)
 - [x] Mockup reviewed over several rounds; spec: `specs/2026-12-22-ui-redesign-design.md`
-- [ ] User approves the spec; then ADR-038
-- [ ] Step 1: index prices alone, to confirm EODHD's FTSE codes and plan access
+- [x] Spec approved 2026-12-22 (FTSE All-Share only); ADR-038
+- [x] Step 1 built: index prices alone, shown in Background jobs
+- [ ] Push step 1 (needs the user's go-ahead); user checks the FTSE All-Share line in Background jobs
 
 ## Share-split EPS fix (2026-12-22)
 - [x] EPS (and implied shares, book yield, 3-year growth, acceleration) restated for splits after the report was published; AEP P/E 0.8 -> 8.0 on its real reports
