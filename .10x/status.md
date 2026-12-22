@@ -30,8 +30,10 @@ Remove the tag once the user confirms or corrects each one.
 - [x] Size check between a company's reports; reader v4 (decimal points, split brackets, fullest table, no changes in equity)
 - [x] Tests: 270 pass with the database, 2 skipped
 - [x] v4 run on the real filings: 7 of 9 right (HSX, DIA wrong)
-- [x] Reader v5 (ADR-040): split roles, more role names, clip boxes, "looks incomplete" warning; 8 of 9 right (HSX wrong)
+- [x] Reader v5 (ADR-041): split roles, more role names, clip boxes, "looks incomplete" warning; 8 of 9 right (HSX wrong)
+- [x] Grades 1-3 per statement (ADR-042): on the page and in MCP `get_statement_grades`
 - [ ] Merge, deploy, then rebuild with v5 (saved statements checked 2026-12-22 were all v2)
+- [ ] After the rebuild: run `get_statement_grades`, then decide on the LLM route for grades 2 and 3 (`save_statements` refuses ESEF links, `get_document` returns the reader's own output for them, factors read only ESEF rows)
 - [ ] Next: the 60 MB zip limit (37 filings), rows split by a hair's difference in baseline (SThree, Unite, GPE), footnotes read as lines, HSX's hidden tags
 
 ## UI redesign (2026-12-22)

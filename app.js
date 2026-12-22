@@ -1086,6 +1086,8 @@ const decimalsOf = (v) => Math.min(2, (String(Math.abs(v)).split('.')[1] || '').
 const SCALE_WORDS = { 1: '', 1000: 'thousands', 1000000: 'millions', 1000000000: 'billions' };
 const CURRENCY_SIGNS = { GBP: '£', USD: '$', EUR: '€' };
 
+// ADR-042. No words for a statement built by an older reader: it isn't graded yet.
+const GRADE_WORDS = { 1: ' <span class="st-grade">Checks passed</span>', 2: ' <span class="st-grade st-check">Needs checking</span>' };
 // One filing's three statements exactly as printed (ADR-024), with a picker for the filing.
 function statementsTable(stmts, pick) {
   const row = stmts.find((r) => r.filing_url === pick) || stmts[0];
@@ -1109,7 +1111,7 @@ function statementsTable(stmts, pick) {
       const dp = Math.max(0, ...l.values.filter((v) => v !== null && v !== undefined).map(decimalsOf));
       return `<tr${cls}><th scope="row">${escapeHtml(l.label)}</th>${l.values.map((v) => `<td>${escapeHtml(printed(v, dp))}</td>`).join('')}${grows ? `<td class="none"><span class="yg">${growthText(l.values[0], l.values[1])}</span></td>` : ''}</tr>`;
     }).join('');
-    return `<details class="st" data-statement="${key}"${openStatements.has(key) ? ' open' : ''}><summary>${escapeHtml(st.title || '')}</summary>
+    return `<details class="st" data-statement="${key}"${openStatements.has(key) ? ' open' : ''}><summary>${escapeHtml(st.title || '')}${GRADE_WORDS[row.grades?.[key]?.grade] || ''}</summary>
       <div class="scroll"><table class="figures-table stmt-table"><caption class="visually-hidden">${escapeHtml(st.title || '')}</caption><thead><tr><th scope="col"><span class="visually-hidden">Line</span></th>${head}</tr></thead><tbody>${body}</tbody></table></div></details>`;
   };
   const warnings = (row.warnings || []).length ? `<ul class="stmt-warnings">${row.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>` : '';

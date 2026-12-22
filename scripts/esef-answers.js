@@ -1,4 +1,4 @@
-// Reads real filings the reader once got wrong and checks them against the printed report (ADR-039, ADR-040).
+// Reads real filings the reader once got wrong and checks them against the printed report (ADR-039, ADR-041).
 // Known wrong: HSX (its tags are hidden beside the printed number, so the bracket is missed).
 // Usage: node scripts/esef-answers.js   (needs to reach data.fca.org.uk; one filing at a time, nothing is saved)
 // Eurowag 2021, also wrong once, is tagged in whole euros and printed in thousands: the size check covers it
@@ -20,7 +20,7 @@ const ANSWERS = [
     (b) => /^Revenue$/.test(b.statements.income.lines.find((l) => l.kind !== 'heading').label) || 'the income statement does not start at Revenue'],
   ['DIA', 'Portal/NI-000073859/NI-000073859_2138001AD31KKD29Z495-2022-12-31.zip', [['balance', /^Total equity/, '2022-12-31', 68.7]],
     (b) => b.statements.balance.columns.length === 2 || `the balance sheet has ${b.statements.balance.columns.length} columns, not 2`],
-  // Printed values from the companies' own PDFs (ADR-040).
+  // Printed values from the companies' own PDFs (ADR-041).
   ['BOOT', 'Portal/NI-000074761/NI-000074761_213800H5873O9TC3XT22-2022-12-31.zip', [['income', /^Profit before tax/, '2022-12-31', 45595], ['balance', /^Inventories/, '2021-12-31', 235296]]],
   ['MACF', 'Portal/NI-000053127/NI-000053127_213800LVRYDERSJAAZ73-2021-12-31.zip', [['income', /^Basic/, '2021-12-31', 8.71], ['cashflow', /^Cash generated from operations/, '2020-12-31', 26294]]],
   ['ECOR', 'Portal/NI-000051096/NI-000051096_213800LXSV317746JZ71-2021-12-31.zip', [['income', /^Basic/, '2020-12-31', -13.23], ['cashflow', /^Finance income/, '2020-12-31', -149]]],

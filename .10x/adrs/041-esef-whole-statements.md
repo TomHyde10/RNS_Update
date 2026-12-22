@@ -1,4 +1,4 @@
-# ADR-040: Read whole statements: split roles, clip boxes, and a warning when one looks cut short
+# ADR-041: Read whole statements: split roles, clip boxes, and a warning when one looks cut short
 
 **Status:** Proposed
 **Date:** 2026-12-22

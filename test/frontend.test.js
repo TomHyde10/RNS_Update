@@ -368,7 +368,7 @@ describe('frontend (browser)', () => {
       },
     };
     const annual = { ...half, filing_url: 'https://data.fca.org.uk/artefacts/NSM/Portal/NI-1/NI-1_X-2026-02-28.zip', period_end: '2026-02-28', period_type: 'annual', source: 'esef',
-      warnings: ['Balance sheet: something to check.'], statements: { ...half.statements, income: st('Income statement', [{ label: 'Revenue', kind: 'line', values: [70000, 69000] }]) } };
+      warnings: ['Balance sheet: something to check.'], grades: { income: { grade: 1 }, balance: { grade: 2 }, cashflow: { grade: null } }, statements: { ...half.statements, income: st('Income statement', [{ label: 'Revenue', kind: 'line', values: [70000, 69000] }]) } };
     await page.route('**/api/statements?*', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, statements: [half, annual] }) }));
     const rowsText = (n) => page.locator('.stmt-table').nth(n).locator('tbody tr')
       .evaluateAll((trs) => trs.map((tr) => [...tr.children].filter((c) => !c.querySelector('.yg')).map((c) => c.textContent.trim()).join(' | ')));
@@ -390,6 +390,7 @@ describe('frontend (browser)', () => {
       assert.deepEqual(await rowsText(0), ['Revenue | 70,000 | 69,000']);
       assert.equal(await page.isVisible('.stmt-table >> nth=0'), true, 'an opened statement stays open for the next filing');
       assert.equal(await page.textContent('.stmt-warnings'), 'Balance sheet: something to check.');
+      assert.deepEqual(await page.locator('details.st summary').allTextContents(), ['Income statement Checks passed', 'Group balance sheet Needs checking', 'Group cash flow statement']);
       assert.match(await page.textContent('#statement-filing option:checked'), /^Annual to .* · ESEF$/);
     } finally {
       await page.unroute('**/api/statements?*');

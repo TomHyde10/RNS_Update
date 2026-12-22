@@ -327,7 +327,7 @@ describe('lib/esef.js buildStatements (text in clip boxes, Henry Boot FY2022)', 
   it('reads each row whole, with its label', () => {
     const b = buildStatements(pages.report, pages);
     const values = (key, label) => b.statements[key].lines.find((l) => l.label === label)?.values;
-    assert.deepEqual(b.warnings, []);
+    assert.deepEqual(b.warnings, ['Balance sheet: 1 footnote read as lines, e.g. "The Parent Company made a profit for the year of £".']);
     assert.deepEqual(values('income', 'Administrative expenses'), [-36143, -32174]);
     assert.deepEqual(values('income', 'Profit before tax'), [45595, 35142]);
     assert.deepEqual(values('balance', 'Inventories').slice(2), [291778, 235296, 0, 0]);
