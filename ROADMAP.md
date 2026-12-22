@@ -164,18 +164,75 @@ prices, matched the builder and the record on every day and every holding.
 **Done when** (**the same check on the saved portfolio waits for a month of prices, from 21 January 2027**)**:** a hand calculation for one
 month matches the page.
 
-### Later, only if the owner asks
+## 4b. Next stages (planned 22 December 2026)
 
-- **Back-test.** Not possible honestly today. Companies that were taken over or went bust are missing, which flatters the
-  past, and tagged accounts only start around 2022. De-listed companies can now be included (ADR-049), once their prices are checked. Until then,
-  don't use the factor history to choose weights.
-- Dividends in returns, forecasts, optimised weights, more UK companies, removing frozen features.
+One release each: one merge, one deploy, one live check. Small fixes wait for the next release, unless a held company's
+figures or the money sums are wrong.
+
+### Stage 6: Slim down
+
+The first request was about the app's size, and Phases 1 to 5 only added to it.
+
+- [ ] **6.1** Remove what the owner no longer uses. Candidates: push notifications, RSS, encrypted view links, French and
+      Dutch filings (one company each). Stored tables stay. **Needs the owner's yes, feature by feature.**
+      Email digests stay: they carry the portfolio alerts. Trust pages stay: Claude's trust reviews use them.
+- [ ] **6.2** One features page in the README: each feature, what it is for, its files. Cut the README (1,130 lines) to
+      setup, use and known limits; reasons are already in the ADRs.
+- [ ] **6.3** `portfolio_rebalances` and `delisted_companies` join the README's list of tables worth backing up. The owner
+      restores one backup once, to prove it works.
+- [ ] **6.4** Ships with it: closes in pounds (ADR-055), already merged.
+
+**Done when:** every feature left is on that one page, all tests pass, and Living REIT's July and August closes read 75p to 80p.
+**Live by 4 January 2027**, the first trading day of the quarter. From 8 January the bad closes would reach six-month returns.
+
+### Stage 7: Fair returns
+
+- [ ] **7.1** Dividends for each company from EODHD, by ex-date, stored like splits. Special ones too.
+- [ ] **7.2** Portfolio record with dividends added as cash, so it compares fairly with the fund, which reinvests them.
+      The saved portfolios don't change.
+- [ ] **7.3** Momentum on total return, so a large special dividend no longer reads as a price fall.
+
+**Owner first:** open EODHD's dividend address with the key and say whether it answers (2 minutes); it isn't known to be in the plan.
+**Done when:** five companies' dividends match their own announcements, and a hand calculation for one month matches the
+page (from 21 January 2027; this also closes Phase 5).
+
+### Stage 8: Does the ranking work?
+
+- [ ] **8.1** The owner checks the de-listed list and switches it on; without it the past looks better than it was.
+- [ ] **8.2** For each month end: the next three months' total return of each factor's top fifth less its bottom fifth, and
+      of the combined score. Uses `factor_history`; nothing new to collect.
+- [ ] **8.3** The section 3 rules run quarter by quarter, after costs, against the fund and an equal-weight portfolio of
+      every eligible company. The second is the harder test.
+- [ ] **8.4** One page with the results, the number of periods and the range of doubt beside every figure.
+
+Accounts start around 2022, so this is about 16 quarters: enough to find something broken, not to prove an edge or pick
+weights. The rule, fixed before seeing results: weights stay at 25% each whatever it shows. A factor whose top fifth
+does worse than its bottom fifth in most quarters is brought to the owner.
+**Done when:** one quarter, worked out by hand, matches the page, and no figure uses a report filed after its date.
+
+### Stage 9: Better factors
+
+- [ ] **9.1** Value from more than P/B: add earnings yield, cash yield and EV/EBIT where they mean something for the sector
+      (P/B and earnings yield for Financials; P/B for property). **Changes ADR-042, so it needs the owner's yes.**
+- [ ] **9.2** Free cash flow (operating cash less capital spending) read from the statements, for 9.1.
+- [ ] **9.3** Flag profits distorted by one-offs, where EPS and operating profit move very differently.
+- [ ] **9.4** Fill gaps: 14 companies without a share count, 14 with accounts missing or over 18 months old.
+
+Why: value is one ratio, and it works against quality (correlation -0.33 across eligible companies). The first
+portfolio's median value rank is 57, against 80 for momentum: it is mostly a momentum portfolio.
+**Done when:** Stage 8 run on old and new value side by side, the new top 25 read against the accounts, and the trades it
+would cause shown before it goes live. It takes effect at a quarter's rebalance, not between.
+
+### Not planned
+
+Forecasts (paid data), optimised weights (too little history), placing trades, more companies, and a record of the
+owner's real purchases at real prices. The last is worth adding if real money follows the portfolio.
 
 ## 5. How to run it
 
 Start a session with:
 
-> Read ROADMAP.md and do the next unfinished phase.
+> Read ROADMAP.md and do the next unfinished stage.
 
 For each phase, Claude:
 
@@ -184,7 +241,9 @@ For each phase, Claude:
 3. Runs all tests **with a database** (`TEST_DATABASE_URL`, local Postgres), so the 13 skipped ones run too.
 4. Reviews its own changes, then checks new pages in a real browser on desktop and phone.
 5. Ticks the boxes, updates section 2 and the README, and pushes the branch.
-6. After the merge and deploy, checks "Done when" on live data. **The next phase waits for this.**
+6. Before the merge, tries the release on live data copied through the MCP connection into a local database, so faults show
+   up here and not after a deploy.
+7. After the one deploy, checks "Done when" on live data once. **The next stage waits for this.**
 
 **It stops and asks only if:**
 - a "Done when" check still fails after two different attempts
