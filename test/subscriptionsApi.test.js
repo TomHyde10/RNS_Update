@@ -130,6 +130,26 @@ describe('/api/subscriptions', () => {
     assert.deepEqual(data.subscription.prefs, prefs);
   });
 
+  it('cleans prefs on create and update: LEI keys only, text names, at most 50 text categories', async () => {
+    const lei = '213800ABCDEFGHIJKL12';
+    const messy = {
+      [lei.toLowerCase()]: { name: 42, categories: ['Dividend Declaration', 7, null, ...Array(60).fill('x')], extra: true },
+      '213800ABCDEFGHIJKL13': null,
+      'not-a-lei': { name: 'Bad', categories: ['x'] },
+    };
+    const clean = {
+      [lei]: { name: '', categories: ['Dividend Declaration', ...Array(49).fill('x')] },
+      '213800ABCDEFGHIJKL13': { name: '', categories: [] },
+    };
+    const send = async (path, method, prefs) => (await (await fetch(`${BASE_URL}/api/subscriptions${path}`, {
+      method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: ALLOWED_EMAIL, scheduleType: 'daily', sendTimeUtc: '08:00', prefs }),
+    })).json()).subscription;
+    const created = await send('', 'POST', messy);
+    assert.deepEqual(created.prefs, clean);
+    assert.deepEqual((await send(`/${created.id}`, 'PUT', messy)).prefs, clean);
+    assert.deepEqual((await send(`/${created.id}`, 'PUT', ['x'])).prefs, {});
+  });
+
   it('PUT on an unknown id returns 404', async () => {
     const res = await fetch(`${BASE_URL}/api/subscriptions/does-not-exist`, {
       method: 'PUT',

@@ -20,6 +20,8 @@ The 20 findings of the whole-repo audit. What changed, and where a finding turne
 **Should fix**
 5. `PUT /api/companies` needs both `companies` and `removed` arrays (400 otherwise); the full-replace branch is gone.
 6. Watchlist and subscription saves go one at a time, in order; a failed watchlist save shows in the header.
+   Corrected 2026-12-22, when its test was written: the next feed load wiped the message, and a removal whose save
+   failed was never sent again. The message now stays until a save works, and the next save resends the removal.
 7. A refresh fetches back to 2 days before the last one (first page 100), not a guessed count. `catchUpSize` gone.
 8. Concurrent fetches of one company share one request (`updateCompany` keeps them by LEI).
 9. Nightly rebuilds skip outdated statements of companies no longer watched (the Rebuild button still includes paused ones).
@@ -42,6 +44,8 @@ The 20 findings of the whole-repo audit. What changed, and where a finding turne
     Not done: the Diagnostics hint was right (`scannedItems` is every item scanned); a `withNames` helper saves
     nothing (two uses that differ); the legacy shared-link code stays (old links still work through it).
 
-Tests: 252 pass with Postgres (2 skipped), 228 without; new tests for coveredUntil, shared fetches, minus cells,
-impossible dates, unwatched rebuilds, prefs cleaning, the JSON check, the PUT guard, MCP string tickers and the
-digest cursor column.
+Tests: 259 pass with Postgres (2 skipped), 236 without (9 skipped). New with the fixes: coveredUntil, shared fetches,
+minus cells, impossible dates, unwatched rebuilds, the JSON check, the PUT guard, MCP string tickers and the digest
+cursor column. Added 2026-12-22 (this note first claimed prefs cleaning was already tested; it wasn't): store setup
+retry (3), save order and failure (6), prefs cleaning (11).
+Not tested: a real email or push send.

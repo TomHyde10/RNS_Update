@@ -132,19 +132,22 @@ function loadWatchlistFromLocalStorage() {
 // so a company added elsewhere since the page loaded (Claude's add_company) isn't deleted by this page's save.
 let serverLeis = new Set();
 let watchlistSaving = Promise.resolve();
+let watchlistError = ''; // shown in place of "Updated 09:15" until a save works
 function saveWatchlist(list) {
   watchlistCache = list;
   if (watchlistBackend === 'server') {
-    const keep = new Set(list.map((c) => c.lei));
-    const removed = [...serverLeis].filter((lei) => !keep.has(lei));
-    serverLeis = keep;
-    // One save at a time, in order, so an older save can't land after a newer one. A failure is shown, not lost.
-    const body = JSON.stringify({ companies: list, removed });
+    // One save at a time, each sending the list as it is by then, so an older save can't land after a newer one.
+    // serverLeis moves on only when a save works, so the next save sends a failed one's removals again.
     watchlistSaving = watchlistSaving.then(async () => {
-      const res = await fetch('/api/companies', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body });
+      const keep = new Set(watchlistCache.map((c) => c.lei));
+      const removed = [...serverLeis].filter((lei) => !keep.has(lei));
+      const res = await fetch('/api/companies', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ companies: watchlistCache, removed }) });
       if (!res.ok) throw new Error((await parseJsonResponse(res)).data.error || `status ${res.status}`);
+      serverLeis = keep;
+      watchlistError = '';
     }).catch((err) => {
-      document.getElementById('last-updated').textContent = `Watchlist not saved: ${err.message || err}. Reload and try again.`;
+      watchlistError = `Watchlist not saved: ${String(err.message || err).replace(/\.$/, '')}. Your next change will try again.`;
+      document.getElementById('last-updated').textContent = watchlistError;
     });
   } else {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
@@ -1599,7 +1602,7 @@ async function loadFeed() {
     rememberFcaNames(filings);
     await refreshSeen();
     Object.assign(feedData, { filings, meta, loaded: true });
-    document.getElementById('last-updated').textContent = `Updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    document.getElementById('last-updated').textContent = watchlistError || `Updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
   } catch (err) {
     if (current()) feedData.error = err.message || String(err);
   } finally {

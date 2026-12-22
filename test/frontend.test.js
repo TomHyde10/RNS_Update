@@ -556,6 +556,60 @@ describe('frontend (browser)', () => {
     assert.equal(await count(`.watchlist-item[data-lei="${FE}"]`), 0, 'a removed default is not added back');
   });
 
+  // A page of its own, with a shared (server) watchlist: the failed save would log an error in the main page.
+  it('saves go one at a time and end on the latest; a failed watchlist save is shown and sent again', async () => {
+    const context = await browser.newContext();
+    try {
+      const p = await context.newPage();
+      const puts = [];
+      let inFlight = 0;
+      let peak = 0;
+      let failNext = false;
+      const save = async (route) => {
+        const fail = failNext;
+        failNext = false;
+        peak = Math.max(peak, ++inFlight);
+        puts.push(route.request().postDataJSON());
+        await new Promise((r) => setTimeout(r, puts.length === 1 ? 150 : 10)); // the first is the slowest
+        inFlight--;
+        await route.fulfill({ status: fail ? 502 : 200, contentType: 'application/json', body: fail ? '{"error":"Database down."}' : '{}' });
+      };
+      const reset = () => { puts.length = 0; peak = 0; };
+      await p.route('**/api/companies', (route) => (route.request().method() === 'PUT' ? save(route)
+        : route.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, companies: [{ lei: FE, name: 'A' }, { lei: ED, name: 'B' }] }) })));
+      await p.route('**/api/subscriptions/*', save);
+      await p.goto(`${BASE}/`);
+      await p.waitForSelector('#feed .filing');
+      await p.evaluate(() => watchlistSaving);
+
+      reset();
+      await p.evaluate(async (lei) => { for (const name of ['One', 'Two', 'Three']) updateCompany(lei, { name }); await watchlistSaving; }, FE);
+      assert.equal(peak, 1);
+      assert.equal(puts.length, 3);
+      assert.equal(puts[2].companies.find((c) => c.lei === FE).name, 'Three');
+
+      failNext = true;
+      await p.evaluate(async (lei) => { saveWatchlist(loadWatchlist().filter((c) => c.lei !== lei)); await watchlistSaving; await loadFeed(); }, ED);
+      assert.match(await p.textContent('#last-updated'), /Watchlist not saved: Database down\./, 'still shown after the feed reloads');
+      reset();
+      await p.evaluate(async (lei) => { updateCompany(lei, { name: 'Four' }); await watchlistSaving; await loadFeed(); }, FE);
+      assert.deepEqual(puts[0].removed, [ED], 'the removal that failed is sent again');
+      assert.match(await p.textContent('#last-updated'), /^Updated /);
+
+      reset();
+      await p.evaluate(async (lei) => {
+        notificationsState = { enabled: true, selectedId: 's1', subscriptions: [{ id: 's1', scheduleType: 'daily', sendTimeUtc: '08:00', prefs: {}, keyword: '' }] };
+        toggleNotificationPref(lei, 'Dividend Declaration', true);
+        toggleNotificationPref(lei, 'Portfolio Update', true);
+        await subscriptionSaving;
+      }, FE);
+      assert.equal(peak, 1);
+      assert.deepEqual(puts[puts.length - 1].prefs[FE].categories, ['Dividend Declaration', 'Portfolio Update']);
+    } finally {
+      await context.close();
+    }
+  });
+
   it('logged no console errors', () => {
     assert.deepEqual(problems, []);
   });
