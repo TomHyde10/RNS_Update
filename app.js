@@ -2534,23 +2534,25 @@ function refreshCard({ running: r, last, next }) {
   });
 }
 
-// The annual reports waiting for Claude to read them (ADR-060), and the nightly check that finds them.
+// The reports waiting for Claude to read them (ADR-060), and the nightly check that finds them.
 function reportsCard({ enabled, reports }) {
-  const title = 'Annual reports';
+  const title = 'Reports for Claude to read';
   if (!enabled) return jobCard(title, stateMark('idle', 'Off'), 'Needs the database (DATABASE_URL)');
   const { running: r, last, next, paused, waiting } = reports;
   const button = (action, label, cls = '') => `<button type="button" id="jobs-pause"${cls} data-action="${action}">${label}</button>`;
   const name = r && r.current ? ` · ${escapeHtml(r.current.name)}` : '';
-  let state = waiting.length ? stateMark('warn', `${waiting.length} to read`) : stateMark('ok', 'All read');
+  const { annual, halfYears } = waiting;
+  const count = annual.length + halfYears;
+  let state = count ? stateMark('warn', `${count.toLocaleString('en-GB')} to read`) : stateMark('ok', 'All read');
   if (paused) state = stateMark('warn', 'Paused');
   else if (r) state = stateMark('busy', 'Checking');
   const line = r ? `${r.done} of ${companiesCount(r.companies)}${name}` : paused ? 'The next check waits until you resume' : runTimes(last, next);
   return jobCard(title, state, line, {
     bar: r ? progressBar(r.done, r.companies, 'Companies checked') : '',
     button: paused ? button('resume', 'Resume', ' class="primary"') : r ? button('pause', 'Pause') : '',
-    list: waiting.length ? fold('jobs-waiting', `Ask Claude to read ${waiting.length === 1 ? 'this report' : `these ${waiting.length} reports`}`, `<ul class="jobs-failed">${waiting.map((f) => {
+    list: count ? fold('jobs-waiting', `${annual.length} annual, ${halfYears.toLocaleString('en-GB')} half-year. Ask Claude to read them`, `<ul class="jobs-failed">${annual.map((f) => {
       const href = safeHref(f.url);
-      return `<li>${escapeHtml(f.name)}${f.period_end ? `, annual to ${escapeHtml(shortDate(f.period_end))}` : ''}${href ? ` · <a class="link" href="${escapeHtml(href)}" target="_blank" rel="noopener">Filing</a>` : ''}</li>`;
+      return `<li>${escapeHtml(f.name)}${f.period_end ? `, annual to ${escapeHtml(shortDate(f.period_end))}` : f.filed ? `, annual, filed ${escapeHtml(shortDate(f.filed))}` : ''}${href ? ` · <a class="link" href="${escapeHtml(href)}" target="_blank" rel="noopener">Filing</a>` : ''}</li>`;
     }).join('')}</ul>`) : '',
   });
 }

@@ -44,7 +44,6 @@ const portfolioChecks = require('./lib/portfolioChecks');
 const shareCounts = require('./lib/shareCount');
 const directorDeals = require('./lib/directorDeals');
 const market = require('./lib/market');
-const { isEsefUrl } = require('./lib/figures');
 
 const PORT = process.env.PORT || 3000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -341,7 +340,7 @@ async function handleRequest(req, res) {
     return;
   }
 
-  // The background jobs (ADR-027), for the menu's panel: the FCA refresh, and the annual reports waiting for Claude (ADR-060).
+  // The background jobs (ADR-027), for the menu's panel: the FCA refresh, and the reports waiting for Claude (ADR-060).
   if (parsed.pathname === '/api/jobs' && req.method === 'GET') {
     const { running, last, paused } = backgroundJobs.planStatus;
     sendJson(req, res, 200, {
@@ -357,7 +356,7 @@ async function handleRequest(req, res) {
     try {
       const [report, checks, waiting] = await Promise.all([integrityReport(), integrity.checks(watchlist), reportsWaiting()]);
       const { leis, ...shown } = report;
-      sendJson(req, res, 200, { ...shown, checks, reportsWaiting: waiting.length, running: refreshState().running, last: lastRequest });
+      sendJson(req, res, 200, { ...shown, checks, reportsWaiting: waiting.annual.length, running: refreshState().running, last: lastRequest });
     } catch (err) {
       console.error('Data integrity failed:', err.message || err);
       sendJson(req, res, 502, { error: "Couldn't read the stored data." });
@@ -1025,21 +1024,23 @@ function refreshState() {
     || (p && { step: 'prices', trigger: p.trigger, started: p.started, companies: p.total, done: p.done, failed: p.errors.length });
   return { ...backgroundJobs.refreshStatus, running, next: refreshSchedule ? refreshSchedule.next : null };
 }
-// Annual reports filed with tags that nobody has read yet: [{ lei, name, period_end, url }]. The screener lacks their figures.
-// PDFs aren't counted: they are mostly from 2020 and 2021, before tagged reports. The panel polls every 3 seconds, so kept
-// for 30.
+// The reports Claude hasn't read yet: { annual: [{ lei, name, period_end, filed, url }] newest first, halfYears: how many }.
+// De-listed companies' count too. The panel polls every 3 seconds, so kept for 30.
 let waitingCache = { at: 0, value: null };
 function reportsWaiting() {
   if (Date.now() - waitingCache.at < 30 * 1000) return waitingCache.value;
   const value = (async () => {
-    if (!statementsStore.enabled) return [];
+    if (!statementsStore.enabled) return { annual: [], halfYears: 0 };
     try {
-      const names = new Map((await enabledCompanies()).map((c) => [c.lei, c.name || c.lei]));
-      return (await buildLogStore.listLog({ status: 'needs_claude' })).filter((r) => names.has(r.lei) && isEsefUrl(r.filing_url))
-        .map((r) => ({ lei: r.lei, name: names.get(r.lei), period_end: r.period_end, url: r.filing_url }));
+      const companies = [...(await delistedStore.list()).companies.filter((c) => c.included), ...await enabledCompanies()];
+      const names = new Map(companies.map((c) => [c.lei, c.name || c.lei]));
+      const rows = (await buildLogStore.listLog({ status: 'needs_claude' })).filter((r) => names.has(r.lei));
+      const annual = rows.filter((r) => r.kind === 'annual').sort((a, b) => String(b.filed).localeCompare(String(a.filed)))
+        .map((r) => ({ lei: r.lei, name: names.get(r.lei), period_end: r.period_end, filed: r.filed, url: r.filing_url }));
+      return { annual, halfYears: rows.length - annual.length };
     } catch (err) {
       console.error('Loading the reports to read failed:', err.message || err);
-      return [];
+      return { annual: [], halfYears: 0 };
     }
   })();
   waitingCache = { at: Date.now(), value };
@@ -1058,6 +1059,7 @@ function startBackgroundJobs() {
   // ADR-060: once per database. A failure is logged and tried again at the next start.
   const loading = statementsStore.loadReadings().then((n) => {
     if (n) { console.log(`Statements: ${n} annual reports loaded from data/statements.json.gz`); mcpServer.refreshFactors(); }
+    return n;
   }, (err) => console.error("Couldn't load data/statements.json.gz:", err.message || err));
   // At startup and 02:30: list the reports still to be read, for every company weekly, otherwise only for those with new
   // results or never planned (backgroundJobs.planLeis); then what the server reads itself.
@@ -1066,7 +1068,8 @@ function startBackgroundJobs() {
     const have = new Set(watched.map((c) => c.lei));
     const companies = [...watched, ...(await delistedStore.list()).companies.filter((c) => c.included && !have.has(c.lei))]; // ADR-049
     const all = companies.map((c) => c.lei);
-    const [plannedAt, checkedAt] = await Promise.all([buildLogStore.getPlannedAt(), buildLogStore.getCheckedAt()]).catch(() => [null, null]);
+    const [last, checkedAt] = await Promise.all([buildLogStore.getPlannedAt(), buildLogStore.getCheckedAt()]).catch(() => [null, null]);
+    const plannedAt = trigger === 'startup' && await loading ? null : last; // the load removed statements: list every company's again
     const plan = backgroundJobs.planLeis({
       leis: all,
       plannedAt,

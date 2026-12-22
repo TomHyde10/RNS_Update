@@ -45,6 +45,16 @@ describe('lib/buildLogStore.js', { skip: !TEST_DATABASE_URL }, () => {
     assert.deepEqual((await log.listLog({ leis: [LEI] })).map((r) => r.filing_url), ['z.zip']);
   });
 
+  it('get_build_log gives the newest few, by kind, and counts them all', async () => {
+    const { handleMessage } = require('../lib/mcpServer');
+    const ask = async (args) => (await handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_build_log', arguments: { leis: [LEI], ...args } } })).result.structuredContent;
+    await log.recordPlan(LEI, [['a.pdf', 'annual', '2021-06-01'], ['b.pdf', 'annual', '2026-03-17'], ['h.html', 'half-year', '2026-08-01']]
+      .map(([url, kind, filed]) => ({ url, kind, filed, status: 'claude_must_read' })));
+    const got = await ask({ kind: 'annual', limit: 1 });
+    assert.deepEqual([got.needs_claude, got.shown, got.companies[0].items.map((i) => i.filing_url)], [2, 1, ['b.pdf']]);
+    assert.equal((await ask({})).shown, 3);
+  });
+
   it('keeps the pause across restarts', async () => {
     await log.setPaused(true);
     assert.equal(await log.getPaused(), true);

@@ -16,7 +16,8 @@ each fix helped a few reports, and a rebuild would have written its remaining mi
    a report package into text, each row with its tags at the end, for `get_document`.
 3. **New statements come through `save_statements`.** For an annual report it refuses what the screener couldn't use: a key
    line without its tag, no single total column for the year, or earnings per share without a unit. Totals must add up.
-4. The nightly run lists the reports nobody has read. **Background jobs** and `get_build_log` show them.
+4. The nightly run lists every annual and half-year report nobody has read, whatever its format, de-listed companies' too.
+   **Background jobs** and `get_build_log` show them, newest first.
 
 ## Consequences
 - Nothing reads a new annual report by itself: its company keeps last year's figures until Claude is asked.
