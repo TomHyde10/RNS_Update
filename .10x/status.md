@@ -2,7 +2,7 @@
 
 **The plan is now [`ROADMAP.md`](../ROADMAP.md).** This file is the history of work up to 2026-12-22.
 
-**Phase:** ROADMAP Phases 1 to 3 done and checked live (ADR-048, ADR-050, ADR-051). Phase 4 done (ADR-052: portfolio), first one saved by the owner 2026-12-22 18:41 UTC. Phase 5 live (ADR-053: track record, digest alerts), but the FTSE All-Share has no closes on the live site (so no betas or comparison either); cause to find.
+**Phase:** ROADMAP Phases 1 to 3 done and checked live (ADR-048, ADR-050, ADR-051). Phase 4 done (ADR-052: portfolio), first one saved by the owner 2026-12-22 18:41 UTC. Phase 5 live (ADR-053: track record, digest alerts), with the FTAL fund in place of the FTSE All-Share, which EODHD lacks (ADR-054); live check of its prices to do.
 **Last updated:** 2026-12-22
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered

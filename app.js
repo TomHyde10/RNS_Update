@@ -1733,7 +1733,7 @@ function renderAll() {
   document.getElementById('nav-indices').hidden = !factorData.rows.some((r) => r.beta);
   document.getElementById('wrap').classList.toggle('solo', state.view !== 'companies' && state.view !== 'filings');
   ({ companies: renderCompanies, filings: renderFilings, company: renderCompany, indices: renderIndices, screener: renderScreener, portfolio: renderPortfolio })[state.view]();
-  const title = { companies: groupLabel(state.group) || 'Companies', filings: 'Filings', indices: 'FTSE All-Share', screener: 'Screener', portfolio: 'Portfolio', company: state.trust && displayName(state.trust) }[state.view];
+  const title = { companies: groupLabel(state.group) || 'Companies', filings: 'Filings', indices: ALL_SHARE, screener: 'Screener', portfolio: 'Portfolio', company: state.trust && displayName(state.trust) }[state.view];
   document.title = `${title} – RNS Update`;
   updateFeedLink();
 }
@@ -1828,7 +1828,7 @@ function groupTable(group) {
   if (table === TABLES.sector) notes.push('Ranks run from 0 to 100 within this group; 100 is the best.');
   if (rows.some((c) => Object.keys(factorRow(c).ranked_across || {}).length)) notes.push('* Ranked across every company: too few in this group.');
   if (keys.includes('return_1y')) notes.push('Returns leave out dividends.');
-  if (keys.includes('beta')) notes.push('Adjusted beta is against the FTSE All-Share.');
+  if (keys.includes('beta')) notes.push('Adjusted beta is against a fund that tracks the FTSE All-Share.');
   if (factorData.error) notes.push(`Ranks and returns couldn't be loaded: ${friendlyError(factorData.error)}`);
   const paused = loadWatchlist().filter((c) => !isCompanyEnabled(c)).length;
   if (group === ALL_COMPANIES && paused) notes.push(`${paused} paused (Settings, Edit companies).`);
@@ -2031,7 +2031,7 @@ function renderChart(part, { key, title, name, format, about, part: retryName })
   if (el.drawnFrom !== part.data) {
     el.drawnFrom = part.data;
     const { dates, closes, average, index, benchmark } = part.data;
-    const comps = [average && { id: 'average', name: `${average.name} average`, values: average.closes }, index && { id: 'index', name: 'FTSE All-Share', values: index }, benchmark && { id: 'benchmark', name: 'FTSE All-Share', values: benchmark }].filter(Boolean);
+    const comps = [average && { id: 'average', name: `${average.name} average`, values: average.closes }, index && { id: 'index', name: ALL_SHARE, values: index }, benchmark && { id: 'benchmark', name: ALL_SHARE, values: benchmark }].filter(Boolean);
     el.chart = createChart(el, { key, title, name, dates, values: closes, comps, format, about });
   }
   return el.chart;
@@ -2238,7 +2238,7 @@ function renderFactors(company) {
     return got.length ? `<tr class="total"><th scope="row">${label}</th><td></td><td class="lfc">${rankCell(company, factor, r)}</td></tr>${got.map(([m, name]) => `<tr><th scope="row">${name}</th><td>${(r.metrics[m] * 100).toFixed(1).replace('-', '−')}%</td><td class="lfc">${plainRank((r.metric_ranks || {})[m])}</td></tr>`).join('')}` : '';
   }).join('')}</tbody></table>
     <p class="note">Ranks run from 0 to 100; 100 is the best.${Object.keys(r.ranked_across || {}).length ? ' * Ranked across every company: too few in this group.' : ''} ${reportLine(dates, FACTOR_MEASURES.flatMap(([, , list]) => list))}${dates.price ? ` Close on ${escapeHtml(shortDate(dates.price))}.` : ''}</p>
-    ${beta ? `<h2 class="sec">Beta against the <a class="gl" ${navLink({ view: 'indices' })}>FTSE All-Share</a></h2><dl class="kf" id="beta"><div><dt>Beta</dt><dd>${beta.raw.toFixed(2)}</dd></div><div><dt>Adjusted beta</dt><dd>${beta.adjusted.toFixed(2)}</dd></div><div><dt>Explained by index</dt><dd>${Math.round(beta.explained * 100)}%</dd></div></dl>${beta.explained < 0.2 ? `<p class="note">${ROUGH_BETA}</p>` : ''}` : ''}`);
+    ${beta ? `<h2 class="sec">Beta against the <a class="gl" ${navLink({ view: 'indices' })}>${ALL_SHARE}</a></h2><dl class="kf" id="beta"><div><dt>Beta</dt><dd>${beta.raw.toFixed(2)}</dd></div><div><dt>Adjusted beta</dt><dd>${beta.adjusted.toFixed(2)}</dd></div><div><dt>Explained by index</dt><dd>${Math.round(beta.explained * 100)}%</dd></div></dl>${beta.explained < 0.2 ? `<p class="note">${ROUGH_BETA}</p>` : ''}` : ''}`);
 }
 
 // ---- Screener (ADR-051) ----------------------------------------------------------------------
@@ -2335,6 +2335,9 @@ function exportScreen() {
   downloadBlob(csv.map((l) => l.map((v) => toCsvField(v ?? '')).join(',')).join('\n'), 'text/csv;charset=utf-8', `screener-${new Date().toISOString().slice(0, 10)}.csv`);
 }
 
+// ADR-054: what stands in for the index, by the name the pages use.
+const ALL_SHARE = 'FTSE All-Share fund';
+
 // ---- Portfolio (ADR-052) ----------------------------------------------------------------------
 
 const portfolioData = { data: null, amount: null, error: null, saving: false, at: 0 };
@@ -2422,7 +2425,7 @@ function renderPortfolio() {
     <p class="note">This is a model that follows fixed rules, not advice. The app never places trades.</p></div>`);
   if (track && track.dates.length > 1) {
     track.chart ||= { data: { dates: track.dates, closes: track.levels, benchmark: track.index_return === null ? null : track.index } };
-    renderChart(track.chart, { key: 'portfolio', title: 'Portfolio and index', part: 'portfolio', name: 'Portfolio', format: (v) => v.toFixed(1), about: 'Both start at 100, before the cost of the first purchases. Dividends are not included.' });
+    renderChart(track.chart, { key: 'portfolio', title: 'Portfolio and All-Share fund', part: 'portfolio', name: 'Portfolio', format: (v) => v.toFixed(1), about: 'Both start at 100, before the cost of the first purchases. Dividends are included for the fund, not for the portfolio.' });
   }
 }
 
@@ -2433,9 +2436,9 @@ function trackSection(t, company) {
   const table = (id, label, rows) => `<table class="rt" id="${id}"><thead><tr><th scope="col">${label}</th><th scope="col">Added or lost</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
   const started = t.dates.length > 1;
   return `<h2 class="sec">Track record</h2>
-    <dl class="kf" id="record">${line(`Value, ${escapeHtml(shortDate(t.to))}`, inPounds(t.value))}${line('Gain or loss after costs', gain(t.gain))}${line('Portfolio return', percent(t.return * 100))}${t.index_return === null ? '' : line('FTSE All-Share', percent(t.index_return * 100))}${line('Estimated costs so far', inPounds(t.costs))}${Math.abs(t.added) >= 1 ? line('Money added or taken out', gain(t.added)) : ''}</dl>
+    <dl class="kf" id="record">${line(`Value, ${escapeHtml(shortDate(t.to))}`, inPounds(t.value))}${line('Gain or loss after costs', gain(t.gain))}${line('Portfolio return', percent(t.return * 100))}${t.index_return === null ? '' : line(`${ALL_SHARE}, dividends included`, percent(t.index_return * 100))}${line('Estimated costs so far', inPounds(t.costs))}${Math.abs(t.added) >= 1 ? line('Money added or taken out', gain(t.added)) : ''}</dl>
     ${started ? '<section class="sheet" id="chart"></section>' : '<p class="note">The chart starts with the next closing prices.</p>'}
-    <p class="note">Since ${escapeHtml(shortDate(t.from))}. Share price moves only: dividends aren't included for the portfolio or the index, and no costs are taken off the index.${t.index_return === null ? ' There are no FTSE All-Share prices yet, so there is no comparison. Settings, Data integrity shows why if the last update failed.' : ''}</p>
+    <p class="note">Since ${escapeHtml(shortDate(t.from))}. The portfolio counts share price moves only. The fund (SPDR FTSE UK All Share, FTAL) reinvests its dividends, so the comparison favours it by about the market's dividend yield each year. No dealing costs are taken off the fund.${t.index_return === null ? ' There are no prices for the fund yet, so there is no comparison. Settings, Data integrity shows why if the last update failed.' : ''}</p>
     ${started ? `<div class="two"><div><h2 class="sec">By sector</h2>${table('sector-gains', 'Sector', t.sectors.map((x) => `<tr><td>${escapeHtml(x.sector)}</td><td>${gain(x.gain)}</td></tr>`))}</div>
     <div><h2 class="sec">By holding</h2>${table('holding-gains', 'Company', t.holdings.map((h) => `<tr class="go" data-lei="${escapeHtml(h.lei)}"><td>${company(h)}${h.held ? '' : '<span class="why">Sold</span>'}</td><td>${gain(h.gain)}</td></tr>`))}</div></div>
     <p class="note">What each sector and holding added or lost, before costs.</p>` : ''}`;
@@ -2469,13 +2472,13 @@ function renderIndices() {
   const { data } = indexChart;
   const level = (v) => v.toLocaleString(undefined, { maximumFractionDigits: 1 });
   const n = data ? data.closes.length - 1 : -1;
-  put('head', `<div class="chead"><h1>FTSE All-Share</h1>${n > 0 ? `<div class="price">${level(data.closes[n])} <span>${percent((data.closes[n] / data.closes[n - 1] - 1) * 100, 2)}</span><small>Close, ${escapeHtml(shortDate(data.dates[n]))}</small></div>` : ''}</div>`);
+  put('head', `<div class="chead"><h1>${ALL_SHARE}</h1>${n > 0 ? `<div class="price">${level(data.closes[n])} <span>${percent((data.closes[n] / data.closes[n - 1] - 1) * 100, 2)}</span><small>Close, ${escapeHtml(shortDate(data.dates[n]))}</small></div>` : ''}</div>`);
   if (data && n < 1) {
-    put('body', '<p class="note">There are no prices for the FTSE All-Share yet. Settings, Data integrity shows why if the last update failed.</p>');
+    put('body', '<p class="note">There are no prices for the FTSE All-Share fund yet. Settings, Data integrity shows why if the last update failed.</p>');
     return;
   }
   put('body', '<section class="sheet" id="chart"></section><section id="betas"></section>');
-  renderChart(indexChart, { key: 'index', title: 'Index level', part: 'index', name: 'FTSE All-Share', format: level, about: 'Closing levels. Dividends are not included.' });
+  renderChart(indexChart, { key: 'index', title: 'Fund price', part: 'index', name: ALL_SHARE, format: level, about: 'Closing prices of the SPDR FTSE UK All Share fund (FTAL), which tracks the index. It reinvests its dividends, so they are included.' });
   const rows = companyRows('').filter((c) => factorRow(c).beta);
   for (const c of rows) c.beta = factorRow(c).beta;
   if (!rows.length) { put('betas', factorData.error ? retry('the betas', factorData.error, 'factors') : factorData.loaded ? '' : '<p class="note">Loading the betas…</p>'); return; }
@@ -2859,7 +2862,7 @@ function renderIntegrity({ checks, filings, prices, statementsFailed, running, l
     integrityRow('FCA connection', checks.fca.ok, escapeHtml(checks.fca.error || '')),
     integrityRow('Price feed connection', checks.prices ? checks.prices.ok : null, checks.prices ? escapeHtml(checks.prices.error || '') : 'Needs EODHD_API_KEY and the database'),
   );
-  if (prices && prices.indexError) rows.push(integrityRow('FTSE All-Share', false, escapeHtml(prices.indexError)));
+  if (prices && prices.indexError) rows.push(integrityRow(ALL_SHARE, false, escapeHtml(prices.indexError)));
 
   const lists = [];
   const section = (title, body) => `<h4>${title}</h4>${body}`;

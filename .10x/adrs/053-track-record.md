@@ -13,7 +13,7 @@ The portfolio page showed what to hold, not how it had done, and nothing said wh
    so a corrected price corrects the record.
 2. It starts at 100 on the first price date, before costs. Each rebalance takes its estimated costs off that day.
 3. Money added or taken out at a rebalance changes the value in pounds, not the return.
-4. The FTSE All-Share is a price index and dividends aren't counted for the portfolio either. The page says so.
+4. Dividends aren't counted for the portfolio. The comparison is a fund that reinvests them (ADR-054). The page says so.
 5. What a holding added or lost is its shares times its price move while held. Those add up to the gain before costs.
 6. Every email digest that isn't paused also covers the held companies: annual and half-year results, and holdings that
    can't be kept at the next rebalance. A holding is reported once, and again only if it recovers before a later digest.

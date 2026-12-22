@@ -13,7 +13,7 @@ This file is the only plan. Tick a box when its check passes. `.10x/status.md` i
 | Step | Feature | Where | For the screener |
 |---|---|---|---|
 | Collect | UK filings (FCA) | `lib/fetchReports.js`, `cacheStore.js` | Core |
-| Collect | Daily closes, volumes, splits, FX, FTSE All-Share (EODHD) | `lib/prices.js`, `priceStore.js` | Core |
+| Collect | Daily closes, volumes, splits, FX, FTSE All-Share tracker fund (EODHD) | `lib/prices.js`, `priceStore.js` | Core |
 | Read | Annual statements from tagged reports, graded 1 to 3 | `lib/esef.js`, `reportedStatements.js`, `statementsStore.js` | Core |
 | Read | Half-year figures | `lib/halfYear.js` | Core |
 | Calculate | Value, growth, momentum and earnings momentum ranks | `lib/factors.js` | Core |
@@ -157,7 +157,8 @@ portfolio is saved.
 - [x] **5.2** What each holding and sector added or lost.
 - [x] **5.3** An alert, through the existing digest, when a holding becomes ineligible or publishes results.
 
-Built 22 December 2026 (ADR-053). A hand calculation for 20 November to 21 December, with the first 25 companies at stored
+Built 22 December 2026 (ADR-053). EODHD has no FTSE All-Share, so a tracker fund that reinvests dividends stands in
+(ADR-054, the owner's choice). A hand calculation for 20 November to 21 December, with the first 25 companies at stored
 prices, matched the builder and the record on every day and every holding.
 
 **Done when** (**the same check on the saved portfolio waits for a month of prices, from 21 January 2027**)**:** a hand calculation for one

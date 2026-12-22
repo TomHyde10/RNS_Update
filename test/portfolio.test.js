@@ -114,7 +114,7 @@ describe('the saved portfolio (needs TEST_DATABASE_URL)', { skip: !process.env.T
   let mcp;
   const { eodhdCode } = require('../lib/prices');
   const code = (n) => eodhdCode(`C${n}`);
-  const codes = [code(2), code(3), 'GBPUSD.FOREX', 'FTAS.INDX'];
+  const codes = [code(2), code(3), 'GBPUSD.FOREX', 'FTAL.INDX'];
   const get = async (q = '') => (await fetch(`http://localhost:${PORT}/api/portfolio${q}`)).json();
   const post = async (body) => { const r = await fetch(`http://localhost:${PORT}/api/portfolio`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, data: await r.json() }; };
   before(async () => {
@@ -168,7 +168,7 @@ describe('the saved portfolio (needs TEST_DATABASE_URL)', { skip: !process.env.T
     const [two, three] = [2, 3].map((n) => now.saved[0].holdings.find((h) => h.lei === lei(n)));
     await require('../lib/priceStore').saveCloses([
       day(code(2), '2026-12-21', 200), day(code(2), '2026-12-22', 220), day(code(3), '2026-12-22', 5, 'USD'),
-      day('GBPUSD.FOREX', '2026-12-22', 1.25, ''), day('FTAS.INDX', '2026-12-21', 4000, ''), day('FTAS.INDX', '2026-12-22', 4040, '')]);
+      day('GBPUSD.FOREX', '2026-12-22', 1.25, ''), day('FTAL.INDX', '2026-12-21', 4000, ''), day('FTAL.INDX', '2026-12-22', 4040, '')]);
     const { track: t } = await get();
     assert.deepEqual([t.dates, t.index_return], [['2026-12-21', '2026-12-22'], 0.01]);
     assert.deepEqual(t.holdings.filter((h) => h.gain).map((h) => [h.ticker, h.gain]), [['C3', three.shares], ['C2', Math.round(two.shares * 20) / 100]], 'C3: 5 dollars is 4 pounds, from 3');

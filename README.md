@@ -106,7 +106,7 @@ imports the list as JSON. A name left empty comes from the FCA filings, tidied. 
 
 - **Overview**: a five-year share price chart, key figures and the latest filings. A dot on the chart is a day with
   results, a trading update, a dividend, a deal or a board change: point at it to see what was filed, click to open it.
-  Drag to move; pinch, Ctrl and scroll, or + and − to zoom. **Compare** adds the group's average and the FTSE All-Share.
+  Drag to move; pinch, Ctrl and scroll, or + and − to zoom. **Compare** adds the group's average and a FTSE All-Share tracker fund.
 - **Filings**: up to 5 years by month, with type and period.
 - **Financials**: five years at a glance from the annual ESEF statements, each filing's statements as printed, and any
   [key figures](#key-figures) Claude has saved. **Show year-on-year growth** fills space already kept for it.
@@ -153,12 +153,13 @@ costs, and a CSV download. Nothing is saved until you press **Accept and save**,
 app lists trades and never places them. Saving needs `DATABASE_URL`.
 
 Once one is saved, the page shows its **track record** (ADR-053): value after estimated costs, the return each day against
-the FTSE All-Share, and what each sector and holding added or lost. Dividends aren't counted for either. Email digests
+a FTSE All-Share tracker fund, and what each sector and holding added or lost. The fund reinvests its dividends and the
+portfolio counts none, so the comparison favours the fund by about the market's dividend yield a year (ADR-054). Email digests
 also report results from the companies held, and any holding that can no longer be kept.
 
 ### Indices
 
-The FTSE All-Share (`FTAS.INDX` from EODHD) with every company's **beta** against it: weekly returns over the latest two
+A fund tracking the FTSE All-Share (SPDR, `FTAL.LSE`; EODHD lacks the index, ADR-054) with every company's **beta** against it: weekly returns over the latest two
 years, at least one. Adjusted beta is 0.67 × beta + 0.33. Where the index explains under 20% of a share's moves the page
 calls the beta a rough guide. Shares priced in dollars or euros use their own currency. The section appears once there
 are index prices; Data integrity shows the error if the last update failed.
@@ -257,7 +258,7 @@ your watchlist (never removed).
   from its first stored close (at most 5 years back), on days the market traded. **Request missing data** refreshes the
   filings that need it and asks EODHD once per company with a gap, up to 2,000 calls. Dates EODHD has no close for (a
   suspended share) are noted and not asked for again, but still count against the percentage. Exchange rates
-  aren't covered; the FTSE All-Share appears only when its last update failed.
+  aren't covered; the FTSE All-Share fund appears only when its last update failed.
 - **Download filings in this view (CSV)**: company, ticker, title, type,
   date, link.
 - **Background jobs** (ADR-043): each job's state (Running, Paused, Up to date, failed) and what it is doing. The FCA filing refresh and
@@ -569,7 +570,7 @@ section for full setup steps. Any of these can also be provided as a
 | `MCP_TOKEN` | [Connecting Claude (MCP)](#connecting-claude-mcp) | Long random value, sent by Claude in a header. |
 | `MCP_ALLOW_WRITES` | [Key figures](#key-figures) | `1` (or `true`) lets Claude save key figures through MCP. Off by default. Needs `DATABASE_URL`. Env var or secret file; the startup log says "MCP figure saving: on". |
 | `MCP_ALLOWED_IPS` | [Connecting Claude (MCP)](#connecting-claude-mcp) | IPs/CIDRs allowed to call `/mcp`. Default: Anthropic's outbound ranges. `any` turns the check off. |
-| `EODHD_API_KEY` | Closing prices (ADR-034) | EODHD key with bulk downloads (not on the free plan). Env var or secret file. Prices are filled behind the splash screen at each filing refresh: every empty weekday of the last 5 years (about 100 calls a weekday), 2 calls per new company for 5 years of history and splits, and a split check on any 20% move; moves are split-adjusted; each company's history is fetched once (logged in `price_codes`), and a run stops at 2,000 calls (ADR-035) and shown on the company pages, group tables and MCP `get_prices`. Each run also fetches GBP/USD and GBP/EUR (2 calls) for the factors (ADR-037), and the FTSE All-Share, `FTAS.INDX` (1 call, ADR-038). Coverage shows in Background jobs. |
+| `EODHD_API_KEY` | Closing prices (ADR-034) | EODHD key with bulk downloads (not on the free plan). Env var or secret file. Prices are filled behind the splash screen at each filing refresh: every empty weekday of the last 5 years (about 100 calls a weekday), 2 calls per new company for 5 years of history and splits, and a split check on any 20% move; moves are split-adjusted; each company's history is fetched once (logged in `price_codes`), and a run stops at 2,000 calls (ADR-035) and shown on the company pages, group tables and MCP `get_prices`. Each run also fetches GBP/USD and GBP/EUR (2 calls) for the factors (ADR-037), and the FTSE All-Share fund, `FTAL.LSE` (1 call, ADR-054). Coverage shows in Background jobs. |
 | `SECRET_FILE_DIR` | — | Default `/etc/secrets`; see [secret files](#secret-files-instead-of-secret-variables). |
 
 ## API integration notes: the NSM search

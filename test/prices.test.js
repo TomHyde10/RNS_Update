@@ -212,7 +212,7 @@ describe('updateFx (ADR-037)', () => {
 });
 
 describe('updateIndex (ADR-038)', () => {
-  it('fetches 5 years of the FTSE All-Share once, then only from the day after the last close, and reports a failure', async () => {
+  it('fetches 5 years of the All-Share fund once, then only from the day after the last close, and reports a failure', async () => {
     const store = fakeStore();
     const asked = [];
     let answer = [{ date: '2021-12-22', close: 4100 }, { date: '2026-12-18', close: 5760 }];
@@ -226,12 +226,12 @@ describe('updateIndex (ADR-038)', () => {
     assert.equal((await prices.updateIndex({ now, get, store })).saved, 1);
     assert.equal(prices.status.indexError, null);
     assert.equal((await prices.updateIndex({ now, get, store })).calls, 0); // Monday's close is in
-    assert.deepEqual(asked, ['eod/FTAS.INDX?from=2021-12-22', 'eod/FTAS.INDX?from=2026-12-19', 'exchange-symbol-list/INDX', 'eod/FTAS.INDX?from=2026-12-19']);
+    assert.deepEqual(asked, ['eod/FTAL.LSE?from=2021-12-22', 'eod/FTAL.LSE?from=2026-12-19', 'exchange-symbol-list/LSE', 'eod/FTAL.LSE?from=2026-12-19']);
   });
 
   it('says so when EODHD has nothing for the index, and which codes it lists', async () => {
-    const r = await prices.updateIndex({ now: new Date('2026-12-22T10:00:00Z'), get: async (path) => (path.startsWith('eod') ? [] : [{ Code: 'ASX', Name: 'FTSE All-Share' }, { Code: 'UKX', Name: 'FTSE 100' }]), store: fakeStore() });
-    assert.equal(r.error, "EODHD returned no closes. EODHD's All-Share codes: ASX (FTSE All-Share)");
+    const r = await prices.updateIndex({ now: new Date('2026-12-22T10:00:00Z'), get: async (path) => (path.startsWith('eod') ? [] : [{ Code: 'XYZ', Name: 'Other All-Share ETF' }, { Code: 'UKX', Name: 'FTSE 100' }]), store: fakeStore() });
+    assert.equal(r.error, "EODHD returned no closes. EODHD's London All-Share codes: XYZ (Other All-Share ETF)");
   });
 });
 

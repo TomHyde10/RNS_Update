@@ -779,7 +779,7 @@ describe('frontend (browser)', () => {
       assert.deepEqual(sent, [{ id: 'id90000', amount: 90000 }]);
       const record = await p.textContent('#record');
       for (const part of ['£41,000', '+£1,000', '+2.6%', '−1.0%', '£300']) assert.ok(record.includes(part), part);
-      assert.match(await p.textContent('#chart .leg'), /Portfolio \+3%.*FTSE All-Share −1%/s);
+      assert.match(await p.textContent('#chart .leg'), /Portfolio \+3%.*FTSE All-Share fund −1%/s);
       assert.deepEqual(await p.locator('#holding-gains tbody tr').allTextContents(), ['=Bad <b> C1Sold+£1,500', 'Company 2 C2−£200']);
       assert.equal(await p.locator('#portfolio-save, #amount').count(), 0);
       await p.selectOption('[data-f="portfolio-quarter"]', { label: 'Saved, quarter 4 of 2026' });
@@ -922,7 +922,7 @@ describe('frontend (browser)', () => {
       await p.goto(`${BASE}/`);
       await p.click('#nav-indices');
       await p.waitForSelector('.chart .series');
-      assert.equal(await p.textContent('#head h1'), 'FTSE All-Share');
+      assert.equal(await p.textContent('#head h1'), 'FTSE All-Share fund');
       assert.deepEqual(await p.locator('#betas table >> nth=0 >> tbody td:last-child').allTextContents(), ['1.07', '0.73']);
       await p.click('#all-betas');
       await p.click('[data-sort="explained"]');
