@@ -191,8 +191,11 @@ what it already stores (no extra data plan):
 - **History** (`lib/factorHistory.js`, `GET /api/factor-history?lei=`): every company's figures and ranks at each month end
   of the last five years, in `factor_history`, using only reports, prices and exchange rates out by then. Worked out again
   only when statements, half-years, results filings, older prices, splits or the watchlist change.
-- Limits: reported figures begin around 2022, when ESEF did. Ranks compare today's watchlist, so companies since taken over
-  or de-listed are missing: not for back-tests. Adding de-listed companies is planned.
+- Limits: reported figures begin around 2022, when ESEF did. The watchlist was chosen today, so past ranks still flatter the
+  past even with the de-listed companies in: careful with back-tests.
+- **De-listed companies (ADR-048):** 122 drafted in `config/delisted.js`, listed under De-listed in Edit companies and
+  counted in past months up to their last trading day, only once **Include in factor history** is on. Their closes come
+  from EODHD's de-listed list (1 call, then 2 a company, once) and must end near that day, or the company isn't counted.
 
 ### The address bar
 

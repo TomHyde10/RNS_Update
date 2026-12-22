@@ -43,6 +43,7 @@ const priceStore = require('./lib/priceStore');
 const prices = require('./lib/prices');
 const factorsLib = require('./lib/factors');
 const factorHistory = require('./lib/factorHistory');
+const delistedStore = require('./lib/delistedStore');
 const market = require('./lib/market');
 const { BUILDER_VERSION, isEsefUrl } = require('./lib/esef');
 
@@ -438,7 +439,7 @@ async function handleRequest(req, res) {
           ...outdated.map((r) => ({ ...r, kind: 'annual', filed: null })),
         ].map((r) => ({ lei: r.lei, url: r.filing_url, kind: r.kind, period_end: r.period_end, filed: r.filed }));
         const all = watchlistStore.enabled ? await watchlistStore.listCompanies() : watchlist;
-        const names = Object.fromEntries(all.map((c) => [c.lei, c.name || c.lei]));
+        const names = Object.fromEntries([...(await delistedStore.list()).companies, ...all].map((c) => [c.lei, c.name || c.lei]));
         // Checked after the awaits and started in the same tick, so no other run can slip in between.
         if (backgroundJobs.esefStatus.running) { sendJson(req, res, 409, { error: 'A build is running; try again when it has finished.' }); return; }
         if (targets.length) {
@@ -505,7 +506,7 @@ async function handleRequest(req, res) {
       const { running, done, total } = factorHistory.reading;
       const today = months.length && (await mcpServer.factorTable()).rows.find((r) => r.lei === company.lei);
       if (today && today.as_of.price > months[months.length - 1].month) months.push({ ...today, month: today.as_of.price });
-      sendJson(req, res, 200, { months, reading: running && total ? { done, total } : null });
+      sendJson(req, res, 200, { months, delisted: (await delistedStore.forHistory()).length, reading: running && total ? { done, total } : null });
     } catch (err) {
       console.error('Loading the factor history failed:', err.message || err);
       sendJson(req, res, 500, { error: "Couldn't load the history." });
@@ -618,6 +619,47 @@ async function handleRequest(req, res) {
         res.writeHead(502, { 'Content-Type': 'application/json' });
         console.error('Failed to save companies:', err);
         res.end(JSON.stringify({ error: 'Failed to save companies.' }));
+      }
+    });
+    return;
+  }
+
+  // De-listed companies, for the factor history only (ADR-048). Each change is saved, then the past months are worked out again.
+  if (parsed.pathname === '/api/delisted' && req.method === 'GET') {
+    if (!delistedStore.enabled) { sendJson(req, res, 200, { enabled: false }); return; }
+    try {
+      sendJson(req, res, 200, { enabled: true, ...await delistedList() });
+    } catch (err) {
+      console.error('Loading the de-listed companies failed:', err.message || err);
+      sendJson(req, res, 502, { error: "Couldn't load the de-listed companies." });
+    }
+    return;
+  }
+  // { included } (the main switch), { company: { lei, … } } (adds it or changes the fields given), { move: lei } (from the
+  // watchlist, with its closes) or { remove: lei } (one that isn't in the draft).
+  if (parsed.pathname === '/api/delisted' && req.method === 'POST') {
+    readJsonBody(req, res, async (body) => {
+      if (!delistedStore.enabled) { sendJson(req, res, 503, { error: 'De-listed companies need the database (DATABASE_URL).' }); return; }
+      const { company, error } = delistedChange(body);
+      if (error) { sendJson(req, res, 400, { error }); return; }
+      try {
+        if (typeof body.included === 'boolean') await delistedStore.setIncluded(body.included);
+        else if (body.remove) await delistedStore.remove(body.remove);
+        else if (body.move) {
+          const c = (await mcpServer.listCompanies()).find((x) => x.lei === body.move);
+          if (!c) { sendJson(req, res, 404, { error: 'That company is not on the watchlist.' }); return; }
+          const ticker = normaliseTicker(c.ticker);
+          const r = ticker ? await priceStore.copyCode(prices.eodhdCode(ticker), delistedStore.priceCode(c.lei)) : { closes: 0 };
+          await delistedStore.save({ lei: c.lei, name: c.name, ticker, sector: c.sector, last_day: r.last || new Date().toISOString().slice(0, 10), included: true, prices: r.closes ? { ticker, ...r } : null });
+          await watchlistStore.saveCompanies([], [c.lei]);
+          codesCache = null;
+        } else await delistedStore.save(company);
+        sendJson(req, res, 200, { enabled: true, ...await delistedList() });
+        // Not awaited: the closes of a new company, then the months.
+        updateDelistedPrices().catch((err) => console.error('De-listed prices failed:', err.message || err)).then(() => mcpServer.refreshFactors());
+      } catch (err) {
+        console.error('Saving a de-listed company failed:', err.message || err);
+        sendJson(req, res, 502, { error: "Couldn't save that change." });
       }
     });
     return;
@@ -972,14 +1014,53 @@ async function updatePrices(trigger, codes, { fillGaps = false } = {}) {
   try {
     const run = await prices.update({ codes: [...codes.values()], trigger, fillGaps });
     if (run && run.calls) console.log(`Prices (${trigger}): ${run.calls} API calls, ${run.saved} closes saved, ${run.backfilled} backfilled, ${run.splits} splits, ${run.errors.length} errors`);
+    const gone = await updateDelistedPrices();
     const fx = await prices.updateFx();
     if (fx.errors.length) console.error(`Exchange rates (${trigger}): ${fx.errors.join('; ')}`);
     const index = await prices.updateIndex();
     if (index.error) console.error(`FTSE All-Share (${trigger}): ${index.error}`);
-    if ((run && run.saved) || fx.saved || index.saved) await mcpServer.refreshFactors(); // ADR-037: only on new closes or rates
+    if ((run && run.saved) || gone || fx.saved || index.saved) await mcpServer.refreshFactors(); // ADR-037: only on new closes or rates
   } catch (err) {
     console.error('Price update failed:', err.message || err);
   }
+}
+
+// The list for the Edit companies window, with how many annual and half-year reports have been read for each.
+async function delistedList() {
+  const list = await delistedStore.list();
+  const counts = await factorHistory.reportCounts(list.companies.map((c) => c.lei));
+  return { ...list, companies: list.companies.map((c) => ({ ...c, reports: counts.get(c.lei) || 0 })) };
+}
+// Checks a POST to /api/delisted: { company } with only valid fields (undefined leaves one alone), or { error }.
+function delistedChange(body) {
+  if (typeof body.included === 'boolean') return {};
+  const lei = body.remove || body.move || (body.company && body.company.lei);
+  if (typeof lei !== 'string' || !/^[A-Z0-9]{20}$/.test(lei)) return { error: 'That is not a valid LEI.' };
+  if (body.remove || body.move) return {};
+  const { name, ticker, sector, last_day: day, included } = body.company;
+  const today = new Date().toISOString().slice(0, 10);
+  if (day !== undefined && !(typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) && new Date(`${day}T00:00:00Z`).toJSON()?.startsWith(day) && day <= today)) return { error: 'Give the last trading day as a past date.' };
+  if (sector !== undefined && !sectors.SECTORS.includes(sector)) return { error: 'Choose a GICS sector.' };
+  if (ticker !== undefined && !normaliseTicker(ticker)) return { error: 'That is not a valid ticker.' };
+  return { company: {
+    lei,
+    name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 200) : undefined,
+    ticker: ticker === undefined ? undefined : normaliseTicker(ticker),
+    sector,
+    last_day: day,
+    included: typeof included === 'boolean' ? included : undefined,
+  } };
+}
+
+// ADR-048: looks for the closes of de-listed companies not asked about yet; costs nothing once each has been. Returns how
+// many were found.
+async function updateDelistedPrices() {
+  if (!prices.enabled()) return 0;
+  const { companies } = await delistedStore.list();
+  const todo = companies.filter((c) => c.included && c.last_day && c.ticker && !c.prices).map((c) => ({ ...c, code: delistedStore.priceCode(c.lei) }));
+  const r = await prices.updateDelisted({ companies: todo, save: (lei, outcome) => delistedStore.save({ lei, prices: outcome }) });
+  if (r.calls) console.log(`De-listed prices: ${r.calls} API calls, ${r.found} found, ${r.notFound} not found, ${r.errors.length} errors${r.errors.length ? `: ${r.errors[0]}` : ''}`);
+  return r.found;
 }
 
 // ADR-040. The trigger's name keeps this run from bringing up the splash screen (app.js).
@@ -1069,7 +1150,7 @@ function jobsDetails() {
     let outdated = [];
     if (statementsStore.enabled) {
       try {
-        const names = Object.fromEntries((await enabledCompanies()).map((c) => [c.lei, c.name || c.lei]));
+        const names = Object.fromEntries([...(await delistedStore.list()).companies, ...await enabledCompanies()].map((c) => [c.lei, c.name || c.lei]));
         failed = (await buildLogStore.listLog({ status: 'failed' })).map((r) => ({ ...r, name: names[r.lei] || r.lei, url: r.filing_url }));
       } catch (err) {
         console.error('Loading the build log failed:', err.message || err);
@@ -1115,7 +1196,9 @@ function startBackgroundJobs() {
   // failed with this one. Each built filing is saved before the next starts (by filing link). A Rebuild cut short by
   // a restart finishes here too.
   buildNight = async (trigger = 'nightly') => {
-    const companies = (await enabledCompanies()).filter((c) => c.kind === 'company' && (c.country || 'GB') === 'GB'); // ADR-041
+    const watched = (await enabledCompanies()).filter((c) => c.kind === 'company' && (c.country || 'GB') === 'GB'); // ADR-041
+    const have = new Set(watched.map((c) => c.lei));
+    const companies = [...watched, ...(await delistedStore.list()).companies.filter((c) => c.included && !have.has(c.lei))]; // ADR-048
     const names = Object.fromEntries(companies.map((c) => [c.lei, c.name || c.lei]));
     const all = companies.map((c) => c.lei);
     await statementsStore.ensureSchema();
