@@ -154,6 +154,8 @@ describe('the saved portfolio (needs TEST_DATABASE_URL)', { skip: !process.env.T
     await mcp.refreshFactors();
     assert.match((await post({ id: first.proposal.id, amount: 50000 })).data.error, /changed since/);
     const { id } = (await get('?amount=50000')).proposal;
+    rows[2].ranks = { growth: 71 }; // a rank that isn't shown moves
+    await mcp.refreshFactors();
     const both = await Promise.all([post({ id, amount: 50000 }), post({ id, amount: 50000 })]);
     assert.deepEqual(both.map((r) => r.status).sort(), [200, 409], 'two at once save one');
     const now = await get();

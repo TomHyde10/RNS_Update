@@ -2429,7 +2429,7 @@ function renderPortfolio() {
 // The record since the first saved portfolio (ADR-053). company(c): its link.
 function trackSection(t, company) {
   const line = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
-  const gain = (v) => { const n = Math.round(v); return n ? `<span class="${n < 0 ? 'down' : 'up'}">${n < 0 ? '−' : '+'}${inPounds(Math.abs(n))}</span>` : '£0'; };
+  const gain = (v) => { const n = Math.round(Math.abs(v)); return n ? `<span class="${v < 0 ? 'down' : 'up'}">${v < 0 ? '−' : '+'}${inPounds(n)}</span>` : '£0'; };
   const table = (id, label, rows) => `<table class="rt" id="${id}"><thead><tr><th scope="col">${label}</th><th scope="col">Added or lost</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
   const started = t.dates.length > 1;
   return `<h2 class="sec">Track record</h2>

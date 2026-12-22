@@ -747,7 +747,7 @@ describe('frontend (browser)', () => {
     const proposed = (amount) => ({ id: `id${amount || ''}`, quarter: '2027-Q1', price_date: '2027-01-04', ...rebalance({ rows: rows.map((r) => ({ ...r, place: 61 - r.place })), held: old.holdings, cash: old.cash, amount }) });
     const saved = [{ quarter: '2026-Q4', price_date: '2026-12-21', rules: RULES, ...old }];
     const track = { from: '2026-12-21', to: '2027-01-04', value: 41000, gain: 1000, costs: 300, added: 0, return: 0.026, index_return: -0.01, dates: ['2026-12-21', '2026-12-22', '2027-01-04'], levels: [100, 99.3, 102.6], index: [100, 100.5, 99],
-      holdings: [{ lei: 'L1', name: '=Bad <b>', ticker: 'C1', sector: 'Sector 1', gain: 1500, held: false }, { lei: 'L2', name: 'Company 2', ticker: 'C2', sector: 'Sector 2', gain: -200.4, held: true }], sectors: [{ sector: 'Sector 1', gain: 1500 }, { sector: 'Sector 2', gain: -200.4 }] };
+      holdings: [{ lei: 'L1', name: '=Bad <b>', ticker: 'C1', sector: 'Sector 1', gain: 1500, held: false }, { lei: 'L2', name: 'Company 2', ticker: 'C2', sector: 'Sector 2', gain: -199.5, held: true }], sectors: [{ sector: 'Sector 1', gain: 1500 }, { sector: 'Sector 2', gain: -200.4 }] };
     const sent = [];
     const { p, context } = await storedPage({ '/api/portfolio': (req) => {
       if (req.method() === 'POST') { sent.push(req.postDataJSON()); return { ...base, saved: [{ rules: RULES, ...proposed(90000) }, ...saved], track, due: false, proposal: null }; }

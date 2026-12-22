@@ -16,7 +16,8 @@ The Screener ranks companies. Nothing turned that into a portfolio, or remembere
    qualify, their parts stay in cash. If a part won't buy one share, the page says how much is needed.
 4. There is no scheduled job. A proposal exists whenever the quarter of the latest closing price has no saved rebalance,
    so it appears after the first trading day of the quarter and follows prices and ranks until it is accepted.
-5. Accepting sends the proposal's id, a hash of its date, holdings, trades and prices. If anything has changed since the
+5. Accepting sends the proposal's id, a hash of what the page shows (not the four ranks, which move by a point
+   whenever another company's figures are read). If anything has changed since the
    page loaded, nothing is saved and the owner sees the new version.
 6. `portfolio_rebalances` holds one row a quarter. The app only ever adds rows. Claude can read it with `get_portfolio`
    but can't accept.
