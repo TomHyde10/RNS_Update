@@ -1,7 +1,6 @@
-// Browser test of the refreshed frontend (spec 2026-12-19, ADR-008): the real
-// server.js and index.html/app.js in headless Chromium, with a fake NSM.
-// Covers the feed, chips, search, "new" tracking, Mark all as seen, history
-// mode with Back, state in the URL, and no console errors.
+// Browser test of the pages (ADR-038): the real server.js, index.html, app.js and chart.js in headless
+// Chromium, with a fake NSM. The main page keeps its watchlist in the browser; what needs the database
+// (charts, five-year tables, betas) runs on pages of their own with stand-in answers.
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -76,221 +75,213 @@ describe('frontend (browser)', () => {
   });
 
   const count = (sel) => page.locator(sel).count();
-  const feedRows = () => count('#feed .filing');
-  const newRows = () => count('#new-list .filing');
+  const texts = (sel) => page.locator(sel).allTextContents();
+  const rows = () => count('#body .f');
+  const shown = (n) => page.waitForFunction((k) => document.querySelectorAll('#body .f').length === k, n);
+  const railItem = (name) => `#rail a[data-f="rail-${name}"]`;
 
-  it('loads the feed grouped by day, with tidy names and nothing new on a first visit', async () => {
+  it('opens on the Overview, with companies in groups and nothing new on a first visit', async () => {
     await page.goto(`${BASE}/`);
-    await page.waitForSelector('#feed .filing');
-    assert.equal(await feedRows(), 5); // the 200-day filing is outside 30 days
-    assert.equal(await page.isHidden('#new-section'), true);
-    assert.match(await page.textContent('#status'), /^5 filings · last 30 days/);
-    const other = page.locator('.filing', { hasText: 'Transaction in Own Shares' });
-    assert.equal(await other.locator('.tag').count(), 0, 'Other rows carry no tag');
-    assert.equal(await other.getAttribute('title'), 'Transaction in Own Shares', 'category moves to the tooltip');
-    assert.equal(await page.textContent('.filing:has-text("Half-Year Results") .tag'), 'Half-year');
-    assert.ok((await page.locator('.feed-group-heading').allTextContents()).includes('Today'));
-    assert.ok((await page.locator('.watchlist-name').allTextContents()).includes('Merchants Trust PLC'));
-    assert.equal(await count('#calendar-button, #due-dates-pill, #views-manager, .send-notification'), 0);
+    await page.waitForSelector('#new >> text=No new filings.');
+    assert.equal(await page.textContent('#head h1'), 'Overview');
+    assert.match(await page.textContent('#shortlist'), /Star a company to keep it here/);
+    assert.match(await page.textContent(railItem('Investment trusts')), /^Investment trusts\d+$/);
+    assert.equal(await page.getAttribute('.top nav a[data-view="companies"]', 'aria-current'), 'page');
+    assert.equal(await page.isHidden('#nav-indices'), true, 'no Indices page without index prices');
+    assert.equal(await page.evaluate(async () => { await document.fonts.ready; return document.fonts.check('16px Archivo'); }), true, 'its own font is served');
   });
 
-  it('filters by type chip and search without new requests, and keeps them in the URL', async () => {
+  it('lists filings by day with tidy names, routine ones left out until asked for', async () => {
+    await page.click('.top nav a[data-view="filings"]');
+    await shown(4); // the 200-day filing is outside 30 days, the buyback is routine
+    assert.match(page.url(), /\?view=filings$/);
+    assert.equal(await page.textContent('#status'), '4 filings');
+    assert.ok((await texts('#body h2.day')).includes('Today'));
+    assert.ok((await texts('#body .co')).includes('Merchants Trust PLC'));
+    assert.equal(await page.textContent('.f:has-text("Half-Year Results") .ty'), 'Half-year results');
+    assert.match(await page.textContent('.f time >> nth=0'), /^\d\d:\d\d$/, 'a 24-hour time in any locale');
+    await page.check('#rail [data-routine]');
+    await shown(5);
+    await page.reload(); // remembered
+    await shown(5);
+    await page.uncheck('#rail [data-routine]');
+    await shown(4);
+  });
+
+  it('filters by type and search without new requests, and keeps them in the URL', async () => {
     let requests = 0;
     const onRequest = (r) => { if (r.url().includes('/api/reports')) requests++; };
     page.on('request', onRequest);
-    await page.click('.chip[data-type="dividends"]');
-    assert.equal(await feedRows(), 1);
-    await page.click('.chip[data-type="results"]');
-    assert.equal(await feedRows(), 2);
+    await page.click(railItem('Dividends'));
+    assert.equal(await rows(), 1);
+    await page.click(railItem('Results'));
+    assert.equal(await rows(), 2);
     assert.match(page.url(), /type=results/);
-    await page.click('.chip[data-type="other"]');
-    assert.equal(await feedRows(), 1);
-    await page.click('.chip[data-type="all"]');
-    await page.fill('#search', 'own shares');
-    await page.waitForTimeout(250); // the search waits for a pause in typing
-    assert.equal(await feedRows(), 1);
-    await page.fill('#search', 'nothing like this');
-    await page.waitForTimeout(250); // the search waits for a pause in typing
-    assert.match(await page.textContent('.feed-message'), /No filings match the search “nothing like this”/);
-    await page.click('#feed-clear-search');
+    await page.click(railItem('All types'));
+    const search = async (text) => { await page.fill('#search', text); await page.waitForSelector(`#search-results .all:has-text("${text}")`); };
+    await search('portfolio');
+    await page.click('#search-results .all');
+    assert.equal(await rows(), 1);
+    assert.match(page.url(), /q=portfolio/);
+    assert.equal(await page.isHidden('#search-results'), true);
+    await search('nothing like this');
+    await page.keyboard.press('Enter');
+    assert.match(await page.textContent('#body'), /Matching “nothing like this”.*No filings match in the last 30 days/s);
+    await page.click('#clear-search');
     assert.equal(await page.inputValue('#search'), '');
-    assert.equal(await feedRows(), 5);
-    await page.fill('#search', '');
-    await page.waitForTimeout(250); // the search waits for a pause in typing
+    assert.equal(await rows(), 4);
     page.off('request', onRequest);
     assert.equal(requests, 0);
   });
 
-  it('shows default tickers, matches them in search, and edits them', async () => {
-    assert.ok((await page.locator('.watchlist-item .ticker').allTextContents()).includes('MRCH'));
-    // Default sidebar is ticker-only: name kept for screen readers and the hover title (ADR-017).
-    const fe = `.watchlist-item[data-lei="${FE}"]`;
-    assert.ok((await page.locator('.watchlist').boundingBox()).width <= 110, 'compact sidebar by default');
-    assert.equal(await page.getAttribute(fe, 'title'), 'Merchants Trust PLC');
-    assert.equal(await page.locator(`${fe} .watchlist-name`).evaluate((el) => el.getBoundingClientRect().width), 1);
-    assert.equal(await page.innerText('.watchlist-all .watchlist-name'), 'All');
-    const shown = await page.locator('.watchlist-item:not(.watchlist-all)').evaluateAll((els) => els.map((el) => (el.querySelector('.ticker') || el.querySelector('.watchlist-name')).textContent));
-    assert.deepEqual(shown, [...shown].sort((x, y) => x.localeCompare(y)), 'sidebar sorted by ticker');
-    assert.equal(await page.isHidden(`.watchlist-remove[data-lei="${FE}"]`), true);
-    await page.fill('#search', 'mrch');
-    await page.waitForTimeout(250); // the search waits for a pause in typing
-    const trusts = await page.locator('#feed .filing-trust').allTextContents();
-    assert.ok(trusts.length > 0 && trusts.every((t) => t.includes('MRCH')));
-    await page.fill('#search', '');
-    await page.waitForTimeout(250); // the search waits for a pause in typing
+  it('finds a company by ticker from the keyboard, and edits tickers', async () => {
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press('/');
+    await page.keyboard.type('mrch');
+    await page.waitForSelector('#search-results a:has-text("Merchants Trust PLC")');
+    await page.keyboard.press('ArrowDown');
+    assert.match(await page.evaluate(() => document.activeElement.textContent), /Merchants Trust PLC MRCH/);
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter'); // the first result
+    assert.equal(await page.textContent('#company-name'), 'Merchants Trust PLC ');
+    assert.match(await page.textContent('.chead .sub'), /^MRCH, Investment trusts$/);
 
-    await page.click('#menu-button');
+    await page.click('#settings-button');
     await page.click('#edit-company-open');
     const input = page.locator(`.edit-company-ticker[data-lei="${ED}"]`);
     await input.fill(' edx ');
     await input.dispatchEvent('change');
     assert.equal(await input.inputValue(), 'EDX');
     await page.keyboard.press('Escape');
-    assert.ok((await page.locator('.watchlist-item .ticker').allTextContents()).includes('EDX'));
+    assert.equal(await page.isHidden('#edit-company-overlay'), true);
+    await page.click('.chead .sub a');
+    await page.waitForSelector('table.rt');
+    assert.match(await page.textContent(`tr[data-lei="${ED}"]`), /EDX/);
+    const names = await texts('table.rt .nm');
+    assert.deepEqual(names, [...names].sort((x, y) => x.localeCompare(y)), 'trusts sorted by name');
   });
 
   it('shows filings since tracking began as new; opening one marks it seen', async () => {
     await page.evaluate(() => localStorage.setItem('rns-tracking-since', new Date(Date.now() - 30 * 86400000).toISOString()));
-    await page.reload();
-    await page.waitForSelector('#new-list .filing');
-    assert.equal(await newRows(), 5);
-    assert.equal(await page.textContent('.watchlist-all .watchlist-count'), '5');
-
+    await page.goto(`${BASE}/`);
+    await page.waitForSelector('#new table');
+    assert.deepEqual(await texts('#new .nm'), ['Merchants Trust PLC', 'Edinburgh Investment Trust plc'], 'one row a company, latest first');
+    assert.match(await page.textContent(`#new tr[data-lei="${FE}"]`), /Annual Report 2026.*and 2 more/);
+    await page.goto(`${BASE}/?view=filings`);
+    await shown(4);
+    assert.equal(await count('#body .f.new'), 4);
     const popup = page.waitForEvent('popup');
-    await page.click('#new-list a.filing-title >> nth=0');
+    await page.click('#body .f.new a.hl >> nth=0');
     await (await popup).close();
-    assert.equal(await newRows(), 4);
+    assert.equal(await count('#body .f.new'), 3);
     await page.reload();
-    await page.waitForSelector('#new-list .filing');
-    assert.equal(await newRows(), 4);
+    await shown(4);
+    assert.equal(await count('#body .f.new'), 3);
+    assert.equal(await page.textContent('#status'), '4 filings, 3 new');
   });
 
-  it('Mark all as seen clears the section and it stays cleared', async () => {
+  it('Mark all as seen clears the new filings and they stay cleared', async () => {
+    await page.goto(`${BASE}/`);
     await page.click('#mark-seen');
-    assert.equal(await page.isHidden('#new-section'), true);
+    await page.waitForSelector('#new >> text=No new filings.');
     await page.reload();
-    await page.waitForSelector('#feed .filing');
-    assert.equal(await page.isHidden('#new-section'), true);
-    assert.equal(await count('.watchlist-count'), 0);
+    await page.waitForSelector('#new >> text=No new filings.');
+    assert.equal(await count('#mark-seen'), 0);
   });
 
-  it('clicking a trust shows its year of history; Back returns to the feed', async () => {
-    await page.click(`.watchlist-item[data-lei="${FE}"]`);
-    await page.waitForSelector('#history-header:not([hidden])');
-    await page.waitForFunction(() => document.querySelectorAll('#feed .filing').length === 4);
-    assert.match(page.url(), new RegExp(`trust=${FE}`));
-    assert.equal(await page.textContent('#history-title'), 'Merchants Trust PLC MRCH');
-    assert.equal(await page.getAttribute('#history-title', 'title'), `LEI ${FE}`);
-    assert.equal(await page.textContent('.history-activity-label'), 'Filings per month');
-    assert.equal(await page.isVisible('#history-exit'), true, 'desktop shows the way back too');
-    assert.equal(await page.isVisible('.feed-controls #status'), true, 'count sits on the filter row');
-    assert.equal(await page.isHidden('#days-select'), true);
-
+  it('opens a company from its row, with a year of filings; Back returns to the list', async () => {
+    await page.click(railItem('Investment trusts'));
+    await page.click(`tr[data-lei="${FE}"] td >> nth=1`); // anywhere on the row
+    await page.waitForSelector('#latest .mini');
+    assert.match(page.url(), new RegExp(`trust=${FE}$`));
+    assert.equal(await page.getAttribute('#company-name', 'title'), `LEI ${FE}`);
+    assert.equal(await count('#latest .mini'), 3);
+    await page.click('.tabs a[data-f="tab-filings"]');
+    await shown(4);
+    assert.equal(await page.inputValue('[data-f="period"]').then((v) => /days=/.test(v)), true);
     await page.goBack();
-    await page.waitForSelector('#history-header', { state: 'hidden' });
-    assert.equal(await feedRows(), 5);
+    await page.goBack();
+    assert.equal(await page.textContent('#head h1'), 'Investment trusts');
+    assert.equal(await page.isVisible(`tr[data-lei="${FE}"]`), true);
+    await page.goForward();
+    assert.equal(await page.textContent('#company-name'), 'Merchants Trust PLC ');
   });
 
-  it('restores history mode and chip from a bookmarked URL', async () => {
+  it('opens links saved before the redesign', async () => {
     await page.goto(`${BASE}/?trust=${FE}&type=results`);
-    await page.waitForSelector('#history-header:not([hidden])');
-    await page.waitForFunction(() => document.querySelectorAll('#feed .filing').length === 2);
-    assert.equal(await page.getAttribute('.chip[data-type="results"]', 'aria-pressed'), 'true');
+    await shown(2);
+    assert.equal(await page.getAttribute('.tabs a[data-f="tab-filings"]', 'aria-current'), 'page');
+    await page.goto(`${BASE}/?type=dividends&days=30`);
+    await shown(1);
+    assert.equal(await page.textContent('#head h1'), 'Filings');
+    await page.goto(`${BASE}/?view=screen`);
+    await page.waitForSelector('#shortlist');
+    await page.goto(`${BASE}/?kind=company&trust=${FE}`);
+    await page.waitForSelector('#latest .mini');
   });
 
-  it('offers 5 years and draws long feeds in batches', async () => {
-    // Stand in for a 5-year answer; the real server path is covered in
-    // test/fetchReports.test.js.
+  it('offers 5 years and draws long lists in batches', async () => {
+    // Stand in for a 5-year answer; the real server path is covered in test/fetchReports.test.js.
     let askedDays;
     await page.route('**/api/reports', (route) => {
       askedDays = route.request().postDataJSON().days;
       const reports = Array.from({ length: 700 }, (_, i) => ({
-        lei: FE, company: 'MERCHANTS TRUST PLC(THE);', title: `Filing ${i}`, category: 'Transaction in Own Shares',
-        url: `https://data.fca.org.uk/${i}`, publishedAt: new Date(Date.now() - (i + 1) * 3 * 86400000).toISOString(),
+        lei: FE, company: 'MERCHANTS TRUST PLC(THE);', title: `Filing ${i}`, category: 'Portfolio Update',
+        url: `https://data.fca.org.uk/${i}`, publishedAt: new Date(Date.now() - (i + 1) * 2 * 86400000).toISOString(),
       }));
       route.fulfill({ contentType: 'application/json', body: JSON.stringify({ reports, days: 1825 }) });
     });
     try {
-      await page.goto(`${BASE}/`);
-      await page.waitForSelector('#feed .filing');
-      await page.selectOption('#days-select', '1825');
-      await page.waitForFunction(() => document.querySelectorAll('#feed .filing').length === 300);
+      await page.goto(`${BASE}/?view=filings`);
+      await page.waitForSelector('#body .f');
+      await page.selectOption('[data-f="period"]', { label: 'Last 5 years' });
+      await shown(300);
       assert.equal(askedDays, '1825');
-      assert.match(await page.textContent('#status'), /^700 filings · .*last 5 years$/);
+      assert.match(await page.textContent('#status'), /^700 filings/);
       assert.match(page.url(), /days=1825/);
       await page.click('#feed-more');
-      assert.equal(await feedRows(), 600);
+      assert.equal(await rows(), 600);
       await page.click('#feed-more');
-      assert.equal(await feedRows() + await newRows(), 700); // new ones sit in their own section
+      assert.equal(await rows(), 700);
       assert.equal(await count('#feed-more'), 0);
-      await page.selectOption('#days-select', '30');
+      await page.selectOption('[data-f="period"]', { label: 'Last 30 days' });
     } finally {
       await page.unroute('**/api/reports');
     }
   });
 
-  it('switches to Companies, adds one by name, hides routine filings, and switches back', async () => {
-    const total = async () => await feedRows() + await newRows();
+  it('adds a company by name, and moves a trust to the companies', async () => {
     await page.goto(`${BASE}/`);
-    await page.waitForSelector('#feed .filing');
-    await page.click('#kind-switch button[data-kind="company"]');
-    assert.match(page.url(), /kind=company/);
-    assert.equal(await page.getAttribute('#kind-switch button[data-kind="company"]', 'aria-pressed'), 'true');
-    await page.waitForSelector('.watchlist-empty');
-    assert.match(await page.textContent('.watchlist-empty'), /No companies yet/);
-    assert.equal(await count('.chip[data-type="trading"]'), 1);
-    assert.equal(await page.isVisible('#routine-toggle'), true);
-
-    await page.click('#add-company-open');
+    await page.click('[data-add-company]');
     assert.equal(await page.isChecked('input[name="add-kind"][value="company"]'), true);
     await page.fill('#lookup-input', 'tesco');
     await page.waitForSelector('.lookup-result');
     assert.equal(await page.textContent('.lookup-result .lookup-name'), 'Tesco PLC');
     await page.click('.lookup-result');
     await page.waitForFunction(() => document.getElementById('lookup-status').textContent.startsWith('Added Tesco PLC'));
-    await page.keyboard.press('Escape');
-
-    // Trading Statement and Final Results; the buyback is routine, Form 8.3 never arrives.
-    await page.waitForFunction(() => document.querySelectorAll('#feed .filing, #new-list .filing').length === 2);
-    assert.equal(await page.textContent('.watchlist-all .watchlist-name'), 'All companies');
-    assert.match(await page.getAttribute('#feed-link', 'href'), /exclude=/);
-    // The routine types aren't sent until the toggle asks for them (it reloads).
-    const shown = (n) => page.waitForFunction((k) => document.querySelectorAll('#feed .filing, #new-list .filing').length === k, n);
-    await page.check('#show-routine');
-    await shown(3);
-    await page.uncheck('#show-routine');
-    await shown(2);
-    await page.click('.chip[data-type="trading"]');
-    assert.equal(await total(), 1);
-
-    await page.reload(); // kind and chip survive
-    await page.waitForFunction(() => document.querySelectorAll('#feed .filing, #new-list .filing').length === 1);
-    await page.click('#kind-switch button[data-kind="trust"]');
-    assert.doesNotMatch(page.url(), /kind=|type=/);
-    await page.waitForFunction(() => document.querySelectorAll('#feed .filing, #new-list .filing').length === 5);
-    assert.equal(await page.isHidden('#routine-toggle'), true);
-    assert.equal(await page.textContent('.watchlist-all .watchlist-name'), 'All trusts');
-    assert.ok(!(await page.locator('.watchlist-name').allTextContents()).includes('Tesco PLC'));
-
-    await page.goBack();
-    await page.waitForFunction(() => document.querySelectorAll('#feed .filing, #new-list .filing').length === 1);
-    assert.match(page.url(), /kind=company/);
-
     // An LEI watched as a trust is offered a move, not added twice.
     let asked = '';
     page.once('dialog', (d) => { asked = d.message(); d.accept(); });
-    await page.click('#add-company-open');
     await page.fill('#lei-input', ED);
     await page.click('#add-company-form button[type="submit"]');
     await page.keyboard.press('Escape');
     assert.match(asked, /already watched as a trust\. Move it to companies\?/);
-    await page.waitForSelector(`.watchlist-item[data-lei="${ED}"]`);
     const kinds = await page.evaluate(() => JSON.parse(localStorage.getItem('rns-watchlist')).filter((c) => c.kind === 'company').map((c) => c.lei).sort());
-    assert.deepEqual(kinds, ['2138002P5RNKC5W2JZ46', '549300HV0VXCRONER808'].sort());
-    await page.click('#kind-switch button[data-kind="trust"]');
+    assert.deepEqual(kinds, [TESCO, ED].sort());
+
+    await page.click(railItem('Consumer Staples'));
+    await page.waitForSelector(`tr[data-lei="${TESCO}"]`);
+    // Trading Statement and Final Results; the buyback is routine, Form 8.3 never arrives.
+    await page.goto(`${BASE}/?view=filings&group=Consumer+Staples`);
+    await shown(2);
+    assert.match(await page.getAttribute('#feed-link', 'href'), /exclude=/);
+    await page.click(railItem('Trading updates'));
+    assert.equal(await rows(), 1);
+    assert.match(page.url(), /group=Consumer\+Staples/, 'the group stays with the type');
   });
 
-  it('shows key figures with links and trend lines in history, and downloads them as CSV', async () => {
+  it('shows key figures with links and trend lines on Financials, and downloads them as CSV', async () => {
     const row = (period, type, nav, disc, url) => ({
       lei: FE, filing_url: `https://data.fca.org.uk/artefacts/NSM/RNS/${url}.html`, period_end: period, period_type: type,
       figures: { nav_per_share: { value: nav, unit: 'p' }, discount: { value: disc, unit: '%' } },
@@ -301,39 +292,18 @@ describe('frontend (browser)', () => {
     await page.route('**/api/figures?*', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, figures }) }));
     try {
       await page.goto(`${BASE}/?trust=${FE}`);
-      await page.waitForSelector('#history-tabs:not([hidden])');
-      assert.equal(await page.getAttribute('#history-tab-filings', 'aria-selected'), 'true');
-      assert.equal(await page.isHidden('#history-figures'), true);
-      assert.ok((await page.locator('#feed').boundingBox()).height > 100, 'filings list has room');
-
-      await page.click('#history-tab-figures');
-      await page.waitForSelector('#history-figures:not([hidden]) .figures-table');
-      assert.equal(await page.isHidden('#feed'), true);
-      assert.equal(await page.isHidden('#type-chips'), true);
-      assert.equal(await page.textContent('#history-tab-figures .tab-count'), '· 4');
-      assert.deepEqual(await page.locator('.figures-group th').allTextContents(), ['Performance', 'Discount & buybacks', 'Other reported figures']);
-      const line = '.figures-table tr:not(.figures-group)';
-      const rowsText = await page.locator(`${line} th[scope="row"]`).allTextContents();
-      assert.deepEqual(rowsText, ['NAV per share', 'Discount (−) / premium', '=HYPERLINK("http://x")', 'Net assets']);
-      assert.deepEqual(await page.locator(`.figures-table tbody tr:not(.figures-group) >> nth=0`).locator('td a').allTextContents(), ['561p', '540.5p']);
-      assert.equal(await page.getAttribute(`.figures-table tbody tr:not(.figures-group) >> nth=0 >> td a >> nth=0`, 'href'), 'https://data.fca.org.uk/artefacts/NSM/RNS/h1.html');
-      assert.equal(await page.textContent(`.figures-table tbody tr:not(.figures-group) >> nth=3 >> td a >> nth=0`), '£830m');
-      assert.equal(await page.textContent(`.figures-table tbody tr:not(.figures-group) >> nth=2 >> td >> nth=1`), '–', 'missing value shows a dash');
+      await page.click('.tabs a[data-f="tab-financials"]');
+      await page.waitForSelector('.figures-table');
+      assert.deepEqual(await texts('.figures-group th'), ['Performance', 'Discount & buybacks', 'Other reported figures']);
+      const line = '.figures-table tbody tr:not(.figures-group)';
+      assert.deepEqual(await texts(`${line} th[scope="row"]`), ['NAV per share', 'Discount (−) / premium', '=HYPERLINK("http://x")', 'Net assets']);
+      assert.deepEqual(await page.locator(`${line} >> nth=0`).locator('td a').allTextContents(), ['561p', '540.5p']);
+      assert.equal(await page.getAttribute(`${line} >> nth=0 >> td a >> nth=0`, 'href'), 'https://data.fca.org.uk/artefacts/NSM/RNS/h1.html');
+      assert.equal(await page.textContent(`${line} >> nth=3 >> td a >> nth=0`), '£830m');
+      assert.equal(await page.textContent(`${line} >> nth=2 >> td >> nth=1`), '–', 'missing value shows a dash');
       assert.equal(await count('.figures-table .figure-trend'), 3);
 
-      await page.keyboard.press('ArrowLeft');
-      await page.waitForSelector('#feed', { state: 'visible' });
-      assert.equal(await page.getAttribute('#history-tab-filings', 'aria-selected'), 'true');
-      await page.click('#history-tab-figures');
-      await page.click('.watchlist-all');
-      await page.waitForSelector('#history-header', { state: 'hidden' });
-      assert.equal(await page.isVisible('#feed'), true, 'leaving history brings the feed back');
-      assert.equal(await page.isVisible('#type-chips'), true);
-      await page.goto(`${BASE}/?trust=${FE}`);
-      await page.waitForSelector('#history-tabs:not([hidden])');
-      assert.equal(await page.getAttribute('#history-tab-filings', 'aria-selected'), 'true');
-
-      await page.click('#menu-button');
+      await page.click('#settings-button');
       assert.equal(await page.isVisible('#export-figures'), true);
       const download = page.waitForEvent('download');
       await page.click('#export-figures');
@@ -361,9 +331,8 @@ describe('frontend (browser)', () => {
     ];
     await page.route('**/api/figures?*', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, figures }) }));
     try {
-      await page.goto(`${BASE}/?trust=${FE}`);
-      await page.click('#history-tab-figures');
-      await page.waitForSelector('#history-figures:not([hidden]) .figures-table');
+      await page.goto(`${BASE}/?trust=${FE}&tab=financials`);
+      await page.waitForSelector('.figures-table');
       assert.deepEqual(await page.locator('.figures-group th').allTextContents(), ['Performance', 'Income', 'Gearing', 'Discount & buybacks', 'Other reported figures']);
       const cells = async (label) => page.locator('.figures-table tr', { has: page.locator(`th[scope="row"]:text-is("${label}")`) }).locator('td:not(.figure-trend-cell)').allTextContents();
       assert.deepEqual(await cells('Dividend cover'), ['1.2x', '1.04x', '–'], 'blank when units differ');
@@ -375,16 +344,14 @@ describe('frontend (browser)', () => {
     }
   });
 
-  it('hides key figures when none are saved', async () => {
-    await page.goto(`${BASE}/?trust=${FE}`);
-    await page.waitForSelector('#history-header:not([hidden])');
-    await page.waitForTimeout(300);
-    assert.equal(await page.isHidden('#history-figures'), true);
-    assert.equal(await page.isHidden('#history-tabs'), true);
+  it('has no Financials tab when nothing is saved', async () => {
+    await page.goto(`${BASE}/?trust=${FE}&tab=financials`);
+    await page.waitForFunction(() => companyData.figures.data);
+    await page.waitForSelector('#latest'); // the Overview instead
+    assert.deepEqual(await texts('.tabs a'), ['Overview', 'Filings']);
   });
 
   it('shows a company\'s statements as printed, one filing at a time (ADR-024)', async () => {
-    const TESCO = '2138002P5RNKC5W2JZ46'; // added as a company earlier in this suite
     const cols = [{ label: '26 weeks to 2026-08-29', period_end: '2026-08-29' }, { label: '26 weeks to 2025-08-30', period_end: '2025-08-30' }];
     const st = (title, lines) => ({ title, columns: cols, lines });
     const half = {
@@ -404,22 +371,24 @@ describe('frontend (browser)', () => {
       warnings: ['Balance sheet: something to check.'], statements: { ...half.statements, income: st('Income statement', [{ label: 'Revenue', kind: 'line', values: [70000, 69000] }]) } };
     await page.route('**/api/statements?*', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, statements: [half, annual] }) }));
     const rowsText = (n) => page.locator('.stmt-table').nth(n).locator('tbody tr')
-      .evaluateAll((trs) => trs.map((tr) => [...tr.children].map((c) => c.textContent.trim()).join(' | ')));
+      .evaluateAll((trs) => trs.map((tr) => [...tr.children].filter((c) => !c.querySelector('.yg')).map((c) => c.textContent.trim()).join(' | ')));
     try {
-      await page.goto(`${BASE}/?kind=company&trust=${TESCO}`);
-      await page.click('#history-tab-statements');
-      await page.waitForSelector('#history-figures:not([hidden]) .stmt-table');
-      assert.deepEqual(await page.locator('.stmt-title').allTextContents(), ['Group income statement', 'Group balance sheet', 'Group cash flow statement']);
-      assert.deepEqual(await page.locator('.stmt-table >> nth=0 >> thead th').allTextContents(), ['Line', '26 weeks to Aug 29, 2026', '26 weeks to Aug 30, 2025']);
+      await page.goto(`${BASE}/?trust=${TESCO}&tab=financials`);
+      await page.waitForSelector('.stmt-table', { state: 'attached' });
+      assert.deepEqual(await page.locator('details.st summary').allTextContents(), ['Group income statement', 'Group balance sheet', 'Group cash flow statement']);
+      assert.deepEqual(await page.locator('.stmt-table >> nth=0 >> thead th:not(:has(.yg))').allTextContents(), ['Line', '26 weeks to Aug 29, 2026', '26 weeks to Aug 30, 2025']);
       assert.deepEqual(await rowsText(0), ['Continuing operations', 'Revenue | 37,353 | 35,000', 'Cost of sales | (34,000.0) | (32,000.5)', 'Gross profit | 3,353.0 | 2,999.5']);
       assert.equal(await page.getAttribute('.stmt-table >> nth=0 >> tbody tr >> nth=3', 'class'), 'stmt-subtotal');
       assert.deepEqual(await rowsText(1), ['Net assets | 11,594 | '], 'blank where nothing is printed');
-      assert.match(await page.textContent('#history-figures .hint'), /As printed, in £ millions/);
+      assert.match(await page.textContent('#financials .hint'), /As printed, in £ millions/);
       assert.equal(await page.getAttribute('.stmt-bar a', 'href'), half.filing_url);
 
+      await page.click('details.st >> nth=0 >> summary');
+      await page.waitForFunction(() => openStatements.size === 1); // the browser reports the opening a moment later
       await page.selectOption('#statement-filing', annual.filing_url);
       await page.waitForSelector('.stmt-warnings');
       assert.deepEqual(await rowsText(0), ['Revenue | 70,000 | 69,000']);
+      assert.equal(await page.isVisible('.stmt-table >> nth=0'), true, 'an opened statement stays open for the next filing');
       assert.equal(await page.textContent('.stmt-warnings'), 'Balance sheet: something to check.');
       assert.match(await page.textContent('#statement-filing option:checked'), /^Annual to .* · ESEF$/);
     } finally {
@@ -443,7 +412,7 @@ describe('frontend (browser)', () => {
     });
     try {
       await page.goto(`${BASE}/`);
-      await page.click('#menu-button');
+      await page.click('#settings-button');
       await page.click('#jobs-button');
       await page.waitForSelector('#jobs progress');
       assert.equal(await page.getAttribute('#jobs progress', 'value'), '112');
@@ -492,68 +461,245 @@ describe('frontend (browser)', () => {
       await page.waitForSelector('#refresh-splash', { state: 'visible' });
       assert.equal(await page.textContent('#refresh-splash-text'), '120 of 300 companies refreshed (2 failed)');
       assert.equal(await page.getAttribute('#refresh-splash-bar', 'value'), '120');
-      assert.equal(await count('.watchlist-item'), 0, 'nothing loads behind the splash');
+      assert.equal(await count('#rail a'), 0, 'nothing loads behind the splash');
       running = null;
       await page.waitForSelector('#refresh-splash', { state: 'hidden', timeout: 5000 });
-      await page.waitForSelector('.watchlist-item');
+      await page.waitForSelector('#rail a');
     } finally {
       await page.unroute('**/api/refresh');
     }
   });
 
-  it('ADR-037: the Screen ranks companies, sorts, opens one, and groups the sidebar by sector', async () => {
-    const TESCO = '2138002P5RNKC5W2JZ46';
-    const row = (lei, sector, metrics, ranks, extra = {}) => ({ lei, name: '', ticker: '', kind: extra.kind || 'company', sector, metrics, ranks, ranked_across: extra.across || {}, as_of: { statement: '2025-02-22', price: '2026-12-18' } });
-    const body = { computed_at: '2026-12-21T07:30:00Z', sectors: [], factors: ['value', 'growth', 'momentum', 'earnings_momentum'], companies: [
-      row(TESCO, 'Consumer Staples', { pe: 11.98, earnings_yield: 0.0835, eps_growth: 0.4211, return_12_1: 0.17, results_reaction: -0.0147 }, { value: 40, growth: 70, momentum: 60, earnings_momentum: 0 }),
-      row(FE, 'Financials', { return_12_1: 0.21, return_6m: 0.25 }, { momentum: 76 }, { kind: 'trust', across: { momentum: 'watchlist' } }),
-      row(ED, '', { pe: 5, return_12_1: 0.05 }, { value: 90, momentum: 20 }), // moved to companies earlier in this suite
-    ] };
-    await page.route('**/api/factors', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) }));
-    await page.goto(`${BASE}/?view=screen`);
-    await page.waitForSelector('#screen-table tbody tr');
-    assert.equal(await page.isHidden('#feed'), true);
-    // Trusts: momentum columns only.
-    const heads = await page.$$eval('#screen-table thead th', (th) => th.map((x) => x.textContent.replace(/[▲▼]/g, '').trim()));
-    assert.deepEqual(heads, ['Company', '12-1m', '6m', 'Results', 'Momentum', 'Earnings']);
-    assert.deepEqual(await page.$$eval('#screen-table tbody tr', (tr) => tr.map((r) => r.dataset.lei)), [FE]);
-    assert.match(await page.textContent('#screen-table tbody tr:first-child'), /21\.0%.*76\*/);
-
-    await page.click('#kind-switch button[data-kind="company"]'); // the Screen stays open
-    await page.waitForSelector(`#screen-table tr[data-lei="${TESCO}"]`);
-    const order = () => page.$$eval('#screen-table tbody tr', (tr) => tr.map((r) => r.dataset.lei));
-    assert.deepEqual(await order(), [ED, TESCO], 'value rank, highest first');
-    await page.click('#screen-table th button[data-sort="pe"]');
-    assert.deepEqual(await order(), [TESCO, ED]);
-    await page.click('#screen-table th button[data-sort="pe"]');
-    assert.deepEqual(await order(), [ED, TESCO], 'ascending on the second click');
-    assert.match(await page.textContent(`#screen-table tr[data-lei="${TESCO}"]`), /Consumer Staples.*12\.0.*8\.3%.*42\.1%/);
-    await page.click(`#screen-table tr[data-lei="${TESCO}"]`);
-    await page.waitForSelector('#history-factors:not([hidden])');
-    assert.equal(await page.isHidden('#screen'), true);
-    assert.match(await page.textContent('#history-factors'), /Consumer Staples.*Value\s*40.*Growth\s*70.*P\/E\s*12\.0/);
-
-    await page.click('#history-exit');
-    await page.selectOption('#sector-filter', '__by');
-    assert.deepEqual(await page.$$eval('.watchlist-sector', (h) => h.map((x) => x.textContent)), ['Consumer Staples', 'No sector']);
-    await page.selectOption('#sector-filter', 'all');
-    await page.click('#kind-switch button[data-kind="trust"]');
-    await page.unroute('**/api/factors');
+  it('removes a company from Edit companies, and it stays removed after a reload', async () => {
+    await page.goto(`${BASE}/?group=All+companies`);
+    await page.waitForSelector(`tr[data-lei="${FE}"]`);
+    page.once('dialog', (d) => d.accept());
+    await page.click('#settings-button');
+    await page.click('#edit-company-open');
+    await page.click(`.remove-company[data-lei="${FE}"]`);
+    await page.waitForSelector(`tr[data-lei="${FE}"]`, { state: 'detached' });
+    await page.reload();
+    await page.waitForSelector('table.rt');
+    assert.equal(await count(`tr[data-lei="${FE}"]`), 0, 'a removed default is not added back');
   });
 
-  it('removes a trust from the side panel, and it stays removed after a reload', async () => {
-    // The remove button only shows once the sidebar is dragged wide enough for names (ADR-017).
-    await page.evaluate(() => localStorage.setItem('rns-sidebar-width-v2', '280'));
-    await page.goto(`${BASE}/`);
-    await page.waitForSelector(`.watchlist-item[data-lei="${FE}"]`);
-    assert.equal(await page.isVisible(`.watchlist-item[data-lei="${FE}"] .watchlist-name`), true, 'wide sidebar shows names');
-    page.once('dialog', (d) => d.accept());
-    await page.hover(`.watchlist-item[data-lei="${FE}"]`);
-    await page.click(`.watchlist-remove[data-lei="${FE}"]`);
-    await page.waitForSelector(`.watchlist-item[data-lei="${FE}"]`, { state: 'detached' });
-    await page.reload();
-    await page.waitForSelector('.watchlist-all');
-    assert.equal(await count(`.watchlist-item[data-lei="${FE}"]`), 0, 'a removed default is not added back');
+  // A page with a shared (server) watchlist and stand-in answers for what comes from the database.
+  // `answers` maps a path to a body, or to a function of the request returning one (a string is an error).
+  async function storedPage(answers = {}, options = {}) {
+    const context = await browser.newContext({ viewport: { width: 1366, height: 900 }, ...options });
+    await context.route(/^https?:\/\/(?!localhost)/, (route) => route.fulfill({ status: 200, body: 'ok' }));
+    const dates = [];
+    for (let d = Date.now() - 1840 * DAY; d <= Date.now(); d += DAY) if (![0, 6].includes(new Date(d).getUTCDay())) dates.push(new Date(d).toISOString().slice(0, 10));
+    const wave = (size) => dates.map((_, i) => 400 + i / 10 + size * Math.sin(i / 9));
+    const figures = (revenue, was) => ({ revenue: revenue * 1e6, operating_profit: revenue * 4e4, operating_cash_flow: revenue * 5e4, dividends: 1e8, eps: 0.2, ...(was ? { was: figures(was) } : {}) });
+    const factor = (lei, over) => ({ lei, name: '', ticker: '', kind: 'company', sector: 'Consumer Staples', metrics: {}, ranks: {}, metric_ranks: {}, ranked_across: {}, as_of: { statement: '2026-02-28', price: '2026-12-18' }, return_1y: null, return_5y: null, beta: null, ...over });
+    const all = {
+      '/api/companies': { enabled: true, companies: [{ lei: TESCO, name: 'Tesco', ticker: 'TSCO', kind: 'company', sector: 'Consumer Staples' }, { lei: ED, name: 'Greggs', ticker: 'GRG', kind: 'company', sector: 'Consumer Staples' }, { lei: FE, name: 'Merchants Trust', ticker: 'MRCH', kind: 'trust', starred: true }] },
+      '/api/prices': { enabled: true, prices: { [TESCO]: { close: 529.4, currency: 'GBX', change_p: -0.75, date: '2026-12-18' } } },
+      '/api/factors': { companies: [
+        factor(TESCO, { metrics: { pe: 11.98, earnings_yield: 0.0835, eps_growth: 0.4211 }, ranks: { value: 40, growth: 70, momentum: 60 }, metric_ranks: { earnings_yield: 45, eps_growth: 81 }, return_1y: 0.2, beta: { raw: 0.6, adjusted: 0.73, explained: 0.12, weeks: 104 } }),
+        factor(ED, { metrics: { pe: 5 }, ranks: { value: 90, momentum: 20 }, ranked_across: { momentum: 'watchlist' } }),
+        factor(FE, { kind: 'trust', sector: 'Financials', return_1y: 0.153, return_5y: -0.04, beta: { raw: 1.1, adjusted: 1.07, explained: 0.5, weeks: 104 } }),
+      ] },
+      '/api/chart': (req) => (/lei=/.test(req.url()) ? { enabled: true, dates, closes: wave(20), index: wave(5), average: { name: 'Consumer Staples', closes: wave(10) } } : { enabled: true, dates, closes: wave(5) }),
+      '/api/years': { enabled: true, years: [['2026-02-28', 110, 100], ['2025-02-22', 100, 0]].map(([period_end, now, was]) => ({ period_end, currency: 'GBP', eps_currency: 'GBP', ...figures(now), was: figures(was) })) },
+      '/api/statements': { enabled: true, statements: [] },
+      '/api/figures': { enabled: true, figures: [] },
+      ...answers,
+    };
+    for (const [path, answer] of Object.entries(all)) {
+      await context.route((url) => url.pathname === path, (route) => {
+        const body = typeof answer === 'function' ? answer(route.request()) : answer;
+        return route.fulfill({ status: typeof body === 'string' ? 502 : 200, contentType: 'application/json', body: JSON.stringify(typeof body === 'string' ? { error: body } : body) });
+      });
+    }
+    const p = await context.newPage();
+    p.on('pageerror', (e) => problems.push(e.message));
+    return { p, context };
+  }
+
+  it('ranks a sector, sorts by any column, and gives trusts returns in place of ranks (ADR-037, ADR-038)', async () => {
+    const { p, context } = await storedPage();
+    try {
+      await p.goto(`${BASE}/?group=Consumer+Staples`);
+      await p.waitForSelector('.rk');
+      const order = () => p.$$eval('table.rt tbody tr', (tr) => tr.map((r) => r.dataset.lei));
+      const heads = () => p.$$eval('table.rt thead th', (th) => th.map((x) => x.textContent.replace(/\s*[↑↓]/, '')));
+      assert.deepEqual(await heads(), ['Company', 'Price', 'Day', 'Value', 'Growth', 'Momentum']);
+      assert.deepEqual(await order(), [TESCO, ED], 'momentum, highest first');
+      assert.match(await p.textContent(`tr[data-lei="${ED}"]`), /20\*/);
+      await p.click('[data-sort="value"]');
+      assert.deepEqual(await order(), [ED, TESCO]);
+      await p.click('[data-sort="value"]');
+      assert.deepEqual(await order(), [TESCO, ED]);
+      assert.equal(await p.getAttribute('th:has([data-sort="value"])', 'aria-sort'), 'ascending');
+      await p.click('#more-columns');
+      assert.match(await p.textContent(`tr[data-lei="${TESCO}"]`), /529\.4p−0\.8%.*12\.0\+20%0\.73/);
+
+      await p.click('#rail a[data-f="rail-Investment trusts"]');
+      assert.deepEqual(await heads(), ['Company', 'Price', 'Day', '1-year return', '5-year return', 'Adjusted beta', 'Latest filing']);
+      assert.match(await p.textContent(`tr[data-lei="${FE}"]`), /\+15%−4%1\.07/);
+
+      await p.goto(`${BASE}/?trust=${TESCO}&tab=factors`);
+      await p.waitForSelector('#factors');
+      assert.match(await p.textContent('#factors'), /Rank in Consumer Staples.*Value40.*Earnings yield8\.3%45.*Growth70.*EPS growth, one year42\.1%81/);
+      assert.match(await p.textContent('#beta'), /Beta0\.60Adjusted beta0\.73Explained by index12%/);
+      await p.goto(`${BASE}/?trust=${FE}&tab=factors`);
+      await p.waitForSelector('#key-figures div');
+      assert.deepEqual(await p.locator('.tabs a').allTextContents(), ['Overview', 'Filings'], 'a trust has no Factors');
+      assert.match(await p.textContent('#key-figures'), /1-year return\+15%5-year return−4%Adjusted beta1\.07/);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('draws the share price with filing dots, zooms, moves and compares', async () => {
+    const { p, context } = await storedPage();
+    try {
+      await p.goto(`${BASE}/?trust=${TESCO}`);
+      await p.waitForSelector('.chart .ev');
+      const range = () => p.textContent('.rng');
+      const year = await range();
+      assert.equal(await p.getAttribute('[data-years="1"]', 'aria-pressed'), 'true');
+      await p.hover('.chart .ev >> nth=0 >> .dot');
+      assert.match(await p.textContent('.tip'), /^Full-year resultsFinal Results.*closed/);
+      await p.mouse.move(5, 5);
+      assert.equal(await p.isHidden('.tip'), true);
+
+      await p.click('[aria-label="Zoom in"]');
+      const zoomed = await range();
+      assert.notEqual(zoomed, year);
+      const box = await p.locator('.chart').boundingBox();
+      await p.mouse.move(box.x + 300, box.y + 40);
+      await p.mouse.down();
+      await p.mouse.move(box.x + 450, box.y + 40, { steps: 4 });
+      await p.mouse.up();
+      const moved = await range();
+      assert.notEqual(moved, zoomed, 'dragging moves it');
+      await p.focus('.chart');
+      await p.keyboard.press('ArrowLeft');
+      assert.notEqual(await range(), moved, 'so do the arrow keys');
+      await p.click('[data-years="5"]');
+      assert.equal(await p.getAttribute('[data-years="5"]', 'aria-pressed'), 'true');
+
+      assert.equal(await p.locator('.series').count(), 1);
+      await p.click('.cmp summary');
+      await p.check('[data-compare="index"]');
+      await p.check('[data-compare="average"]');
+      assert.equal(await p.locator('.series').count(), 3);
+      assert.match(await p.textContent('.leg'), /Tesco.*%.*Consumer Staples average.*%.*FTSE All-Share.*%/);
+      assert.match(await p.textContent('#key-figures'), /P\/E12\.0EPS growth\+42%Operating margin4\.0%Adjusted beta0\.73rough guide/);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('shows five years, and growth appears without moving anything', async () => {
+    const { p, context } = await storedPage();
+    try {
+      await p.goto(`${BASE}/?trust=${TESCO}&tab=financials`);
+      await p.waitForSelector('table.five');
+      assert.deepEqual(await p.locator('.five thead th').allTextContents(), ['£m unless stated', 'Feb 2026', 'Feb 2025']);
+      assert.match(await p.textContent('.five tbody tr >> nth=0'), /^Revenue110.*\+10\.0%100/);
+      const places = () => p.$$eval('#financials *', (els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(); }).join(';'));
+      const before = await places();
+      assert.equal(await p.isVisible('.five .yg >> nth=0'), false);
+      await p.check('#yoy');
+      assert.equal(await p.isVisible('.five .yg >> nth=0'), true);
+      assert.equal(await places(), before);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('stars a company into the Shortlist; a star that cannot be saved goes back and says so', async () => {
+    let fail = false;
+    const puts = [];
+    const list = [{ lei: TESCO, name: 'Tesco', kind: 'company', sector: 'Consumer Staples' }];
+    const { p, context } = await storedPage({ '/api/companies': (req) => {
+      if (req.method() !== 'PUT') return { enabled: true, companies: list };
+      puts.push(req.postDataJSON());
+      return fail ? 'Database down.' : {};
+    } });
+    try {
+      await p.goto(`${BASE}/?trust=${TESCO}`);
+      const star = p.locator('h1 .star');
+      await star.click();
+      assert.equal(await star.getAttribute('aria-pressed'), 'true');
+      await p.evaluate(() => watchlistSaving);
+      assert.equal(puts[puts.length - 1].companies[0].starred, true);
+      await p.click('.top nav a[data-view="companies"]');
+      assert.deepEqual(await p.locator('#shortlist .nm').allTextContents(), ['Tesco']);
+      fail = true;
+      await p.click('#shortlist .star');
+      await p.waitForSelector('#notice:not([hidden])');
+      assert.match(await p.textContent('#notice-text'), /The star for Tesco couldn't be saved: .*Database down/);
+      assert.deepEqual(await p.locator('#shortlist .nm').allTextContents(), ['Tesco'], 'back on the Shortlist');
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('shows the FTSE All-Share with every beta', async () => {
+    const { p, context } = await storedPage();
+    try {
+      await p.goto(`${BASE}/`);
+      await p.click('#nav-indices');
+      await p.waitForSelector('.chart .series');
+      assert.equal(await p.textContent('#head h1'), 'FTSE All-Share');
+      assert.deepEqual(await p.locator('#betas table >> nth=0 >> tbody td:last-child').allTextContents(), ['1.07', '0.73']);
+      await p.click('#all-betas');
+      await p.click('[data-sort="explained"]');
+      assert.match(await p.textContent('#betas tbody tr >> nth=0'), /Merchants Trust.*Investment trusts1\.1050%1\.07/);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('a section that fails says so and loads on Try again', async () => {
+    let fail = true;
+    const { p, context } = await storedPage({ '/api/chart': () => (fail ? 'Database down.' : { enabled: true, dates: ['2026-12-16', '2026-12-17', '2026-12-18'], closes: [1, 2, 3], index: null, average: null }) });
+    try {
+      await p.goto(`${BASE}/?trust=${TESCO}`);
+      await p.waitForSelector('#chart [data-retry]');
+      assert.match(await p.textContent('#chart'), /Couldn't load the chart\. Database down\. Try again/);
+      assert.equal(await p.locator('#latest .mini').count() > 0, true, 'the rest of the page is there');
+      fail = false;
+      await p.click('#chart [data-retry]');
+      await p.waitForSelector('.chart .series');
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('fits a phone: no page scrolls sideways, and the left list becomes a menu', async () => {
+    const { p, context } = await storedPage({}, { viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true });
+    try {
+      for (const [path, ready] of [['', '#new'], ['?group=Consumer+Staples', '.rk'], ['?group=Investment+trusts', 'table.rt'], ['?view=filings', '.f'], [`?trust=${TESCO}`, '.chart .ev'], [`?trust=${TESCO}&tab=filings`, '.f'], [`?trust=${TESCO}&tab=financials`, '.five'], [`?trust=${TESCO}&tab=factors`, '#factors'], ['?view=indices', '#betas table']]) {
+        await p.goto(`${BASE}/${path}`);
+        await p.waitForSelector(ready);
+        // Content past the edge, not only a scrollbar: a phone would shrink the page to fit it.
+        const over = await p.$$eval('body *', (els) => els.filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5 && !e.closest('.scroll, svg, .visually-hidden, [hidden]')).map((e) => `${e.tagName}.${e.className}`));
+        assert.deepEqual([path, await p.evaluate(() => document.documentElement.scrollWidth), over], [path, 375, []]);
+      }
+      await p.goto(`${BASE}/`);
+      assert.equal(await p.isHidden('#rail'), true);
+      await p.selectOption('#pick select', { label: 'Investment trusts (1)' });
+      assert.equal(await p.textContent('#head h1'), 'Investment trusts');
+      await p.click('#settings-button');
+      await p.click('#edit-company-open');
+      const card = await p.locator('#edit-company-overlay .overlay-card').boundingBox();
+      const remove = await p.locator(`.remove-company[data-lei="${TESCO}"]`).boundingBox();
+      assert.ok(remove.x + remove.width <= card.x + card.width, 'a company can be removed on a phone');
+      assert.ok((await p.locator(`.edit-company-name[data-lei="${TESCO}"]`).boundingBox()).width > 120, 'and its name read');
+      await p.goto(`${BASE}/?trust=${TESCO}`);
+      await p.waitForSelector('.chart .ev');
+      await p.locator('.chart .ev .dot').last().tap();
+      assert.match(await p.textContent('.tip .more'), /^Open trading update$/, 'a tap shows the filing with its link');
+      assert.equal(context.pages().length, 1);
+    } finally {
+      await context.close();
+    }
   });
 
   // A page of its own, with a shared (server) watchlist: the failed save would log an error in the main page.
@@ -579,7 +725,8 @@ describe('frontend (browser)', () => {
         : route.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, companies: [{ lei: FE, name: 'A' }, { lei: ED, name: 'B' }] }) })));
       await p.route('**/api/subscriptions/*', save);
       await p.goto(`${BASE}/`);
-      await p.waitForSelector('#feed .filing');
+      await p.waitForSelector('#rail a');
+      await p.waitForFunction(() => feedData.loaded);
       await p.evaluate(() => watchlistSaving);
 
       reset();
@@ -590,11 +737,11 @@ describe('frontend (browser)', () => {
 
       failNext = true;
       await p.evaluate(async (lei) => { saveWatchlist(loadWatchlist().filter((c) => c.lei !== lei)); await watchlistSaving; await loadFeed(); }, ED);
-      assert.match(await p.textContent('#last-updated'), /Watchlist not saved: Database down\./, 'still shown after the feed reloads');
+      assert.match(await p.textContent('#notice'), /Watchlist not saved: Database down\./, 'still shown after the feed reloads');
       reset();
       await p.evaluate(async (lei) => { updateCompany(lei, { name: 'Four' }); await watchlistSaving; await loadFeed(); }, FE);
       assert.deepEqual(puts[0].removed, [ED], 'the removal that failed is sent again');
-      assert.match(await p.textContent('#last-updated'), /^Updated /);
+      assert.equal(await p.isHidden('#notice'), true, 'gone once a save works');
 
       reset();
       await p.evaluate(async (lei) => {

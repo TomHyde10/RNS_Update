@@ -18,3 +18,4 @@
 - `history-layout` — history page layout refinement (ADR-016), 2026-12-20
 - `ticker-sidebar` — ticker-only sidebar, feed fills width (ADR-017), 2026-12-20
 - `as-written-statements.md` — statements as printed, ESEF builder + Claude (ADR-024), 2026-12-21
+- [ui-redesign](ui-redesign.md) — two read-only endpoints, escaping (ADR-038)
