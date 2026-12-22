@@ -17,6 +17,7 @@ const { fetchReports, lookupCompanies, refreshCompany, LEI_RE } = require('./lib
 // Name search results by lowercased query, kept 10 minutes (ADR-011).
 const LOOKUP_TTL_MS = 10 * 60 * 1000;
 const lookupCache = new Map();
+const integrity = require('./lib/integrity');
 const { buildRssFeed } = require('./lib/buildFeed');
 const watchlist = require('./config/watchlist');
 const defaultTickers = require('./config/tickers');
@@ -390,6 +391,30 @@ async function handleRequest(req, res) {
         running, last, failed, paused, next: esefSchedule && esefSchedule.next,
         builder: { version: BUILDER_VERSION, outdated: outdated.length, oldest: outdated.length ? Math.min(...outdated.map((r) => r.builder_version)) : null },
       },
+    });
+    return;
+  }
+
+  // The Data integrity window (ADR-040): live checks, what is stored and what is missing.
+  if (parsed.pathname === '/api/integrity' && req.method === 'GET') {
+    try {
+      const [report, checks, { failed }] = await Promise.all([integrityReport(), integrity.checks(watchlist), jobsDetails()]);
+      const { leis, ...shown } = report;
+      sendJson(req, res, 200, { ...shown, checks, statementsFailed: failed.length, running: refreshState().running, last: lastRequest });
+    } catch (err) {
+      console.error('Data integrity failed:', err.message || err);
+      sendJson(req, res, 502, { error: "Couldn't read the stored data." });
+    }
+    return;
+  }
+  // Requests what is missing. Answers once the run has started; GET /api/refresh follows it.
+  if (parsed.pathname === '/api/integrity/request' && req.method === 'POST') {
+    readJsonBody(req, res, async () => {
+      const [{ leis }, codes] = await Promise.all([integrityReport(), prices.enabled() ? codesByLei() : new Map()]);
+      // Checked after the awaits and started in the same tick, so no other run can slip in between.
+      if (refreshState().running) { sendJson(req, res, 409, { error: 'An update is running; try again when it has finished.' }); return; }
+      requestMissing(leis, codes).catch((err) => console.error('Requesting missing data failed:', err.message || err));
+      sendJson(req, res, 202, { started: true });
     });
     return;
   }
@@ -925,10 +950,10 @@ async function refreshFilings(trigger) {
 }
 
 // ADR-034: fills every empty price date; costs nothing when they're all filled. Never throws.
-async function updatePrices(trigger, codes) {
+async function updatePrices(trigger, codes, { fillGaps = false } = {}) {
   if (!prices.enabled() || !codes.size) return;
   try {
-    const run = await prices.update({ codes: [...codes.values()], trigger });
+    const run = await prices.update({ codes: [...codes.values()], trigger, fillGaps });
     if (run && run.calls) console.log(`Prices (${trigger}): ${run.calls} API calls, ${run.saved} closes saved, ${run.backfilled} backfilled, ${run.splits} splits, ${run.errors.length} errors`);
     const fx = await prices.updateFx();
     if (fx.errors.length) console.error(`Exchange rates (${trigger}): ${fx.errors.join('; ')}`);
@@ -938,6 +963,22 @@ async function updatePrices(trigger, codes) {
   } catch (err) {
     console.error('Price update failed:', err.message || err);
   }
+}
+
+// ADR-040. The trigger's name keeps this run from bringing up the splash screen (app.js).
+const integrityReport = async () => integrity.report({ companies: await mcpServer.listCompanies(), codes: prices.enabled() ? await codesByLei() : new Map() });
+let lastRequest = null;
+async function requestMissing(leis, codes) {
+  const out = { started: new Date().toISOString(), filings: null, prices: null };
+  if (leis.length) {
+    await backgroundJobs.refreshAll({ leis, refreshCompany, trigger: integrity.TRIGGER });
+    const { companies, failed, errors } = backgroundJobs.refreshStatus.last;
+    out.filings = { companies, failed, errors };
+  }
+  await updatePrices(integrity.TRIGGER, codes, { fillGaps: true });
+  const p = prices.status.last;
+  if (p && p.trigger === integrity.TRIGGER && p.started >= out.started) out.prices = { saved: p.saved, unavailable: p.unavailable, calls: p.calls, errors: p.errors };
+  lastRequest = { ...out, finished: new Date().toISOString() };
 }
 
 // Watched companies' EODHD codes: Map(lei -> code), companies without a ticker left out. Read on every feed page,
@@ -996,7 +1037,7 @@ async function attachPrices(reports) {
 function refreshState() {
   const p = prices.status.running;
   const running = backgroundJobs.refreshStatus.running
-    || (p && { step: 'prices', started: p.started, companies: p.total, done: p.done, failed: p.errors.length });
+    || (p && { step: 'prices', trigger: p.trigger, started: p.started, companies: p.total, done: p.done, failed: p.errors.length });
   return { ...backgroundJobs.refreshStatus, running, next: refreshSchedule ? refreshSchedule.next : null };
 }
 // The panel polls every 3 seconds; the build log, outdated statements and price coverage change only when a run

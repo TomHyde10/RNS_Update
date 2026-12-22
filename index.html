@@ -47,6 +47,7 @@
           </select>
         </label>
         <button type="button" id="edit-company-open" class="menu-item" data-closes-menu>Edit companies…</button>
+        <button type="button" id="integrity-button" class="menu-item" data-closes-menu>Data integrity…</button>
         <button type="button" id="jobs-button" class="menu-item" data-closes-menu>Background jobs…</button>
         <button type="button" id="debug-button" class="menu-item" data-closes-menu>Diagnostics…</button>
         <button type="button" id="export-csv" class="menu-item">Download filings in this view (CSV)</button>
@@ -73,6 +74,16 @@
       </div>
       <p class="hint">All items returned in this period (matched or not) — for diagnosing a missing report.</p>
       <pre id="debug"></pre>
+    </div>
+  </div>
+
+  <div id="integrity-overlay" class="overlay" hidden>
+    <div class="overlay-card overlay-card-wide" role="dialog" aria-modal="true" aria-labelledby="integrity-title">
+      <div class="overlay-header">
+        <h2 id="integrity-title">Data integrity</h2>
+        <button type="button" id="integrity-close" class="overlay-close" aria-label="Close">&times;</button>
+      </div>
+      <div id="integrity" aria-live="polite"></div>
     </div>
   </div>
 

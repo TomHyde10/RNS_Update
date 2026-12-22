@@ -231,3 +231,64 @@ describe('updateIndex (ADR-038)', () => {
     assert.equal(r.error, 'EODHD returned no closes');
   });
 });
+
+describe('filling gaps in single codes (ADR-040)', () => {
+  const now = new Date('2026-12-22T10:00:00Z');
+  // MRCH lacks two old dates and yesterday; everything else is in.
+  const setup = () => {
+    const store = fakeStore([{ code: 'MRCH', date: '2026-12-18', close: 100 }], weekdays('2021-12-22', '2026-12-21'));
+    const gone = new Set();
+    const lacking = ['2026-11-02', '2026-11-03', '2026-12-21'];
+    store.gaps = async () => [{ code: 'MRCH', currency: 'GBX', missing: lacking.filter((d) => !gone.has(d) && !store.db.closes.some((r) => r.date === d)) }];
+    store.markUnavailable = async (code, dates) => dates.forEach((d) => gone.add(d));
+    return { store, gone };
+  };
+  const api = (answer) => {
+    const asked = [];
+    return { asked, get: async (path, calls) => { calls.n++; asked.push(path); if (path.startsWith('exchange')) return SYMBOLS; if (answer instanceof Error) throw answer; return answer; } };
+  };
+
+  it('asks once per code, saves only the missing dates, and notes old ones EODHD lacks', async () => {
+    const { store, gone } = setup();
+    const { asked, get } = api([{ date: '2026-11-02', close: 98 }, { date: '2026-11-04', close: 55 }]);
+    const run = await update({ codes: ['MRCH'], now, get, store, fillGaps: true });
+    assert.deepEqual(asked, ['exchange-symbol-list/LSE', 'eod/MRCH.LSE?from=2026-11-02&to=2026-12-21']);
+    assert.deepEqual(run.errors, []);
+    assert.deepEqual([run.saved, run.unavailable], [1, 1]);
+    assert.deepEqual([...gone], ['2026-11-03']); // yesterday's close may only be late
+    assert.deepEqual(store.db.closes.map((r) => r.date).sort(), ['2026-11-02', '2026-12-18']);
+  });
+
+  it('notes nothing when the request fails, and the scheduled run leaves gaps alone', async () => {
+    const { store, gone } = setup();
+    const failed = await update({ codes: ['MRCH'], now, get: api(new Error('EODHD eod/MRCH.LSE: HTTP 500')).get, store, fillGaps: true });
+    assert.match(failed.errors[0], /^MRCH: .*HTTP 500/);
+    assert.equal(gone.size, 0);
+    const { asked, get } = api([]);
+    assert.equal((await update({ codes: ['MRCH'], now, get, store })).upToDate, true);
+    assert.deepEqual(asked, []);
+  });
+
+  it('counts every close saved when several codes are filled at once', async () => {
+    const { store } = setup();
+    store.gaps = async () => ['MRCH', 'CPG', 'XYZ'].map((code) => ({ code, currency: 'GBX', missing: ['2026-11-02'] }));
+    const save = store.saveCloses;
+    store.saveCloses = async (rows) => { await new Promise((r) => setTimeout(r, 5)); return save(rows); };
+    const run = await update({ codes: ['MRCH'], now, get: api([{ date: '2026-11-02', close: 98 }]).get, store, fillGaps: true });
+    assert.equal(run.saved, 3);
+  });
+
+  it('takes a 404 as having nothing', async () => {
+    const { store, gone } = setup();
+    const run = await update({ codes: ['MRCH'], now, get: api(new Error('EODHD eod/MRCH.LSE: HTTP 404 Ticker Not Found')).get, store, fillGaps: true });
+    assert.deepEqual([run.errors, gone.size], [[], 2]);
+  });
+
+  it('says in plain words why the feed can\'t be used', async () => {
+    const fail = (message) => prices.check({ now, get: async () => { throw new Error(message); } });
+    await prices.check({ now, get: async (path) => { assert.equal(path, 'eod/VOD.LSE?from=2026-12-15'); return []; } });
+    await assert.rejects(fail('EODHD eod/VOD.LSE: HTTP 401 x'), /rejected the API key/);
+    await assert.rejects(fail('EODHD eod/VOD.LSE: HTTP 402 x'), /call limit/);
+    await assert.rejects(fail('fetch failed'), /fetch failed/);
+  });
+});

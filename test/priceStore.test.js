@@ -14,6 +14,7 @@ const pool = () => require('../lib/db').getPool();
 after(async () => {
   if (skip) return;
   await pool().query("DELETE FROM price_closes WHERE code = $1 OR (code IN ('GBPUSD.FOREX', 'FTAS.INDX') AND date < '2002-01-01')", [CODE]);
+  for (const t of ['price_closes', 'price_codes', 'price_unavailable']) await pool().query(`DELETE FROM ${t} WHERE code LIKE 'ZZGAP%'`);
   await pool().query('DELETE FROM price_splits WHERE code = $1', [CODE]);
   await pool().query("DELETE FROM price_days WHERE date BETWEEN '2001-01-01' AND '2001-01-31'");
   await pool().end();
@@ -47,4 +48,24 @@ it('reads a weekend filing against the next trading day, moved from the close be
 it('reads a code\'s closes as one series, oldest first', { skip }, async () => {
   const s = (await store.series([CODE], '2001-01-09')).get(CODE);
   assert.deepEqual(s, { dates: ['2001-01-09', '2001-01-10', '2001-01-12', '2001-01-16'], closes: [345, 350, 352, 360] });
+});
+
+it('finds the dates single codes lack, from their first close, on days the market traded (ADR-040)', { skip }, async () => {
+  const save = async (code, dates) => {
+    await store.saveCloses(dates.map((date) => ({ code, date, close: 10, currency: 'GBX' })));
+    await store.logCode({ code, from: '2001-01-01', rows: dates.length });
+  };
+  await save('ZZGAPA', ['2001-01-22', '2001-01-23', '2001-01-24', '2001-01-26']); // the 25th was a holiday
+  await save('ZZGAPB', ['2001-01-22', '2001-01-26']);
+  await save('ZZGAPC', ['2001-01-24', '2001-01-26', '2001-01-27']); // listed on the 24th; the 27th is a Saturday
+  await store.saveCloses([{ code: 'ZZGAPD', date: '2001-01-22', close: 1, currency: '' }]); // history never fetched: left out
+  const codes = ['ZZGAPA', 'ZZGAPB', 'ZZGAPC', 'ZZGAPD'];
+  const read = async () => (await store.gaps(codes, '2001-01-01', '2001-01-31')).map((r) => [r.code, r.first, r.expected, r.stored, r.unavailable, r.missing, r.currency]);
+  assert.deepEqual(await read(), [
+    ['ZZGAPA', '2001-01-22', 4, 4, 0, [], 'GBX'],
+    ['ZZGAPB', '2001-01-22', 4, 2, 0, ['2001-01-23', '2001-01-24'], 'GBX'],
+    ['ZZGAPC', '2001-01-24', 2, 2, 0, [], 'GBX'],
+  ]);
+  await store.markUnavailable('ZZGAPB', ['2001-01-23']);
+  assert.deepEqual((await read())[1], ['ZZGAPB', '2001-01-22', 4, 2, 1, ['2001-01-24'], 'GBX']);
 });

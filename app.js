@@ -2340,6 +2340,121 @@ function renderJobs(data) {
   el.innerHTML = parts.join('');
 }
 
+// Data integrity (ADR-040): live checks, how complete the stored data is, and a button that requests what is missing.
+const REQUEST_TRIGGER = 'missing data'; // lib/integrity.js: this run doesn't bring up the splash screen
+const listNames = (names) => escapeHtml(names.slice(0, 10).join(', ')) + (names.length > 10 ? ` and ${names.length - 10} more` : '');
+function integrityRow(label, ok, text, bad = 'Problem') {
+  const word = ok === null ? 'Off' : ok ? 'OK' : bad;
+  return `<div class="integrity-row"><dt>${label}</dt><dd><strong class="${ok === false ? 'integrity-bad' : ''}">${word}</strong> ${text}</dd></div>`;
+}
+function reachRow(label, check, ready, off = '') {
+  if (!check) return integrityRow(label, null, off);
+  return integrityRow(label, check.ok, check.ok ? `Answered in ${(check.ms / 1000).toFixed(1)} s. ${ready}` : `Can't be used now: ${escapeHtml(check.error)}`);
+}
+function requestProgress(r) {
+  return `<p>${r.step === 'prices' ? `Requesting prices: ${r.done} of ${r.companies} requests` : `Refreshing filings: ${r.done} of ${r.companies} companies`}</p>
+    <progress class="jobs-progress" max="${Math.max(1, r.companies)}" value="${r.done}" aria-label="Requests done"></progress>`;
+}
+function lastRequestText(last) {
+  if (!last) return '';
+  const f = last.filings;
+  const p = last.prices;
+  const errors = [...Object.keys((f && f.errors) || {}), ...((p && p.errors) || [])];
+  return `<p><strong>Last request:</strong> ${escapeHtml(jobTime(last.started))}${f ? ` · filings refreshed for ${f.companies - f.failed} of ${companiesCount(f.companies)}` : ''}${
+    p ? ` · ${p.saved.toLocaleString()} close${p.saved === 1 ? '' : 's'} saved · ${p.unavailable.toLocaleString()} not available · ${p.calls} API call${p.calls === 1 ? '' : 's'}` : ''}</p>${
+    errors.length ? `<ul class="jobs-failed">${errors.map((e) => `<li><span class="jobs-error">${escapeHtml(e)}</span></li>`).join('')}</ul>` : ''}`;
+}
+function renderIntegrity({ checks, filings, prices, statementsFailed, running, last }) {
+  const rows = [
+    reachRow('FCA filings', checks.fca, filings.refreshed ? `Last refreshed ${escapeHtml(jobTime(filings.refreshed))}.` : ''),
+    reachRow('Price feed', checks.prices, '', 'Needs EODHD_API_KEY and the database.'),
+    integrityRow('Filings stored', !filings.missing.length, `${filings.companies - filings.missing.length} of ${companiesCount(filings.companies)} up to date`, 'Incomplete'),
+  ];
+  if (prices) {
+    rows.push(integrityRow('Prices stored', !(prices.missing || prices.unfetched.length || prices.notListed.length || prices.noTicker.length), prices.pct === null ? 'None yet'
+      : `<span class="integrity-pct">${prices.pct}%</span> of historical dates: ${prices.stored.toLocaleString()} of ${prices.expected.toLocaleString()} closes since ${escapeHtml(shortDate(prices.from))}`, 'Incomplete'));
+  }
+  rows.push(integrityRow('Statement builds', !statementsFailed, statementsFailed ? `${statementsFailed} failed: see Background jobs` : 'None failed'));
+  const parts = [`<dl class="integrity-list">${rows.join('')}</dl>`, '<h3>Missing data</h3>'];
+  if (prices && prices.missing) parts.push(`<p>${prices.missing.toLocaleString()} closes are missing, across ${companiesCount(prices.gaps.length)}.</p>`);
+  if (prices && prices.unfetched.length) parts.push(`<p>Price history not fetched yet: ${listNames(prices.unfetched)}</p>`);
+  if (filings.missing.length) {
+    parts.push(`<p>Filings to refresh:</p><ul class="jobs-failed">${filings.missing.slice(0, 10).map((c) => `<li>${escapeHtml(c.name)}: ${escapeHtml(c.reason)}</li>`).join('')}${
+      filings.missing.length > 10 ? `<li>and ${filings.missing.length - 10} more</li>` : ''}</ul>`);
+  }
+  const needed = filings.missing.length || (prices && prices.calls);
+  if (running) {
+    parts.push(`<div id="integrity-progress">${requestProgress(running)}</div>`);
+  } else if (needed) {
+    const cost = [filings.missing.length && `filings for ${companiesCount(filings.missing.length)}`, prices && prices.calls && `about ${prices.calls.toLocaleString()} EODHD calls`].filter(Boolean).join(' and ');
+    parts.push(`<p class="jobs-controls"><button type="button" id="integrity-request">Request missing data</button> <span class="hint">Uses ${cost}</span></p>`);
+  } else {
+    parts.push('<p>Nothing to request.</p>');
+  }
+  parts.push(lastRequestText(last));
+  if (prices) {
+    if (prices.gaps.length) {
+      parts.push(`<h3>Most gaps in prices</h3><table class="integrity-gaps"><thead><tr><th scope="col">Company</th><th scope="col">Missing</th><th scope="col">Between</th></tr></thead><tbody>${
+        prices.gaps.slice(0, 10).map((g) => `<tr><td>${escapeHtml(g.name)}</td><td>${g.missing.toLocaleString()}</td><td>${escapeHtml(g.from === g.to ? shortDate(g.from) : `${shortDate(g.from)} and ${shortDate(g.to)}`)}</td></tr>`).join('')}</tbody></table>`);
+    }
+    const cant = [
+      prices.unavailable && `<li>${prices.unavailable.toLocaleString()} closes EODHD doesn't have, such as days a share was suspended. They count against the percentage.</li>`,
+      prices.noData.length && `<li>No prices on EODHD: ${listNames(prices.noData)}</li>`,
+      prices.notListed.length && `<li>Not on EODHD's London list (check the ticker): ${listNames(prices.notListed)}</li>`,
+      prices.noTicker.length && `<li>No ticker, so no prices: ${listNames(prices.noTicker)}</li>`,
+    ].filter(Boolean);
+    if (cant.length) parts.push(`<h3>Can't be requested</h3><ul class="jobs-failed">${cant.join('')}</ul>`);
+  }
+  document.getElementById('integrity').innerHTML = parts.join('');
+}
+
+// While an update runs, its progress is read from /api/refresh; the full report is read again when it ends.
+const integrityOpen = () => !document.getElementById('integrity-overlay').hidden;
+let integrityRun = 0; // a reopened window drops the older loop
+async function loadIntegrity() {
+  const run = ++integrityRun;
+  const el = document.getElementById('integrity');
+  const current = () => run === integrityRun && integrityOpen();
+  try {
+    for (;;) {
+      const { ok, data } = await parseJsonResponse(await fetch('/api/integrity'));
+      if (!ok) throw new Error(data.error || "Couldn't load the data checks.");
+      if (!current()) return;
+      renderIntegrity(data);
+      if (!data.running) return;
+      for (let r = data.running; r;) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        if (!current()) return;
+        const state = await getRefreshState();
+        r = state && state.running;
+        if (r) el.querySelector('#integrity-progress').innerHTML = requestProgress(r);
+      }
+      reloadCurrent(); // the page behind shows what was saved
+    }
+  } catch (err) {
+    if (current()) el.innerHTML = `<p class="error">${escapeHtml(err.message || String(err))}</p>`;
+  }
+}
+document.getElementById('integrity-button').addEventListener('click', () => {
+  document.getElementById('integrity-overlay').hidden = false;
+  document.getElementById('integrity').innerHTML = '<p>Checking…</p>';
+  loadIntegrity();
+});
+document.getElementById('integrity-close').addEventListener('click', () => { document.getElementById('integrity-overlay').hidden = true; });
+document.getElementById('integrity').addEventListener('click', async (e) => {
+  const button = e.target.closest('#integrity-request');
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const res = await fetch('/api/integrity/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const { ok, data } = await parseJsonResponse(res);
+    if (!ok) throw new Error(data.error || "Couldn't request the missing data.");
+  } catch (err) {
+    window.alert(err.message || String(err));
+  }
+  loadIntegrity();
+});
+
 // One request at a time (a slow server doesn't pile up polls); the panel is redrawn only when something changed,
 // or always after a button (`force`), which re-enables it.
 let jobsLoading = false;
@@ -3059,7 +3174,7 @@ async function waitForRefresh() {
   for (;;) {
     const state = await getRefreshState();
     const r = state && state.running;
-    if (!r) { splash.hidden = true; return; }
+    if (!r || r.trigger === REQUEST_TRIGGER) { splash.hidden = true; return; }
     const bar = document.getElementById('refresh-splash-bar');
     bar.max = Math.max(1, r.companies);
     bar.value = r.done;
@@ -3076,7 +3191,7 @@ let waitingForRefresh = false;
 setInterval(async () => {
   if (waitingForRefresh) return;
   const state = await getRefreshState();
-  if (!state || !state.running) return;
+  if (!state || !state.running || state.running.trigger === REQUEST_TRIGGER) return;
   waitingForRefresh = true;
   try { await waitForRefresh(); reloadCurrent(); } finally { waitingForRefresh = false; }
 }, 30000);

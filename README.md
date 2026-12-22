@@ -187,6 +187,12 @@ your watchlist (never removed).
 **Settings**
 
 - **Theme**: Auto, Light or Dark.
+- **Data integrity** (ADR-040): whether the FCA and EODHD answer now (checked at most once a minute; EODHD costs 1 call),
+  how many companies' filings are up to date, and the share of historical dates with a close. A company's dates run
+  from its first stored close (at most 5 years back), on days the market traded. **Request missing data** refreshes the
+  filings that need it and asks EODHD once per company with a gap, up to 2,000 calls. Dates EODHD has no close for (a
+  suspended share) are noted and not asked for again, but still count against the percentage. Exchange rates and the
+  FTSE All-Share aren't covered.
 - **Download filings in this view (CSV)**: company, ticker, title, type,
   date, link.
 - **Background jobs**: the FCA filing refresh (companies
@@ -885,6 +891,7 @@ the real test" caveat as elsewhere in this document applies.
 index.html, style.css, app.js   Frontend: Companies, Filings, Indices and company pages (localStorage-backed unless the shared features below are enabled)
 chart.js                        The share price and index chart (no library)
 archivo.woff2                   The page font, served by the app (SIL OFL, archivo-LICENSE.txt)
+lib/integrity.js                Data integrity report: live checks, stored and missing data
 lib/fetchReports.js             NSM search call + filtering + caching logic
 lib/viewToken.js                AES-256-GCM view tokens for the RSS feed link (and older shared links)
 lib/buildFeed.js                Builds the RSS 2.0 XML for /api/feed

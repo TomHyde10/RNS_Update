@@ -16,3 +16,4 @@
 - `as-written-statements.md` — statements as printed, ESEF builder + Claude (ADR-024), 2026-12-21
 - `mcp-add-company.md` — find/add watchlist companies over MCP (ADR-025), 2026-12-21
 - [ui-redesign](ui-redesign.md) — 26 browser tests, phone and dark checks (ADR-038)
+- [data-integrity](data-integrity.md) — gap SQL, refill, browser (ADR-040)

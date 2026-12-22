@@ -453,6 +453,44 @@ describe('frontend (browser)', () => {
     }
   });
 
+  it('ADR-040: Data integrity shows what is missing and requests it, without the splash', async () => {
+    let running = null;
+    let posted = 0;
+    const report = () => ({
+      checks: { fca: { ok: true, ms: 420, at: '2026-12-22T10:00:00Z' }, prices: { ok: false, ms: 90, error: 'EODHD rejected the API key (HTTP 401).' } },
+      filings: { companies: 367, refreshed: '2026-12-22T07:16:00Z', missing: posted ? [] : [{ lei: 'X', name: 'TESCO <b>PLC</b>', reason: 'last refresh failed' }] },
+      prices: { from: '2021-12-22', to: '2026-12-21', pct: posted ? 99.9 : 98.2, stored: 440000, expected: 448000, unavailable: 210, missing: posted ? 0 : 7790,
+        gaps: posted ? [] : [{ name: 'AEP Plantations', code: 'AEP', missing: 7790, from: '2024-03-01', to: '2026-12-21' }], unfetched: [], notListed: ['Pacific Assets'], noData: [], noTicker: [], calls: posted ? 0 : 2 },
+      statementsFailed: 3, running, last: posted && !running ? { started: '2026-12-22T10:00:00Z', filings: { companies: 1, failed: 0, errors: {} }, prices: { saved: 7580, unavailable: 210, calls: 2, errors: [] } } : null,
+    });
+    await page.route('**/api/integrity', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(report()) }));
+    await page.route('**/api/integrity/request', (route) => {
+      posted++;
+      running = { step: 'prices', trigger: 'missing data', companies: 2, done: 1, failed: 0 };
+      route.fulfill({ status: 202, contentType: 'application/json', body: '{"started":true}' });
+    });
+    await page.route('**/api/refresh', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ running, last: null, next: null }) }));
+    try {
+      await page.goto(`${BASE}/`);
+      await page.click('#settings-button');
+      await page.click('#integrity-button');
+      await page.waitForSelector('#integrity-request');
+      const text = await page.textContent('#integrity');
+      for (const part of [/FCA filings\s*OK/, /Price feed\s*Problem.*rejected the API key/, /366 of 367 companies/, /98\.2% of historical dates/, /TESCO <b>PLC<\/b>: last refresh failed/, /AEP Plantations/, /about 2 EODHD calls/, /Pacific Assets/]) assert.match(text, part);
+      await page.click('#integrity-request');
+      await page.waitForSelector('#integrity progress');
+      assert.match(await page.textContent('#integrity'), /Requesting prices: 1 of 2 requests/);
+      assert.equal(await page.isHidden('#refresh-splash'), true);
+      running = null;
+      await page.waitForFunction(() => /Nothing to request/.test(document.getElementById('integrity').textContent));
+      assert.match(await page.textContent('#integrity'), /7,580 closes saved · 210 not available/);
+      assert.equal(posted, 1);
+    } finally {
+      for (const u of ['**/api/integrity', '**/api/integrity/request', '**/api/refresh']) await page.unroute(u);
+      await page.keyboard.press('Escape');
+    }
+  });
+
   it('ADR-031: covers the site with a splash screen while the FCA refresh runs, then loads', async () => {
     let running = { trigger: 'startup', started: '2026-12-22T07:15:00Z', companies: 300, done: 120, failed: 2 };
     await page.route('**/api/refresh', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ running, last: null, next: null }) }));

@@ -22,3 +22,4 @@ ADR-006 (2026-12-19): `nsm_cache` is read once per company after a restart, then
 - `figures-overwrite.md` — history purge on startup (ADR-015), 2026-12-20
 - `as-written-statements.md` — statements as printed, ESEF builder + Claude (ADR-024), 2026-12-21
 - `build-log.md` — persistent build log + MCP get_build_log (ADR-029), 2026-12-21
+- [data-integrity](data-integrity.md) — price_unavailable table (ADR-040)

@@ -43,3 +43,4 @@
 - [sectors-factors](sectors-factors.md) — GICS sectors, builder v3 per-share amounts, FX, factor ranks, Screen, get_factors; continuing EPS (ADR-037)
 - [audit-fixes](audit-fixes.md) — whole-repo audit: digest/push cursor, minus negatives (cut back after the corpus run), refresh delta, save ordering, lean-up
 - [ui-redesign](ui-redesign.md) — new pages, chart, betas, shortlist (ADR-038)
+- [data-integrity](data-integrity.md) — the Data integrity window (ADR-040)
