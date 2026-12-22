@@ -58,6 +58,27 @@ if (!TEST_DATABASE_URL) {
       assert.deepEqual([...urls].sort(), [URL1, 'https://data.fca.org.uk/artefacts/v1.zip', 'https://data.fca.org.uk/artefacts/v2.zip'].sort());
     });
 
+    it('grades rows across companies, with failed builds as grade 3 (ADR-045)', async () => {
+      const { handleMessage } = require('../lib/mcpServer');
+      const callTool = async (name, args) => (await handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })).result.structuredContent;
+      const log = require('../lib/buildLogStore');
+      const failedUrl = 'https://data.fca.org.uk/artefacts/failed.zip';
+      await store.saveStatements(LEI, { ...row(1), filing_url: 'https://data.fca.org.uk/artefacts/v6.zip', source: 'esef', builder_version: 6, warnings: ['Income statement: looks incomplete (only 1 line); check it against the report.'] });
+      await log.listLog({ leis: [LEI] }); // makes the table
+      await pool.query("INSERT INTO build_log (lei, filing_url, kind, status, error) VALUES ($1, $2, 'annual', 'failed', 'too large')", [LEI, failedUrl]);
+      try {
+        const all = await callTool('get_statement_grades', { leis: [LEI] });
+        // One Claude row (income only), two from old readers, the v6 one and the failure.
+        assert.deepEqual(all.counts, { 1: 1, 2: 1, 3: 7, ungraded: 6 });
+        assert.deepEqual(all.reasons, { 'not read': 7, incomplete: 1 });
+        const two = await callTool('get_statement_grades', { leis: [LEI], grade: 2 });
+        assert.deepEqual(two.statements.map((s) => [s.statement, s.reasons]), [['income', ['incomplete']]]);
+        assert.ok(all.statements.some((s) => s.filing_url === failedUrl && s.statement === 'all three' && s.details[0] === 'too large'));
+      } finally {
+        await pool.query('DELETE FROM build_log WHERE lei = $1', [LEI]);
+      }
+    });
+
     it('returns nothing for no LEIs', async () => {
       assert.deepEqual(await store.listStatements([]), []);
     });

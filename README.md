@@ -693,6 +693,9 @@ watchlist and report data directly. Tools:
   reports since April 2020 and which still need statements (see
   [Statements as written](#statements-as-written)).
 - `get_statements` - saved statements, by `leis` or `tickers` (one is needed).
+- `get_statement_grades` - how far to trust each saved statement, across all
+  companies or by `leis` / `tickers`: counts by grade and reason, and what
+  needs checking (see [Statements as written](#statements-as-written)).
 - `get_build_log` - what the server's statement builds couldn't complete,
   by company: `failed` (an ESEF filing it couldn't read, with the error),
   `needs_claude` (PDF annual reports and half-years) and `plan_failed`
@@ -763,6 +766,15 @@ saving needs `MCP_ALLOW_WRITES=1` like key figures.
   the calculation linkbase marks totals and what they add up. Reports that are
   converted PDFs (positioned text instead of tables, e.g. Tesco 2022 and 2023)
   are read by grouping text on each page by its printed line.
+  A statement with under 8 lines, or without its key totals, gets a "looks
+  incomplete" warning (ADR-044): check it against the report.
+- **Grades** (ADR-045): each statement is 1 (passed every automatic check), 2
+  (needs checking) or 3 (couldn't be read), shown beside its title and by
+  `get_statement_grades`. The checks: complete, adds up, balances, signs agree
+  with the tags and with the next report, sizes agree with the next report, no
+  year split over two columns, no footnotes read as lines. 1 means nothing
+  disagreed, not that it is right. Rows from a reader before v6 are ungraded
+  until rebuilt. The factors use every grade.
 - **Everything else** (PDF annual reports before ESEF, half-years): Claude
   reads the document with `get_document` and sends the statements with
   `save_statements`: title, columns, and lines in printed order, each a

@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
-const { readZip, buildStatements, isEsefUrl } = require('../lib/esef');
+const { readZip, parseLinks, findRole, buildStatements, isEsefUrl } = require('../lib/esef');
+const { missingParts } = require('../lib/reportedStatements');
 
 const fixture = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'fixtures', 'tesco-2025-esef.json.gz'))));
 const built = buildStatements(fixture.report, fixture);
@@ -176,7 +177,7 @@ ${row(4, `Profit for the year${gap}<ix:nonFraction name="ifrs-full:Comprehensive
   it('reads the income statement, its sums adding up', () => {
     const b = buildStatements(report, incomeLinks);
     income = b.statements.income;
-    assert.deepEqual(b.warnings.filter((w) => w.startsWith('Income')), []);
+    assert.deepEqual(b.warnings.filter((w) => w.startsWith('Income') && !/looks incomplete/.test(w)), []);
   });
 
   it('reads a private-use glyph as the letters that make a word the filing uses', () => {
@@ -317,11 +318,91 @@ ${box('Continuing operations')}${box(fact('ProfitLoss', 'c1', '40.0'))}${box('Pr
     assert.deepEqual(lines.filter((l) => l.kind !== 'heading').map((l) => [l.label, l.values]), [
       ['Revenue', [100, 90]], ['Cost of sales', [-60, -54]], ['Gross profit', [40, 36]], ['Profit for the year', [40, 36]],
     ]);
-    assert.deepEqual(b.warnings.filter((w) => w.startsWith('Income')), []);
+    assert.deepEqual(b.warnings.filter((w) => w.startsWith('Income') && !/looks incomplete/.test(w)), []);
   });
 
   it('keeps a heading written before a number that came ahead of its label', () => {
     assert.ok(b.statements.income.lines.some((l) => l.kind === 'heading' && l.label === 'Continuing operations'));
+  });
+});
+
+// Henry Boot FY2022: every table cell is a clip box, its text placed from the box's corner; read by v4 as 3 lines a
+// statement, with no warning (test/fixtures/henry-boot-2022-esef-pages.json.gz).
+describe('lib/esef.js buildStatements (text in clip boxes, Henry Boot FY2022)', () => {
+  const pages = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'fixtures', 'henry-boot-2022-esef-pages.json.gz'))));
+
+  it('reads each row whole, with its label', () => {
+    const b = buildStatements(pages.report, pages);
+    const values = (key, label) => b.statements[key].lines.find((l) => l.label === label)?.values;
+    assert.deepEqual(b.warnings, ['Balance sheet: 1 footnote read as lines, e.g. "The Parent Company made a profit for the year of £".']);
+    assert.deepEqual(values('income', 'Administrative expenses'), [-36143, -32174]);
+    assert.deepEqual(values('income', 'Profit before tax'), [45595, 35142]);
+    assert.deepEqual(values('balance', 'Inventories').slice(2), [291778, 235296, 0, 0]);
+    assert.deepEqual(values('balance', 'Net assets').slice(2), [394289, 355286, 122095, 101983]);
+    assert.deepEqual(values('cashflow', 'Purchase of property, plant and equipment'), [-971, -861, -205, -280]);
+  });
+});
+
+// Xaar FY2025: each statement's role is split over several presentation links, and only a note (earnings per share) is in
+// tables (test/fixtures/xaar-2025-esef.json.gz). v4 read no balance sheet and 7 lines of the cash flow.
+describe('lib/esef.js buildStatements (roles split over links, Xaar FY2025)', () => {
+  const report = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'fixtures', 'xaar-2025-esef.json.gz'))));
+
+  it('reads all three statements whole, not the note', () => {
+    const b = buildStatements(report.report, report);
+    const values = (key, label) => b.statements[key].lines.find((l) => l.label === label)?.values;
+    assert.deepEqual(b.warnings, []);
+    assert.deepEqual(values('income', 'Revenue'), [60055, 0, 60055, 53754, 0, 53754]);
+    assert.deepEqual(values('balance', 'Net assets'), [56279, 59936, 69422]);
+    assert.deepEqual(values('balance', 'Inventories'), [26559, 27236, 31035]);
+    assert.deepEqual(values('cashflow', 'Net cash inflow from operating activities'), [1777, 6598]);
+    assert.deepEqual(values('cashflow', 'Net cash outflow from financing activities'), [-2713, -4289]);
+  });
+});
+
+describe('lib/esef.js findRole', () => {
+  const link = (role, concepts) => ({ role: `http://x.com/role/${role}`, concepts: new Set(concepts), arcs: [] });
+  const abc = ['a:A', 'a:B', 'a:C', 'a:D'];
+
+  it('knows the names filers use, with or without punctuation', () => {
+    for (const name of ['Pnl', 'ProfitLoss', 'esef_role-000001-consolidated-income-statement-371', 'ias_1_role-310000']) {
+      assert.ok(findRole([link('Notes', abc), link(name, abc)], 'income')?.role.endsWith(name), name);
+    }
+    assert.ok(findRole([link('esef_role-000003-consolidated-balance-sheet-789', abc)], 'balance'));
+    assert.ok(findRole([link('esef_role-000005-consolidated-statement-of-cash-flows-758', abc)], 'cashflow'));
+  });
+
+  it('takes the income statement over comprehensive income', () => {
+    assert.match(findRole([link('StatementOfComprehensiveIncome', abc), link('ProfitLoss', abc)], 'income').role, /ProfitLoss$/);
+  });
+
+  it('finds a statement filed under another name by the total only it has', () => {
+    const links = [link('StatementofcomprehensiveincomeOCI', [...abc, 'ifrs-full:Assets']), link('Notes', abc)];
+    assert.equal(findRole(links, 'balance'), links[0]);
+    assert.equal(findRole(links, 'cashflow'), null);
+  });
+
+  it('joins links of one role', () => {
+    const xml = (c) => `<link:presentationLink xlink:role="r"><link:loc xlink:label="p" xlink:href="s.xsd#a_P"/><link:loc xlink:label="c" xlink:href="s.xsd#a_${c}"/><link:presentationArc xlink:from="p" xlink:to="c" order="1"/></link:presentationLink>`;
+    const links = parseLinks([xml('X') + xml('Y')], 'presentationLink');
+    assert.equal(links.length, 1);
+    assert.deepEqual([[...links[0].concepts], links[0].arcs.map((a) => a.to)], [['a:P', 'a:X', 'a:Y'], ['a:X', 'a:Y']]);
+  });
+});
+
+describe('lib/reportedStatements.js missingParts', () => {
+  const st = (n, ...tags) => ({ lines: [{ kind: 'heading', label: 'H' }, ...Array.from({ length: n }, (_, i) => ({ kind: 'line', concept: tags[i] || 'x:Other' }))] });
+
+  it('says what a cut-off statement lacks', () => {
+    assert.equal(missingParts('balance', st(3)), 'only 3 lines, no equity or net assets, no assets total');
+    assert.equal(missingParts('income', st(12, 'ifrs-full:ProfitLossBeforeTax')), 'no profit for the year');
+    assert.equal(missingParts('cashflow', st(20, 'ifrs-full:CashFlowsFromUsedInOperatingActivities')), 'no investing total, no financing total');
+  });
+
+  it('accepts whole statements, and a cash flow with no financing total (banks)', () => {
+    assert.equal(missingParts('income', st(8, 'ifrs-full:ProfitLoss', 'ifrs-full:IncomeTaxExpenseContinuingOperations')), '');
+    assert.equal(missingParts('balance', st(12, 'ifrs-full:NetAssetsLiabilities')), '');
+    assert.equal(missingParts('cashflow', st(15, 'ifrs-full:CashFlowsFromUsedInOperatingActivities', 'ifrs-full:CashFlowsFromUsedInInvestingActivities')), '');
   });
 });
 

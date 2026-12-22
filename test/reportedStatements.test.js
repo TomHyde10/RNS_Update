@@ -1,7 +1,7 @@
 // Claude's transcriptions and the subtotal check (ADR-024).
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { validateStatements, checkSums, checkSizes } = require('../lib/reportedStatements');
+const { validateStatements, checkSums, checkSizes, checkContent, gradeStatements } = require('../lib/reportedStatements');
 
 const col = [{ label: '26 weeks to 31 Aug 2025', period_end: '2025-08-31' }, { label: '26 weeks to 31 Aug 2024', period_end: '2024-08-31' }];
 const statement = (lines) => ({ title: 'Group income statement', columns: col, lines });
@@ -63,10 +63,16 @@ describe('checkSizes', () => {
 
   it('warns on both reports for a dropped decimal point (HSW revenue, IPO EPS) and a wrong scale (Eurowag)', () => {
     const [newer, older] = warned([report('H', '2025-12-31', 1e6, 'ifrs-full:Revenue', [93.8, 92]), report('H', '2024-12-31', 1e6, 'ifrs-full:Revenue', [920, 933])]);
-    assert.deepEqual(older, ['Check the size: "Line" for 2024-12-31 is 10 times the figure in the report to 2025-12-31.']);
-    assert.deepEqual(newer, ['Check the size: "Line" for 2024-12-31 is 1/10 of the figure in the report to 2024-12-31.']);
+    assert.deepEqual(older, ['Income statement: check the size: "Line" for 2024-12-31 is 10 times the figure in the report to 2025-12-31.']);
+    assert.deepEqual(newer, ['Income statement: check the size: "Line" for 2024-12-31 is 1/10 of the figure in the report to 2024-12-31.']);
     assert.match(warned([report('I', '2025-12-31', 1e6, 'ifrs-full:BasicEarningsLossPerShare', [724, -1997]), report('I', '2024-12-31', 1e6, 'ifrs-full:BasicEarningsLossPerShare', [-19.97, -16.53])])[0][0], /is 100 times/);
     assert.match(warned([report('E', '2022-12-31', 1e3, 'ifrs-full:Revenue', [2368307, 1646102]), report('E', '2021-12-31', 1, 'ifrs-full:Revenue', [1646102, 1373567])])[0][0], /is 1,000 times/);
+  });
+
+  it('warns on a result with the other sign next year (Hiscox 2020), not on a cost, whose sign is a matter of layout', () => {
+    const pair = (concept) => warned([report('H', '2021-12-31', 1e6, concept, [190.8, -268.5]), report('H', '2020-12-31', 1e6, concept, [268.5, 53.1])]);
+    assert.deepEqual(pair('ifrs-full:ProfitLossBeforeTax')[1], ['Income statement: "Line" for 2020-12-31 has the opposite sign in the report to 2021-12-31; check for a lost minus.']);
+    assert.deepEqual(pair('ifrs-full:CostOfSales').flat(), []);
   });
 
   it('says nothing for equal figures, restatements, other companies, or a change from pounds to pence', () => {
@@ -77,5 +83,48 @@ describe('checkSizes', () => {
     assert.deepEqual(pair(92, 920, 1e6, 1e6, 'B'), []);
     const eps = (end, values, amounts) => report('F', end, 1e3, 'ifrs-full:DilutedEarningsLossPerShare', values, { per_share: { currency: 'GBP', values: amounts } });
     assert.deepEqual(warned([eps('2025-12-31', [21, 23], [0.21, 0.23]), eps('2024-12-31', [0.23, 0.2], [0.23, 0.2])]).flat(), []);
+  });
+});
+
+// ADR-045.
+describe('checkContent', () => {
+  const sheet = (...lines) => ({ columns: [{ label: 'At 2025-12-31' }], lines: lines.map(([label, v, concept]) => ({ label, kind: 'line', values: [v], concept: concept && `ifrs-full:${concept}` })) });
+
+  it('wants the sheet to balance, whichever way it is laid out', () => {
+    assert.deepEqual(checkContent('balance', sheet(['A', 100, 'Assets'], ['B', 100, 'EquityAndLiabilities'])), []);
+    assert.deepEqual(checkContent('balance', sheet(['A', 100, 'Assets'], ['L', -60, 'Liabilities'], ['E', 40, 'Equity'])), []);
+    assert.deepEqual(checkContent('balance', sheet(['N', 40, 'NetAssetsLiabilities'], ['E', 40, 'Equity'])), []);
+    assert.deepEqual(checkContent('balance', sheet(['A', 100, 'Assets'])), [], 'nothing to compare');
+    assert.deepEqual(checkContent('balance', sheet(['A', 100, 'Assets'], ['B', 90, 'EquityAndLiabilities'])), ['doesn\'t balance in "At 2025-12-31" (out by 10).']);
+  });
+
+  it('spots one year split over two columns, but not a breakdown or a balance sheet date', () => {
+    const cols = (...cs) => checkContent('cashflow', { lines: [], columns: cs.map(([label, period_start]) => ({ label, period_start, period_end: '2023-12-31' })) });
+    assert.deepEqual(cols(['24 months to 2023-12-31', '2022-01-01'], ['12 months to 2023-12-31', '2023-01-01']), ['the period to 2023-12-31 is split over two columns.']);
+    assert.deepEqual(cols(['12 months to 2023-12-31', '2023-01-01'], ['12 months to 2023-12-31 · Adjusting items', '2023-01-01'], ['At 2023-12-31', null]), []);
+  });
+
+  it('spots footnotes read as lines, and leaves real lines alone', () => {
+    const found = (label) => checkContent('cashflow', sheet([label, 5])).length;
+    for (const l of ['Includes £', 'The loss before tax for non-benchmark items of US$', '2. Interest paid includes the interest element of lease payments of £', '** Included within cash and cash equivalents are cash balances', 'The notes on pages 115 to 153 form part of these']) assert.equal(found(l), 1, l);
+    for (const l of ['* Lease liabilities', 'Basic earnings per $', 'Revenue..............', 'Purchase of shares (£m)', 'Proceeds from the issue of notes', 'Tax on items included in equity']) assert.equal(found(l), 0, l);
+  });
+});
+
+describe('gradeStatements', () => {
+  const row = (extra) => ({ source: 'esef', builder_version: 6, statements: { income: {}, balance: {} }, warnings: [], ...extra });
+  const grades = (r) => Object.values(gradeStatements(r)).map((g) => g.grade);
+
+  it('grades each statement on its own warnings; one that is missing is 3', () => {
+    const g = gradeStatements(row({ warnings: ['Balance sheet: line 3 "Total" is 5 in "x" but its sum_of less minus lines comes to 4.', 'Balance sheet: something new.', 'Cash flow statement: no presentation role found in the filing.'] }));
+    assert.deepEqual([g.income.grade, g.balance.grade, g.cashflow.grade], [1, 2, 3]);
+    assert.deepEqual(g.balance.reasons, ['sums', 'other'], 'a warning of no known kind still counts');
+    assert.deepEqual(g.cashflow.details, ['Cash flow statement: no presentation role found in the filing.']);
+  });
+
+  it('ignores untagged parts of a total, and leaves rows from an older reader ungraded', () => {
+    assert.equal(grades(row({ warnings: ['Income statement: "Total" adds up 5 tagged items but only 4 are printed lines.'] }))[0], 1);
+    assert.deepEqual(grades(row({ builder_version: 5 })), [null, null, null]);
+    assert.equal(grades(row({ source: 'claude', builder_version: null }))[0], 1);
   });
 });

@@ -229,6 +229,8 @@ details.about summary { color: var(--muted); cursor: pointer; min-height: 28px; 
 .five th:not(:first-child) { padding-right: 72px; }
 .stmt-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
 .stmt-bar a { color: var(--claret); font-weight: 600; }
+.st-grade { margin-left: 8px; color: var(--muted); font-size: 13px; font-weight: 400; }
+.st-check { color: var(--claret); font-weight: 600; }
 .stmt-warnings { color: var(--muted); font-size: 13px; padding-left: 1.2rem; }
 details.st { border-bottom: 1px solid var(--rule); }
 details.st summary { cursor: pointer; padding: 14px 0; font-size: 16px; font-weight: 600; }

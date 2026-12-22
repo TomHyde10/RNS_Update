@@ -46,8 +46,12 @@ Remove the tag once the user confirms or corrects each one.
 ## ESEF accuracy fixes (2026-12-22, ADR-039)
 - [x] Size check between a company's reports; reader v4 (decimal points, split brackets, fullest table, no changes in equity)
 - [x] Tests: 270 pass with the database, 2 skipped
-- [ ] Run `node scripts/esef-answers.js` and `esef-eval.js --compare` on the real filings (the FCA was out of reach)
-- [ ] Review and merge `esef-accuracy-fixes`, deploy, then Rebuild with v4
+- [x] v4 run on the real filings: 7 of 9 right (HSX, DIA wrong)
+- [x] Reader v6 (ADR-044): split roles, more role names, clip boxes, "looks incomplete" warning; 8 of 9 right (HSX wrong)
+- [x] Grades 1-3 per statement (ADR-045): on the page and in MCP `get_statement_grades`
+- [ ] Merge, deploy, then rebuild with v6 (live v5 is a different, smaller change)
+- [ ] After the rebuild: run `get_statement_grades`, then decide on the LLM route for grades 2 and 3 (`save_statements` refuses ESEF links, `get_document` returns the reader's own output for them, factors read only ESEF rows)
+- [ ] Next: the 60 MB zip limit (37 filings), rows split by a hair's difference in baseline (SThree, Unite, GPE), footnotes read as lines, HSX's hidden tags
 
 ## UI redesign (2026-12-22)
 - [x] Mockup reviewed over several rounds; spec: `specs/2026-12-22-ui-redesign-design.md`
