@@ -91,6 +91,7 @@ const STATIC_FILES = {
   '/index.html': { file: 'index.html', type: 'text/html' },
   '/style.css': { file: 'style.css', type: 'text/css' },
   '/app.js': { file: 'app.js', type: 'text/javascript' },
+  '/score.js': { file: 'score.js', type: 'text/javascript' },
   '/chart.js': { file: 'chart.js', type: 'text/javascript' },
   '/archivo.woff2': { file: 'archivo.woff2', type: 'font/woff2' },
   // Must be served from the root (not e.g. /js/sw.js) for its default scope

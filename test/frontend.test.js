@@ -687,6 +687,58 @@ describe('frontend (browser)', () => {
     }
   });
 
+  it('screens: scores, weights, filters, reasons, CSV, all kept in the address (ADR-051)', async () => {
+    const row = (lei, name, ranks, over) => ({ lei, name, ticker: name, kind: 'company', sector: 'Energy', eligible: true, issues: [], metrics: { pb: 1.2, pe: 9 }, market_value_gbp: 2e9, ranks, metric_ranks: {}, ranked_across: {}, as_of: { statement: '2026-06-30', price: '2026-12-18' }, return_1y: 0.1, ...over });
+    const all = (n) => ({ value: n, quality: n, momentum: n, growth: n });
+    const companies = [
+      row(TESCO, 'Tesco', { value: 90, quality: 30, momentum: 60, growth: 60 }, { sector: 'Consumer Staples' }),
+      row(ED, 'Greggs', all(70), { market_value_gbp: 3e8, metrics: { pb: 4, pe: null } }),
+      row('213800J4UVB5OWG8VX82', '=Bad <b>', all(40), { metrics: { pb: 0.5 } }),
+      row('213800J2J3TOOI176M73', 'NoGrowth', { value: 9, quality: 9, momentum: 9 }),
+      row('213800LBQA1Y9L22JB70', 'Tiny', all(99), { eligible: false, issues: ['Market value under £100m'] }),
+      row(FE, '', {}, { kind: 'trust', eligible: undefined }),
+    ];
+    const { p, context } = await storedPage({ '/api/factors': { companies } });
+    try {
+      await p.goto(BASE);
+      await p.click('.top nav a[data-view="screener"]');
+      await p.waitForSelector('#screen');
+      const names = () => p.$$eval('#screen tbody .nm', (els) => els.map((e) => e.textContent));
+      assert.deepEqual(await names(), ['Greggs', 'Tesco', '=Bad <b>']);
+      assert.match(await p.textContent('#screen tbody tr'), /^1Greggs.*100.*70.*70.*70.*70.*Energy£300m4\.0–\+10%$/);
+      assert.equal(await p.textContent('#head p'), '3 companies');
+
+      await p.focus('[data-f="screen-value"]');
+      await p.selectOption('[data-f="screen-value"]', { label: 'Value × 4' });
+      assert.match(p.url(), /weights=4%2C1%2C1%2C1/);
+      assert.deepEqual(await names(), ['Tesco', 'Greggs', '=Bad <b>']);
+      assert.equal(await p.evaluate(() => document.activeElement.dataset.f), 'screen-value', 'keyboard focus stays');
+      await p.selectOption('[data-f="screen-size"]', { label: 'Over £1bn' });
+      await p.click('[data-sort="pb"]');
+      assert.match(p.url(), /sort=-pb/);
+      await p.reload();
+      await p.waitForSelector('#screen');
+      assert.deepEqual(await names(), ['Tesco', '=Bad <b>'], 'a shared address shows the same');
+      assert.equal(await p.textContent('#head p'), '2 of 3 companies');
+      const [download] = await Promise.all([p.waitForEvent('download'), p.click('#screen-csv')]);
+      const csv = require('node:fs').readFileSync(await download.path(), 'utf8').split('\n');
+      assert.equal(csv.length, 3);
+      assert.match(csv[1], /^1,Tesco,TSCO,/);
+      assert.match(csv[2], /^3,'=Bad <b>,/, 'no spreadsheet formula');
+
+      await p.click('[data-f="screen-reset"]');
+      await p.selectOption('[data-f="screen-min"]', { label: 'Every rank 50 or more' });
+      assert.deepEqual(await names(), ['Greggs']);
+      await p.click('[data-f="screen-show"]');
+      assert.deepEqual(await p.$$eval('.left-out tbody tr', (tr) => tr.map((r) => [r.querySelector('.nm').textContent, r.lastElementChild.textContent])), [['NoGrowth', 'No growth rank: no earlier profit or sales to compare with'], ['Tiny', 'Market value under £100m']]);
+      await p.goto(`${BASE}/?view=screener&weights=0,0,0,0&sort=constructor&sector=x`);
+      await p.waitForSelector('#screen');
+      assert.deepEqual(await names(), ['Greggs', 'Tesco', '=Bad <b>'], 'nonsense in the address is ignored');
+    } finally {
+      await context.close();
+    }
+  });
+
   it('charts a measure month by month and shows the tables as they stood in a picked month (ADR-046)', async () => {
     const months = Array.from({ length: 40 }, (_, i) => {
       const month = new Date(Date.UTC(2023, 7 + i + 1, 0)).toISOString().slice(0, 10);

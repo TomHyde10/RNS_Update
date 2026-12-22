@@ -83,6 +83,9 @@ h1 { font-size: 25px; line-height: 1.15; font-weight: 700; font-stretch: 88%; ma
 h2.sec { font-size: 16px; font-weight: 650; margin: 0 0 8px; }
 .menus { display: flex; align-items: center; gap: 8px 12px; margin-left: auto; }
 .menus select, .pick select, .stmt-bar select { height: 36px; max-width: 100%; border: 1px solid var(--rule); border-radius: 4px; background: var(--panel); padding: 0 8px; }
+.menus.screen { margin: 12px 0 0; flex-wrap: wrap; }
+.menus.screen .more { margin: 0; }
+#screen td:nth-child(2) { white-space: normal; }
 .note { color: var(--muted); font-size: 13px; margin: 8px 0 0; max-width: 70ch; }
 .sect { margin-bottom: 44px; }
 .day { font-size: 15px; font-weight: 650; margin: 26px 0 0; padding-bottom: 9px; border-bottom: 1px solid var(--rule); }
@@ -776,6 +779,11 @@ details.st .scroll { margin-bottom: 22px; }
 .refresh-splash-bar { width: 100%; height: 0.75rem; accent-color: var(--accent); }
 .refresh-splash-text { color: var(--muted); font-variant-numeric: tabular-nums; }
 
+/* A long name wraps under itself, not under its star. */
+@media (min-width: 761px) {
+  #screen td:nth-child(2) { padding-left: 53px; text-indent: -25px; }
+}
+
 @media (max-width: 1000px) {
   .over { grid-template-columns: minmax(0, 1fr); }
 }
@@ -795,6 +803,10 @@ details.st .scroll { margin-bottom: 22px; }
   .pick select, .menus select { flex: 1; min-width: 0; font-size: 16px; }
   .menus { flex-wrap: wrap; margin: 0; width: 100%; }
   .menus .phone, .menus > .routine { flex-basis: 100%; }
+  .menus.screen select { flex-basis: 40%; }
+  #screen .nm { display: inline; }
+  #screen :is(td, th) { padding: 9px 3px; }
+  #screen .lfc { padding-left: 0; }
   main { padding: 18px 16px 44px; }
   .f, .f.one { grid-template-columns: 1fr auto; gap: 0 8px; padding: 0 0 6px; }
   .f .co, .f.one .ty { order: 1; padding-top: 12px; }

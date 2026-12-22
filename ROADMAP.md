@@ -115,19 +115,21 @@ EPS gives a sound share count (about 40 have none), and "grade 3" means the inco
 Built 22 December 2026 (ADR-050). Changes from the plan: total assets is the larger of the tag and the sum, and
 cash return replaces cash backing, which rewarded large losses.
 
-**Done when** (**passed 22 December 2026, 17:37 UTC: 274 of 274 eligible ranked; the cash measure was then changed and needs one more look**)**:** at least 85% of eligible companies have a quality rank, and ten companies' figures, worked out by hand from
+**Done when** (**passed 22 December 2026, 17:37 UTC: 274 of 274 eligible ranked; the changed cash measure confirmed at 18:14 UTC, 275 of 275**)**:** at least 85% of eligible companies have a quality rank, and ten companies' figures, worked out by hand from
 their statements, match.
 
 ### Phase 3: Combined score and screener page
 
-- [ ] **3.1 Score.** Weighted average of the four ranks, then ranked 0 to 100 across all eligible companies. All four are
+- [x] **3.1 Score.** Weighted average of the four ranks, then ranked 0 to 100 across all eligible companies. All four are
       needed: a missing factor is never treated as average. Pure function in `lib/factors.js`.
-- [ ] **3.2 Screener page.** A new top-bar section. One table of eligible companies: score, four ranks, sector, market value,
+- [x] **3.2 Screener page.** A new top-bar section. One table of eligible companies: score, four ranks, sector, market value,
       P/B, P/E, 12-month return. Sort by any column; filter by sector, size and minimum rank; change the four weights; a
       link to excluded companies with reasons; CSV download. Settings live in the address bar.
-- [ ] **3.3 Claude.** Add score, quality and eligibility to `get_factors`.
+- [x] **3.3 Claude.** Add score, quality and eligibility to `get_factors`.
 
-**Done when:** the page and `get_factors` give the same top 25, it works on a phone and by keyboard, and all 25 have been
+Built 22 December 2026 (ADR-051). The top 25 has been read against the accounts; phone and keyboard checked.
+
+**Done when** (**the live check of the page is still to do**)**:** the page and `get_factors` give the same top 25, it works on a phone and by keyboard, and all 25 have been
 checked by reading their figures, not just by tests.
 
 ### Phase 4: Portfolio

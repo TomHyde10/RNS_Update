@@ -19,6 +19,7 @@ What the app does, feature by feature, and what is planned next: [ROADMAP.md](RO
   - [Companies](#companies)
   - [A company's page](#a-companys-page)
   - [Filings](#filings)
+  - [Screener](#screener)
   - [Indices](#indices)
   - [Sectors and factors](#sectors-and-factors)
   - [The address bar](#the-address-bar)
@@ -73,7 +74,7 @@ and hold a database connection pool for the shared watchlist, shared
 
 ## Using the app
 
-Three sections sit in the top bar (`.10x/adrs/038-ui-redesign-and-index-beta.md`): **Companies**, **Filings** and
+Three sections sit in the top bar (`.10x/adrs/038-ui-redesign-and-index-beta.md`): **Companies**, **Screener**, **Filings** and
 **Indices**, with search and two menus beside them. On a phone each page is one column and the list on the left
 becomes a menu.
 
@@ -133,6 +134,14 @@ everywhere and don't count as new. Tick **Show routine filings** to see them (re
 
 The first time a long period is asked for, each company's history is fetched from the FCA once and saved in Postgres;
 after that only the newest filings are fetched (see [The persistent NSM cache](#the-persistent-nsm-cache)).
+
+### Screener
+
+Every eligible UK operating company in one table, best first. The score averages its value, quality, momentum and growth
+ranks and runs from 100 (best) to 0. Filter by sector, size or lowest rank, give a factor more or less weight, sort by any
+column and download the result as CSV. The address keeps every setting, so a view can be bookmarked or shared. **Left out,
+and why** lists the companies without a score: old accounts, no known share count, under £100m, thinly traded, or missing
+one of the four ranks (ADR-048, ADR-051). Claude gives the same order with `get_factors` sorted by `score`.
 
 ### Indices
 
@@ -1023,7 +1032,8 @@ the real test" caveat as elsewhere in this document applies.
 ## Project layout
 
 ```
-index.html, style.css, app.js   Frontend: Companies, Filings, Indices and company pages (localStorage-backed unless the shared features below are enabled)
+index.html, style.css, app.js   Frontend: Companies, Screener, Filings, Indices and company pages (localStorage-backed unless the shared features below are enabled)
+score.js                        The combined score, used by both the page and the server (ADR-051)
 chart.js                        The share price and index chart (no library)
 archivo.woff2                   The page font, served by the app (SIL OFL, archivo-LICENSE.txt)
 lib/integrity.js                Data integrity report: live checks, stored and missing data

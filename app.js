@@ -1278,7 +1278,7 @@ const NO_SECTOR = 'No sector';
 const OWN_GROUP = 'my:'; // a group of the user's own, so one named "Energy" isn't taken for the sector
 const TABS = { overview: 'Overview', filings: 'Filings', financials: 'Financials', valuation: 'Valuation', factors: 'Factors' };
 
-const state = { view: 'companies', trust: null, tab: 'overview', market: '', group: '', type: 'all', days: DEFAULT_DAYS, q: '' };
+const state = { view: 'companies', trust: null, tab: 'overview', market: '', group: '', type: 'all', days: DEFAULT_DAYS, q: '', screen: {} };
 const feedData = { filings: [], meta: null, days: 0, loaded: false, error: null, loading: false };
 const historyData = { lei: null, filings: [], meta: null, loaded: false, error: null, loading: false };
 
@@ -1326,19 +1326,21 @@ function readStateFromUrl() {
   state.q = params.get('q') || '';
   // Before ADR-038 the start page was the filings list, so an old link that filters it opens Filings.
   const oldFeed = !view && (params.has('type') || params.has('days') || state.q);
-  state.view = state.trust ? 'company' : view === 'indices' ? 'indices' : view === 'filings' || oldFeed ? 'filings' : 'companies';
+  state.view = state.trust ? 'company' : view === 'indices' || view === 'screener' ? view : view === 'filings' || oldFeed ? 'filings' : 'companies';
   const type = TYPES.some((t) => t.id === params.get('type')) ? params.get('type') : 'all';
   state.tab = !state.trust ? '' : TABS[params.get('tab')] ? params.get('tab') : type !== 'all' ? 'filings' : 'overview';
   state.type = state.view === 'filings' || state.tab === 'filings' ? type : 'all';
   state.group = state.view === 'companies' || state.view === 'filings' ? params.get('group') || '' : '';
   state.market = state.view === 'filings' && params.get('market') === 'eu' ? 'eu' : '';
+  state.screen = readScreen(params);
   state.days = parseDays(params.get('days'), state.trust ? DEFAULT_COMPANY_DAYS : state.market ? DEFAULT_EU_DAYS : loadSettings().days);
 }
 
-function pageHref({ trust, tab, view, market, group, type, days, q }) {
+function pageHref({ trust, tab, view, market, group, type, days, q, screen }) {
   const params = new URLSearchParams();
   if (trust) params.set('trust', trust);
-  else if (view === 'filings' || view === 'indices') params.set('view', view);
+  else if (view && view !== 'companies') params.set('view', view);
+  if (screen) for (const [k, v] of Object.entries(screenParams(screen))) params.set(k, v);
   if (market && view === 'filings') params.set('market', market);
   if (trust && tab && tab !== 'overview') params.set('tab', tab);
   if (group && !trust) params.set('group', group);
@@ -1724,9 +1726,9 @@ function renderAll() {
   });
   // Without index prices there are no betas and no Indices page.
   document.getElementById('nav-indices').hidden = !factorData.rows.some((r) => r.beta);
-  document.getElementById('wrap').classList.toggle('solo', state.view === 'company' || state.view === 'indices');
-  ({ companies: renderCompanies, filings: renderFilings, company: renderCompany, indices: renderIndices })[state.view]();
-  const title = { companies: groupLabel(state.group) || 'Companies', filings: 'Filings', indices: 'FTSE All-Share', company: state.trust && displayName(state.trust) }[state.view];
+  document.getElementById('wrap').classList.toggle('solo', state.view !== 'companies' && state.view !== 'filings');
+  ({ companies: renderCompanies, filings: renderFilings, company: renderCompany, indices: renderIndices, screener: renderScreener })[state.view]();
+  const title = { companies: groupLabel(state.group) || 'Companies', filings: 'Filings', indices: 'FTSE All-Share', screener: 'Screener', company: state.trust && displayName(state.trust) }[state.view];
   document.title = `${title} – RNS Update`;
   updateFeedLink();
 }
@@ -1807,7 +1809,7 @@ function sortRows(rows, column, dir) {
     return (column.text ? x.localeCompare(y) : x < y ? -1 : x > y ? 1 : 0) * dir || byName(a, b);
   });
 }
-const sortHead = (key, col, sorted, dir, cls) => `<th scope="col"${cls ? ` class="${cls}"` : ''}${sorted ? ` aria-sort="${dir < 0 ? 'descending' : 'ascending'}"` : ''}><button type="button" data-sort="${key}" data-f="sort-${key}">${escapeHtml(col.label)}${sorted ? (dir < 0 ? '&nbsp;↓' : '&nbsp;↑') : ''}</button></th>`;
+const sortHead = (key, col, sorted, dir, cls) => `<th scope="col"${cls ? ` class="${cls}"` : ''}${sorted ? ` aria-sort="${dir < 0 ? 'descending' : 'ascending'}"` : ''}><button type="button" data-sort="${key}" data-f="sort-${key}">${col.short ? `<span class="wide">${escapeHtml(col.label)}</span><span class="slim">${escapeHtml(col.short)}</span>` : escapeHtml(col.label)}${sorted ? (dir < 0 ? '&nbsp;↓' : '&nbsp;↑') : ''}</button></th>`;
 
 function groupTable(group) {
   const table = tableFor(group);
@@ -2234,6 +2236,100 @@ function renderFactors(company) {
     ${beta ? `<h2 class="sec">Beta against the <a class="gl" ${navLink({ view: 'indices' })}>FTSE All-Share</a></h2><dl class="kf" id="beta"><div><dt>Beta</dt><dd>${beta.raw.toFixed(2)}</dd></div><div><dt>Adjusted beta</dt><dd>${beta.adjusted.toFixed(2)}</dd></div><div><dt>Explained by index</dt><dd>${Math.round(beta.explained * 100)}%</dd></div></dl>${beta.explained < 0.2 ? `<p class="note">${ROUGH_BETA}</p>` : ''}` : ''}`);
 }
 
+// ---- Screener (ADR-051) ----------------------------------------------------------------------
+
+const SCREEN_SIZES = [['', 'Any size'], ['250', 'Over £250m'], ['1000', 'Over £1bn'], ['5000', 'Over £5bn']]; // £m
+const SCREEN_MINIMUMS = ['', '20', '30', '40', '50'];
+const MAX_WEIGHT = 4;
+const NO_RANK = { value: 'No value rank: it has no positive book value', quality: 'No quality rank: figures missing from its annual report', momentum: 'No momentum rank: too short a price history', growth: 'No growth rank: no earlier profit or sales to compare with' };
+const pounds = (v) => (v == null ? DASH : v >= 1e9 ? `£${(v / 1e9).toFixed(1)}bn` : `£${Math.round(v / 1e6)}m`);
+const SCREEN_COLUMNS = {
+  place: { label: 'No.', lg: true, value: (c) => c.place, cell: (c) => `<span class="none">${c.place}</span>` },
+  name: { label: 'Company', text: true, left: true, value: (c) => lower(c.shown), cell: companyCell },
+  score: { label: 'Score', value: (c) => -c.place, cell: (c) => `<strong>${c.score}</strong>` },
+  value: { ...COLUMNS.value, short: 'Val' },
+  quality: { ...COLUMNS.quality, short: 'Qual' },
+  momentum: { ...COLUMNS.momentum, short: 'Mom' },
+  growth: { ...COLUMNS.growth, short: 'Gro' },
+  sector: { label: 'Sector', text: true, left: true, lg: true, value: (c) => c.r.sector || '', cell: (c) => escapeHtml(c.r.sector || NO_SECTOR) },
+  size: { label: 'Market value', lg: true, value: (c) => c.r.market_value_gbp, cell: (c) => pounds(c.r.market_value_gbp) },
+  pb: { ...COLUMNS.pb, lg: true },
+  pe: { ...COLUMNS.pe, lg: true },
+  return_1y: { ...COLUMNS.return_1y, lg: true },
+};
+const screenSort = (sort) => ({ key: sort.replace(/^-/, ''), dir: sort.startsWith('-') ? -1 : 1 });
+
+// The screen's settings live in the address; anything not understood there is the default.
+function readScreen(params) {
+  const pick = (key, allowed) => (allowed.includes(params.get(key)) ? params.get(key) : '');
+  const asked = (params.get('weights') || '').split(',').map(Number);
+  const valid = asked.length === SCORED.length && asked.every((w) => Number.isInteger(w) && w >= 0 && w <= MAX_WEIGHT) && asked.some(Boolean);
+  const sort = params.get('sort') || '';
+  return {
+    sector: pick('sector', SECTORS), size: pick('size', SCREEN_SIZES.map(([id]) => id)), min: pick('min', SCREEN_MINIMUMS),
+    weights: valid ? asked : SCORED.map(() => 1), sort: Object.hasOwn(SCREEN_COLUMNS, screenSort(sort).key) ? sort : 'place', show: pick('show', ['excluded']),
+  };
+}
+function screenParams({ sector, size, min, weights, sort, show }) {
+  const even = weights.every((w) => w === weights[0]);
+  return Object.fromEntries(Object.entries({ sector, size, min, weights: even ? '' : weights.join(','), sort: sort === 'place' ? '' : sort, show }).filter(([, v]) => v));
+}
+
+// Every operating company the server ranks, scored with the weights in the address, and those the filters leave.
+function screenRows() {
+  const { sector, size, min, weights } = state.screen;
+  const scores = scoreCompanies(factorData.rows, Object.fromEntries(SCORED.map((f, i) => [f, weights[i]])));
+  const used = SCORED.filter((f, i) => weights[i]);
+  const all = factorData.rows.filter((r) => r.kind === 'company').map((r) => Object.assign(Object.create(watched(r.lei) || { lei: r.lei, name: r.name }), { shown: displayName(r.lei, r.name), r, ...scores.get(r.lei) }));
+  const inSector = (c) => !sector || c.r.sector === sector;
+  const scored = all.filter((c) => c.place);
+  return {
+    scored,
+    shown: scored.filter((c) => inSector(c) && (!size || c.r.market_value_gbp >= size * 1e6) && (!min || used.every((f) => c.r.ranks[f] >= min))),
+    excluded: all.filter((c) => !c.place && inSector(c)).map((c) => Object.assign(c, { why: c.r.issues && c.r.issues.length ? c.r.issues.join('. ') : used.filter((f) => c.r.ranks[f] == null).map((f) => NO_RANK[f]).join('. ') })),
+  };
+}
+const sortedScreen = (rows) => { const { key, dir } = screenSort(state.screen.sort); return sortRows(rows, SCREEN_COLUMNS[key], dir); };
+
+function renderScreener() {
+  const { screen } = state;
+  const { sector, size, min, weights, show } = screen;
+  put('pick', '');
+  put('rail', '');
+  const to = (change) => escapeHtml(pageHref({ view: 'screener', screen: { ...screen, ...change } }));
+  const menu = (key, label, options) => `<select data-go data-f="screen-${key}" aria-label="${escapeHtml(label)}">${options.map(([change, text, on]) => `<option value="${to(change)}"${on ? ' selected' : ''}>${escapeHtml(text)}</option>`).join('')}</select>`;
+  const weightMenu = (f, i) => {
+    const name = f[0].toUpperCase() + f.slice(1);
+    return menu(f, `${name} weight`, Array.from({ length: MAX_WEIGHT + 1 }, (_, w) => [{ weights: weights.map((x, k) => (k === i ? w : x)) }, w ? `${name} × ${w}` : `${name} off`, w === weights[i]])
+      .filter(([change]) => change.weights.some(Boolean)));
+  };
+  const { scored, shown, excluded } = screenRows();
+  const changed = Object.keys(screenParams({ ...screen, sort: 'place', show: '' })).length;
+  put('head', `<h1>Screener</h1>${factorData.loaded ? `<p>${show ? `${excluded.length} left out` : shown.length === scored.length ? `${scored.length} companies` : `${shown.length} of ${scored.length} companies`}</p>` : ''}
+    <div class="menus screen" role="group" aria-label="Filters">${menu('sector', 'Sector', ['', ...SECTORS].map((s) => [{ sector: s }, s || 'All sectors', s === sector]))}${show ? '' : `${menu('size', 'Market value', SCREEN_SIZES.map(([id, text]) => [{ size: id }, text, id === size]))}${menu('min', 'Lowest rank allowed', SCREEN_MINIMUMS.map((v) => [{ min: v }, v ? `Every rank ${v} or more` : 'Any ranks', v === min]))}`}</div>
+    ${show ? '' : `<div class="menus screen" role="group" aria-label="Weights">${SCORED.map(weightMenu).join('')}</div>`}
+    <div class="menus screen"><a class="more" href="${to({ show: show ? '' : 'excluded' })}" data-nav data-f="screen-show">${show ? 'Back to the ranking' : `${excluded.length} left out, and why`}</a>${changed ? `<a class="more" ${navLink({ view: 'screener' }, 'data-f="screen-reset"')}>Reset</a>` : ''}${!show && shown.length ? '<button type="button" class="tool" id="screen-csv" data-f="screen-csv">Download CSV</button>' : ''}</div>`);
+  if (!factorData.loaded) { put('body', factorData.error ? retry('the ranks', factorData.error, 'factors') : '<p class="note">Loading…</p>'); return; }
+  if (show) {
+    put('body', excluded.length ? `<table class="left-out"><thead><tr><th scope="col">Company</th><th scope="col" class="lfc">Why it has no score</th></tr></thead><tbody>${sortRows(excluded, SCREEN_COLUMNS.name, 1).map((c) => `<tr class="go" data-lei="${escapeHtml(c.lei)}"><td>${companyCell(c)}</td><td class="lfc">${escapeHtml(c.why)}</td></tr>`).join('')}</tbody></table>` : '<p class="note">None left out.</p>');
+    return;
+  }
+  if (!shown.length) { put('body', '<p class="note">No companies match these filters.</p>'); return; }
+  const { key, dir } = screenSort(screen.sort);
+  const columns = Object.entries(SCREEN_COLUMNS);
+  const cls = (c) => [c.lg ? 'lg' : '', c.left ? 'lfc' : ''].filter(Boolean).join(' ');
+  put('body', `<div class="scroll"><table class="rt" id="screen"><thead><tr>${columns.map(([k, c]) => sortHead(k, c, k === key, dir, cls(c))).join('')}</tr></thead>
+    <tbody>${sortedScreen(shown).map((c) => `<tr class="go" data-lei="${escapeHtml(c.lei)}">${columns.map(([, col]) => `<td${cls(col) ? ` class="${cls(col)}"` : ''}>${col.cell(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="note">The score puts every eligible company in order of its average rank, best at 100. Each rank compares a company with its own sector. A weight of × 2 counts twice as much as × 1.${shown.some((c) => Object.keys(c.r.ranked_across || {}).length) ? ' * Ranked across every company: too few in its sector.' : ''}</p>
+    <p class="note">No P/E means a loss, or earnings the app can’t read. Growth may then rest on sales alone. Returns leave out dividends.</p>`);
+}
+
+function exportScreen() {
+  const csv = [['Place', 'Company', 'Ticker', 'LEI', 'Score', ...SCORED.map((f) => `${f[0].toUpperCase()}${f.slice(1)} rank`), 'Sector', 'Market value (GBP)', 'P/B', 'P/E', '1-year return', 'Accounts to', 'Price date'],
+    ...sortedScreen(screenRows().shown).map((c) => [c.place, c.shown, tickerFor(c.lei), c.lei, c.score, ...SCORED.map((f) => c.r.ranks[f]), c.r.sector, c.r.market_value_gbp, c.r.metrics.pb, c.r.metrics.pe, c.r.return_1y, (c.r.as_of || {}).statement, (c.r.as_of || {}).price])];
+  downloadBlob(csv.map((l) => l.map((v) => toCsvField(v ?? '')).join(',')).join('\n'), 'text/csv;charset=utf-8', `screener-${new Date().toISOString().slice(0, 10)}.csv`);
+}
+
 // ---- Indices --------------------------------------------------------------------------------
 
 let allBetas = false;
@@ -2366,6 +2462,13 @@ function onAppClick(e) {
   const again = hit('[data-retry]');
   if (again) { (RETRIES[again.dataset.retry] || (() => loadCompanyPart(again.dataset.retry)))(); renderAll(); return; }
   const sort = hit('[data-sort]');
+  if (sort && state.view === 'screener') {
+    const { key, dir } = screenSort(state.screen.sort);
+    const next = sort.dataset.sort;
+    const down = key === next ? dir > 0 : !SCREEN_COLUMNS[next].text && next !== 'place';
+    navigate(pageHref({ view: 'screener', screen: { ...state.screen, sort: `${down ? '-' : ''}${next}` } }));
+    return;
+  }
   if (sort) {
     const [now, columns] = state.view === 'indices' ? [betaSort, BETA_COLUMNS] : [tableSort, COLUMNS];
     const sorted = sort.closest('th').getAttribute('aria-sort');
@@ -2374,6 +2477,7 @@ function onAppClick(e) {
     return;
   }
   if (hit('#more-columns')) { localStorage.setItem(MORE_KEY, moreColumns() ? '0' : '1'); renderAll(); return; }
+  if (hit('#screen-csv')) { exportScreen(); return; }
   if (hit('#all-betas')) { allBetas = !allBetas; renderAll(); return; }
   if (hit('#feed-more')) { shownCount += RENDER_STEP; renderAll(); return; }
   if (hit('#mark-seen')) { markSeen(visibleFilings().filter(isUnseen).map((f) => f.key)); return; }

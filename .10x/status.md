@@ -2,7 +2,7 @@
 
 **The plan is now [`ROADMAP.md`](../ROADMAP.md).** This file is the history of work up to 2026-12-22.
 
-**Phase:** ROADMAP Phase 1 done and checked live (ADR-048). Phase 2 built (ADR-050: quality factor); live check to do.
+**Phase:** ROADMAP Phases 1 and 2 done and checked live (ADR-048, ADR-050). Phase 3 built (ADR-051: score and Screener page); live check to do.
 **Last updated:** 2026-12-22
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered

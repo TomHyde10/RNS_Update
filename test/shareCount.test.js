@@ -67,6 +67,7 @@ describe('lib/factors.js with a share count', () => {
     const noEps = lines(5).filter((r) => r.line.concept !== CONCEPTS.eps);
     const r = row(noEps);
     assert.deepEqual([r.metrics.market_value, r.metrics.pb, r.as_of.shares.count, r.eligible, r.issues], [30e9, 1.2, 1000e6, true, []]);
+    assert.deepEqual([r.market_value_gbp, r.score, r.place], [30e9, null, null], 'no score without all four ranks (ADR-051)');
     assert.equal(row(noEps, { splits: [{ date: '2026-12-10', ratio: 2 }], close: 1500 }).metrics.market_value, 30e9);
   });
 
