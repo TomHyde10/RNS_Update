@@ -147,7 +147,7 @@ checked by reading their figures, not just by tests.
 Built 22 December 2026 (ADR-052). The quarterly run needs no scheduled job: a proposal appears once a new quarter has a
 closing price.
 
-**Done when** (**the live check and the first saved portfolio are still to do**)**:** the same inputs always give the same portfolio, every rule in section 3 holds on live data, and the first
+**Done when** (**rules passed on live data 22 December 2026, 18:28 UTC; the first saved portfolio is still to do**)**:** the same inputs always give the same portfolio, every rule in section 3 holds on live data, and the first
 portfolio is saved.
 
 ### Phase 5: Track record
