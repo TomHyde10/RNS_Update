@@ -251,8 +251,17 @@ changing forecasts. That is weaker, and the page must not call it estimate revis
 - [ ] **10.1** The owner checks the de-listed list and switches it on. Then the whole process quarter by quarter, after costs,
       against the All-Share fund and an equal-weight portfolio of every eligible company. About 16 quarters, without past
       revisions: enough to find something broken, not to prove an edge.
-- [ ] **10.2** Compare with Artemis SmartGARP UK Equity, which runs the real process on UK shares: how many of its published
-      top holdings score above 80 here. The best outside check there is.
+- [x] **10.2** Compared with Artemis SmartGARP UK Equity, which runs the real process on UK shares, on 22 December 2026.
+      Its top ten at 30 November (artemisfunds.com): Shell 86, GSK 34, Standard Chartered 62, London Stock Exchange 44,
+      Glencore 4, Man Group 59, Imperial Brands 85, BP 76; Lion Finance has no score here and Repsol isn't covered. Two of
+      eight are above 80, average 56. With four more from an undated autumn list (hl.co.uk): NatWest 88, HSBC 51, Lloyds 42, Barclays 29.
+      Of the 60 largest companies the fund's average 55 and the rest 41: the right direction, but one time in
+      fourteen by chance. The agreement is in value (66 against 32); there is none in growth or momentum.
+- [ ] **10.2a** Decide: leave accruals out where it rests on directors' dealings alone (63 Financials and Real Estate companies).
+      It is a quarter of their score, and it ranks large companies low (38 on average against 53). Without it the twelve average
+      67, but this was seen after the comparison, so the comparison can't also prove it. It changes 9 of the top 29, and
+      Financials there go from 10 to 14.
+- [ ] **10.2b** Glencore's half-year report and Lion Finance's share count aren't read; both are filed. Find how many others are like them.
 - [ ] **10.3** Value's moving weight, by a fixed rule from how far apart cheap and dear shares are.
 - [ ] **10.4** Macro, sentiment, ESG: each only if a sound source is found. They need surveys, judgement or paid scores, so the
       default is to leave them out and say so.
