@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Valuation tab (`valuation`): ADR-041, built and tested; not pushed.
+**Phase:** Valuation tab (`valuation`): ADR-042, built and tested; not pushed.
 **Last updated:** 2026-12-22
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -20,7 +20,7 @@ Remove the tag once the user confirms or corrects each one.
 | `mcp-endpoint` | Read-only MCP server for Claude at `/mcp/<token>` | Live, 2026-12-19 |
 | `gilt-ladder` | Gilt ladder planner | Removed 2026-12-19 (ADR-005); `gilt_plans` table left in Postgres |
 
-## Valuation (2026-12-22, ADR-041)
+## Valuation (2026-12-22, ADR-042)
 - [x] Valuation tab; the Value rank is P/B alone; multiples beside sector medians
 - [ ] Push (needs the user's go-ahead)
 - [ ] User checks a few companies against figures they trust

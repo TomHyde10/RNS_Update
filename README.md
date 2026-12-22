@@ -144,7 +144,7 @@ what it already stores (no extra data plan):
 
 | Factor | Figures |
 |---|---|
-| Value | book yield (equity / market value), the inverse of P/B; this is the valuation score (ADR-041) |
+| Value | book yield (equity / market value), the inverse of P/B; this is the valuation score (ADR-042) |
 | Growth | EPS growth, revenue growth, 3-year EPS growth a year |
 | Momentum | 12-1 month and 6-month price return, split-adjusted |
 | Earnings momentum | EPS acceleration (this year's growth less last year's), results reaction (two-day move after the latest results, less the watchlist's median move) |
@@ -922,7 +922,7 @@ config/tickers.js               Default LSE ticker per LEI (ADR-009)
 config/sectors.js               GICS sector list and default sector per LEI (ADR-037)
 config/watchlist.js             Default company list - seeds a fresh browser/shared watchlist, and the fallback for /api/reports called with no leis param
 lib/mcpServer.js                Read-only MCP endpoint for Claude (see "Connecting Claude (MCP)")
-lib/valuation.js                Debt, cash, EBITDA and dividends from one report; the multiples (ADR-041)
+lib/valuation.js                Debt, cash, EBITDA and dividends from one report; the multiples (ADR-042)
 lib/factors.js                  Value, growth and momentum figures and sector ranks (ADR-037)
 lib/esef.js                     ESEF zip/iXBRL reader: rebuilds the three statements as printed (ADR-024)
 lib/reportedStatements.js       Checks statements: Claude's (shape, dates, that totals add up), and sizes between a company's reports (ADR-039)

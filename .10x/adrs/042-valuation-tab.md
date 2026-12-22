@@ -1,4 +1,4 @@
-# ADR-041: Valuation tab; companies ranked on price to book alone
+# ADR-042: Valuation tab; companies ranked on price to book alone
 
 **Status:** Accepted (amends ADR-037's Value factor)
 **Date:** 2026-12-22

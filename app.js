@@ -1969,7 +1969,7 @@ function renderFinancials(company, kind) {
     ${loading ? '<p class="note">Loading…</p>' : ''}</div>`);
 }
 
-// ---- Valuation (ADR-041) --------------------------------------------------------------------
+// ---- Valuation (ADR-042) --------------------------------------------------------------------
 
 // Each multiple, its name, and the measure it's ranked by where that isn't itself.
 const MULTIPLES = [['pb', 'P/B', 'book_yield'], ['pe', 'P/E'], ['ev_ebitda', 'EV/EBITDA'], ['ev_ebita', 'EV/EBITA'], ['ev_ebit', 'EV/EBIT'], ['dividend_yield', 'Dividend yield']];

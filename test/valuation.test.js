@@ -1,4 +1,4 @@
-// Valuation multiples (ADR-041). Figures are from real reports, in millions.
+// Valuation multiples (ADR-042). Figures are from real reports, in millions.
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { WANTED, inputs, multiples } = require('../lib/valuation');
