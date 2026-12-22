@@ -22,5 +22,6 @@ It was noticed when comparing with the holdings of Artemis SmartGARP UK Equity (
 - The twelve Artemis holdings average 67 rather than 55. The change was thought of after seeing them, so that proves nothing.
 - An average of three ranks strays further from 50 than one of four, so these companies reach both ends more easily: 16 of the 63 are
   in the top tenth and 8 in the bottom one, where six each would be even.
-- With a lari rate worked out by hand, Lion Finance scores 96 and TBC Bank 100 on a copy of the data. EODHD's code for the pair,
-  `GBPGEL.FOREX`, couldn't be tried before release; without it both stay unscored, as now.
+- With a lari rate worked out by hand, Lion Finance scores 96 and TBC Bank 100 on a copy of the data. EODHD's `GBPGEL.FOREX`
+  gave nothing live, so the rate is worked out from `USDGEL.FOREX`, which its list of currencies has. A feed with no rate in
+  the last 10 days isn't stored; without one both banks stay unscored.

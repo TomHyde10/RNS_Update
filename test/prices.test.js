@@ -192,12 +192,13 @@ describe('updateFx (ADR-037)', () => {
       calls.n += 1;
       asked.push(path);
       if (path.startsWith('eod/GBPEUR')) throw new Error('HTTP 500');
+      if (path.startsWith('eod/USDGEL')) return [{ date: '2021-12-22', close: 3 }, { date: '2026-12-21', close: 2.5 }, { date: '2026-12-20', close: 9 }];
       return [{ date: '2021-12-22', close: 1.33 }, { date: '2026-12-21', close: 1.26 }];
     };
     const r = await prices.updateFx({ now: new Date('2026-12-22T10:00:00Z'), get, store });
-    assert.deepEqual(asked, ['eod/GBPUSD.FOREX?from=2021-12-22', 'eod/GBPEUR.FOREX?from=2021-12-22', 'eod/GBPGEL.FOREX?from=2021-12-22']);
+    assert.deepEqual(asked, ['eod/GBPUSD.FOREX?from=2021-12-22', 'eod/GBPEUR.FOREX?from=2021-12-22', 'eod/USDGEL.FOREX?from=2021-12-22']);
     assert.equal(r.calls, 3);
-    assert.deepEqual(store.db.closes.map((c) => [c.code, c.date, c.close]), [['GBPUSD.FOREX', '2021-12-22', 1.33], ['GBPUSD.FOREX', '2026-12-21', 1.26], ['GBPGEL.FOREX', '2021-12-22', 1.33], ['GBPGEL.FOREX', '2026-12-21', 1.26]]);
+    assert.deepEqual(store.db.closes.map((c) => [c.code, c.date, c.close]), [['GBPUSD.FOREX', '2021-12-22', 1.33], ['GBPUSD.FOREX', '2026-12-21', 1.26], ['GBPGEL.FOREX', '2021-12-22', 3 * 1.33], ['GBPGEL.FOREX', '2026-12-21', 2.5 * 1.26]], 'the lari through the dollar, on days both have a rate');
     assert.match(r.errors[0], /GBPEUR\.FOREX: HTTP 500/);
     assert.equal(r.saved, 4);
     // Next run: GBP/USD has Monday's rate (the last weekday), so only GBP/EUR is asked for again.
@@ -208,6 +209,12 @@ describe('updateFx (ADR-037)', () => {
     asked.length = 0;
     await prices.updateFx({ now: new Date('2026-12-23T10:00:00Z'), get, store });
     assert.equal(asked[0], 'eod/GBPUSD.FOREX?from=2026-12-13', 'the early rates are stored: only the last days');
+  });
+  it('stores nothing from a feed that has stopped', async () => {
+    const store = fakeStore();
+    const r = await prices.updateFx({ now: new Date('2026-12-22T10:00:00Z'), get: async () => [{ date: '2024-11-30', close: 2.77 }], store });
+    assert.deepEqual([store.db.closes, r.errors.length], [[], 3]);
+    assert.match(r.errors[2], /GBPGEL\.FOREX: no rate in the last 10 days/);
   });
 });
 
