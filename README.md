@@ -907,7 +907,7 @@ config/watchlist.js             Default company list - seeds a fresh browser/sha
 lib/mcpServer.js                Read-only MCP endpoint for Claude (see "Connecting Claude (MCP)")
 lib/factors.js                  Value, growth and momentum figures and sector ranks (ADR-037)
 lib/esef.js                     ESEF zip/iXBRL reader: rebuilds the three statements as printed (ADR-024)
-lib/reportedStatements.js       Checks statements Claude sends (shape, dates, that totals add up)
+lib/reportedStatements.js       Checks statements: Claude's (shape, dates, that totals add up), and sizes between a company's reports (ADR-039)
 lib/pdfText.js                  PDF filing -> text for get_document (ADR-019)
 lib/statementsStore.js          Postgres storage for saved statements (shares figuresStore's pool)
 Dockerfile, .dockerignore       Fallback build path for Northflank (or anywhere else that wants a container)

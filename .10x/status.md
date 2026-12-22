@@ -20,6 +20,12 @@ Remove the tag once the user confirms or corrects each one.
 | `mcp-endpoint` | Read-only MCP server for Claude at `/mcp/<token>` | Live, 2026-12-19 |
 | `gilt-ladder` | Gilt ladder planner | Removed 2026-12-19 (ADR-005); `gilt_plans` table left in Postgres |
 
+## ESEF accuracy fixes (2026-12-22, ADR-039)
+- [x] Size check between a company's reports; reader v4 (decimal points, split brackets, fullest table, no changes in equity)
+- [x] Tests: 270 pass with the database, 2 skipped
+- [ ] Run `node scripts/esef-answers.js` and `esef-eval.js --compare` on the real filings (the FCA was out of reach)
+- [ ] Review and merge `esef-accuracy-fixes`, deploy, then Rebuild with v4
+
 ## UI redesign (2026-12-22)
 - [x] Mockup reviewed over several rounds; spec: `specs/2026-12-22-ui-redesign-design.md`
 - [x] Spec approved 2026-12-22 (FTSE All-Share only); ADR-038
