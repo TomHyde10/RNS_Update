@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** UI redesign (`ui-redesign`): mockup under review, no app code yet. Share-split EPS fix committed, not pushed.
+**Phase:** UI redesign (`ui-redesign`): spec written, awaiting the user's review; no app code yet.
 **Last updated:** 2026-12-22
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -20,10 +20,15 @@ Remove the tag once the user confirms or corrects each one.
 | `mcp-endpoint` | Read-only MCP server for Claude at `/mcp/<token>` | Live, 2026-12-19 |
 | `gilt-ladder` | Gilt ladder planner | Removed 2026-12-19 (ADR-005); `gilt_plans` table left in Postgres |
 
+## UI redesign (2026-12-22)
+- [x] Mockup reviewed over several rounds; spec: `specs/2026-12-22-ui-redesign-design.md`
+- [ ] User approves the spec; then ADR-038
+- [ ] Step 1: index prices alone, to confirm EODHD's FTSE codes and plan access
+
 ## Share-split EPS fix (2026-12-22)
 - [x] EPS (and implied shares, book yield, 3-year growth, acceleration) restated for splits after the report was published; AEP P/E 0.8 -> 8.0 on its real reports
 - [x] Tests: 262 pass with the database, 2 skipped
-- [ ] Push (needs the user's go-ahead); the factor table recalculates on restart
+- [x] Pushed 2026-12-22 (ec4bbae); the factor table recalculates on restart
 
 ## Audit fixes (2026-12-21)
 - [x] All 20 audit findings handled (3 cut back or not needed) — `decisions/sde/audit-fixes.md`
