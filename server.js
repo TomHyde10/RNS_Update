@@ -1133,6 +1133,9 @@ function startBackgroundJobs() {
         ...(await buildLogStore.listLog({ status: 'plan_failed' })).map((r) => r.lei),
       ]) : new Set(),
     });
+    // ADR-059: a few announcements a month.
+    const paid = await mcpServer.checkDividends().catch((err) => console.error("Couldn't check the dividends:", err.message || err));
+    if (paid && (paid.confirmed || paid.unconfirmed || paid.failed)) console.log(`Dividends of companies held (${trigger}): ${paid.confirmed} confirmed, ${paid.unconfirmed} not confirmed, ${paid.failed} not downloaded`);
     // Share counts first: a few minutes, and the figures from every statement rest on them.
     const counts = await shareCounts.readNew(all, { cacheStore, whilePaused: backgroundJobs.whilePaused })
       .catch((err) => console.error("Couldn't read the share counts:", err.message || err)); // the builds go on without them

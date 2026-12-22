@@ -718,7 +718,7 @@ describe('frontend (browser)', () => {
     const { rebalance, monthly, RULES, MONTHLY } = require('../lib/portfolio');
     const rows = Array.from({ length: 60 }, (_, i) => ({ lei: i ? `L${i}` : TESCO, name: i === 1 ? '=Bad <b>' : `Company ${i}`, ticker: `C${i}`, sector: `Sector ${i % 9}`, place: i + 1, score: Math.round(100 - i * 1.7), ranks: {}, issues: [], price_gbp: 2 + i, market_value_gbp: 1e9 }));
     const old = rebalance({ rows, amount: 40000 });
-    const base = { enabled: true, rules: MONTHLY, next: '2027-02', old_rules: null, rejected: [] };
+    const base = { enabled: true, rules: MONTHLY, next: '2027-02', old_rules: null, rejected: [], dividend_doubts: [{ lei: 'L2', name: 'Company 2', ticker: 'C2', ex_date: '2026-12-29', gbp: 0.75, url: 'https://data.fca.org.uk/artefacts/NSM/RNS/x.html' }, { lei: 'L3', name: 'Company 3', ticker: 'C3', ex_date: '2026-12-30', gbp: 0.1, url: null }] };
     // Company 1 falls to a score of 40, and Companies 40 and 41 come in at the top.
     const later = rows.map((r) => ({ ...r, ...({ L1: { place: 45, score: 40 }, L40: { place: 0.1, score: 100 }, L41: { place: 0.2, score: 99 } })[r.lei] }));
     const decided = {};
@@ -779,13 +779,14 @@ describe('frontend (browser)', () => {
       assert.deepEqual(sent, [{ id: 'id900001', amount: 90000 }]);
       const record = await p.textContent('#record');
       for (const part of ['£41,000', '+£1,000', '+2.6%', '−1.0%', '£300', '£123', 'Return under the old rules+1.3%']) assert.ok(record.includes(part), part);
+      assert.match(await p.textContent('#doubts'), /Company 2 C2: 75\.0p, ex-dividend .*Announcement.*Company 3 C3: 10\.0p, .*No announcement found/s);
       assert.match(await p.textContent('#chart .leg'), /Portfolio \+3%.*FTSE All-Share fund −1%/s);
       assert.deepEqual(await p.locator('#holding-gains tbody tr').allTextContents(), ['=Bad <b> C1Sold+£1,500', 'Company 2 C2−£200']);
       assert.equal(await p.locator('#portfolio-save, #amount, #checks').count(), 0);
       await p.selectOption('[data-f="portfolio-quarter"]', { label: 'Saved, quarter 4 of 2026' });
       assert.match(await p.textContent('#portfolio .kf'), /£40,000/);
       assert.match(await p.textContent('#portfolio'), /Up to 25 companies in equal parts/, 'the rules it was saved under');
-      assert.equal(await p.locator('#trades, #record').count(), 0, 'the first one bought everything, and the record is with the latest');
+      assert.equal(await p.locator('#trades, #record, #doubts').count(), 0, 'the first one bought everything, and the record is with the latest');
     } finally {
       await context.close();
     }
