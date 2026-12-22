@@ -43,6 +43,7 @@ const priceStore = require('./lib/priceStore');
 const prices = require('./lib/prices');
 const factorsLib = require('./lib/factors');
 const factorHistory = require('./lib/factorHistory');
+const shareCounts = require('./lib/shareCount');
 const market = require('./lib/market');
 const { BUILDER_VERSION, isEsefUrl } = require('./lib/esef');
 
@@ -1131,6 +1132,11 @@ function startBackgroundJobs() {
         ...(await buildLogStore.listLog({ status: 'plan_failed' })).map((r) => r.lei),
       ]) : new Set(),
     });
+    // Share counts first: a few minutes, and the figures from every statement rest on them.
+    const counts = await shareCounts.readNew(all, { cacheStore, whilePaused: backgroundJobs.whilePaused })
+      .catch((err) => console.error("Couldn't read the share counts:", err.message || err)); // the builds go on without them
+    if (counts && (counts.read || counts.unclear || counts.failed)) console.log(`Share counts (${trigger}): ${counts.read} read, ${counts.unclear} unclear, ${counts.failed} not downloaded`);
+    if (counts && counts.read) mcpServer.refreshFactors();
     let built = 0;
     const planned = await runEsef(trigger, { leis: plan.leis, names, refresh: false });
     if (planned) {

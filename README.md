@@ -161,8 +161,13 @@ what it already stores (no extra data plan):
   which keeps each per-share amount with its currency. EPS is basic EPS
   from continuing operations where the report tags it, else total basic
   EPS, and a year is compared with the year before on the same basis.
-  Shares are implied as profit attributable / total basic EPS (not where
-  EPS is printed so coarsely that rounding could move it over 10%).
+- **Shares** (`lib/shareCount.js`, ADR-048) come from each company's latest Total Voting Rights announcement, read before each
+  night's statement builds into `share_counts`. Without a clear one, they are implied as profit attributable / total basic EPS
+  (not where EPS is printed so coarsely that rounding could move it over 10%). The Valuation tab says which.
+- EPS tagged in the wrong unit (3i: 539.4 pence as £539.4) is corrected, with a warning on the statement.
+- **`eligible`** is false, with `issues` shown on the Valuation and Factors tabs, when today's figures aren't fit to choose a
+  share on: accounts over 18 months old, a statement not read, no price for 10 days, no share count or one that conflicts
+  with EPS, a compulsory redemption, market value under £100m, or under £250,000 traded on the median of 60 days.
 - Valuation multiples (`lib/valuation.js`) are for information, not ranked
   into a factor. EV = market value + borrowings + leases + minority
   interests - cash and short-term deposits; pensions are left out. Operating
@@ -1042,6 +1047,7 @@ lib/valuation.js                Debt, cash, EBITDA and dividends from one report
 lib/halfYear.js                 Reads the figures in a half-year report's tables (ADR-046)
 lib/factorHistory.js            Half-year figures and month-end factor history in Postgres (ADR-046)
 lib/factors.js                  Value, growth and momentum figures and sector ranks (ADR-037)
+lib/shareCount.js               Shares in issue from Total Voting Rights announcements, and EPS checked against them (ADR-048)
 lib/esef.js                     ESEF zip/iXBRL reader: rebuilds the three statements as printed (ADR-024)
 lib/reportedStatements.js       Checks statements: Claude's (shape, dates, that totals add up), and sizes between a company's reports (ADR-039)
 lib/euFilings.js                European filings: picks the national source, reads its documents (ADR-041)

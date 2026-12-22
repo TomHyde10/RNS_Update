@@ -2058,6 +2058,9 @@ document.addEventListener('change', (e) => {
   renderAll();
 });
 
+// Why today's figures aren't fit to choose the share on (lib/factors.js issuesOf); nothing for a past month.
+const issuesNote = (r) => (!r.month && (r.issues || []).length ? `<p class="note" id="issues"><strong>Use these figures with care.</strong> ${escapeHtml(r.issues.join('. '))}.</p>` : '');
+
 function renderValuation(company) {
   if (!company || !factorRow(company).as_of) { put('body', '<p class="note">Loading…</p>'); return; }
   const r = renderHistory(company, 'valuation');
@@ -2074,6 +2077,7 @@ function renderValuation(company) {
     rows.some(([k]) => m[k] === null) ? 'n/m: not meaningful, because of a loss or negative equity.' : '',
     rows.some(([k]) => m[k] === undefined || medians[k] === undefined) ? 'A dash: the report doesn’t give the figures, or too few in the sector do.' : '',
     reportLine(dates, rows), dates.price ? `Close on ${escapeHtml(shortDate(dates.price))}.` : '',
+    dates.shares ? `Market value uses the ${(dates.shares.count / 1e6).toLocaleString(undefined, { maximumFractionDigits: 1 })}m shares it <a class="gl" href="${escapeHtml(safeHref(dates.shares.url) || '#')}" target="_blank" rel="noopener">announced</a> on ${escapeHtml(shortDate(dates.shares.filed))}.` : m.market_value ? 'Market value uses a number of shares worked out from earnings per share.' : '',
   ];
   const method = [
     financial ? 'Enterprise value isn’t used for financial companies: borrowing is their trade.' : 'EV is market value plus borrowings, leases and minority interests, less cash. Pension deficits are left out. Profits are as reported, one-offs included.',
@@ -2081,7 +2085,7 @@ function renderValuation(company) {
     m.dividend_yield != null ? 'Dividend yield uses dividends paid in the year, specials included.' : '',
     HALF_YEAR_NOTE,
   ];
-  put('measures', `<dl class="kf" id="valuation-score"><div><dt>Valuation score</dt><dd>${r.ranks.value == null ? '–' : `${r.ranks.value}${(r.ranked_across || {}).value ? '*' : ''}<small>out of 100</small>`}</dd></div>${m.market_value ? `<div><dt>Market value</dt><dd>${money(m.market_value)}</dd></div>` : ''}${m.enterprise_value ? `<div><dt>Enterprise value</dt><dd>${money(m.enterprise_value)}</dd></div>` : ''}</dl>
+  put('measures', `${issuesNote(r)}<dl class="kf" id="valuation-score"><div><dt>Valuation score</dt><dd>${r.ranks.value == null ? '–' : `${r.ranks.value}${(r.ranked_across || {}).value ? '*' : ''}<small>out of 100</small>`}</dd></div>${m.market_value ? `<div><dt>Market value</dt><dd>${money(m.market_value)}</dd></div>` : ''}${m.enterprise_value ? `<div><dt>Enterprise value</dt><dd>${money(m.enterprise_value)}</dd></div>` : ''}</dl>
     ${r.ranks.value == null ? `<p class="note">${why}</p>` : ''}
     <table id="valuation"><thead><tr><th scope="col">Measure</th><th scope="col">${escapeHtml(displayName(company.lei))}</th><th scope="col">Sector median</th><th scope="col" class="lfc">Rank in ${escapeHtml(groupOf(company))}</th></tr></thead><tbody>${rows.map(([k, label, by]) => {
     return `<tr><th scope="row">${label}</th><td>${m[k] === null ? '<span class="none">n/m</span>' : m[k] === undefined ? DASH : multipleText(k, m[k])}</td><td>${medians[k] === undefined ? DASH : multipleText(k, medians[k])}</td><td class="lfc">${k === 'pb' ? rankCell(company, 'value', r) : plainRank((r.metric_ranks || {})[by || k])}</td></tr>`;
@@ -2106,7 +2110,7 @@ function renderFactors(company) {
   const group = groupOf(company);
   const beta = !r.month && r.beta; // worked out for today only
   const dates = r.as_of || {};
-  put('measures', `<table id="factors"><thead><tr><th scope="col">Measure</th><th scope="col">${escapeHtml(displayName(company.lei))}</th><th scope="col" class="lfc">Rank in ${escapeHtml(group)}</th></tr></thead><tbody>${FACTOR_MEASURES.map(([factor, label, measures]) => {
+  put('measures', `${issuesNote(r)}<table id="factors"><thead><tr><th scope="col">Measure</th><th scope="col">${escapeHtml(displayName(company.lei))}</th><th scope="col" class="lfc">Rank in ${escapeHtml(group)}</th></tr></thead><tbody>${FACTOR_MEASURES.map(([factor, label, measures]) => {
     const got = measures.filter(([m]) => r.metrics[m] != null);
     return got.length ? `<tr class="total"><th scope="row">${label}</th><td></td><td class="lfc">${rankCell(company, factor, r)}</td></tr>${got.map(([m, name]) => `<tr><th scope="row">${name}</th><td>${(r.metrics[m] * 100).toFixed(1).replace('-', '−')}%</td><td class="lfc">${plainRank((r.metric_ranks || {})[m])}</td></tr>`).join('')}` : '';
   }).join('')}</tbody></table>

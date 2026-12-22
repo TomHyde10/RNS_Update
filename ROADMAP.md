@@ -68,25 +68,28 @@ Each phase is one branch and one merge, useful by itself. Do them in order.
 
 ### Phase 1: Figures safe to buy on
 
-- [ ] **1.1 Real share counts.** Read each company's latest "Total Voting Rights" filing (already in the filings cache) into
+- [x] **1.1 Real share counts.** Read each company's latest "Total Voting Rights" filing (already in the filings cache) into
       a `share_counts` table: company, date, shares, link. New file `lib/shareCount.js`, run nightly with the half-years,
       using `politeFetch`. Where a company has several share classes, or the text is unclear, save nothing and keep today's
       method. Test on at least 20 saved real filings, including VTY, CPI, BP, SHEL and one with treasury shares.
-- [ ] **1.2 Use them.** In `lib/factors.js`, today's market value = share count x price, adjusted for splits since the filing.
+- [x] **1.2 Use them.** In `lib/factors.js`, today's market value = share count x price, adjusted for splits since the filing.
       This also fills blanks where EPS can't give a count: BP and GLEN (EPS too small), AZN (wrong tag). Past months keep
       the EPS method, with 1.3's correction.
-- [ ] **1.3 Catch wrong EPS units.** Compare profit / EPS with the real count. About 100 or 1,000 times out: correct EPS and say
+- [x] **1.3 Catch wrong EPS units.** Compare profit / EPS with the real count. About 100 or 1,000 times out: correct EPS and say
       so. Out by any other large amount: leave EPS blank. Report both as statement warnings, so the grade drops.
       Labels don't always say "pence" (LIO, CSN), so don't rely on them. Check BP too: two EPS lines, one per ADS.
-- [ ] **1.4 Read the large reports.** Eight companies' newest accounts are over the 60 MB limit: AAL, BT.A, DGE, HBR, HSBA,
+- [x] **1.4 Read the large reports.** Eight companies' newest accounts are over the 60 MB limit: AAL, BT.A, DGE, HBR, HSBA,
       INCH, LGEN, LRE (72 to 255 MB). The FCA server accepts range requests, so fetch the zip's directory and only the
       report and its link files. Don't raise the limit: that risks the server's memory.
-- [ ] **1.5 "Can we trust it" check.** Each company gets `eligible: true`, or `false` with reasons: accounts over 18 months
+- [x] **1.5 "Can we trust it" check.** Each company gets `eligible: true`, or `false` with reasons: accounts over 18 months
       old, no share count or a mismatch, a grade 3 statement, latest price over 10 days old, a capital return the prices
       don't adjust for (TMIP), too small, or too thinly traded. Show the reasons on the company page. Only eligible
       companies are ranked in Phase 3.
 
-**Done when**, on live data:
+Built 22 December 2026 (ADR-048). Changes from the plan: a missing announcement doesn't make a company ineligible if its
+EPS gives a sound share count (about 40 have none), and "grade 3" means the income statement or balance sheet couldn't be read.
+
+**Done when**, on live data (**not checked yet: needs the deploy and one full night's run**):
 - the six errors above show a market value within 5% of share count x price, and no eligible company has a P/B under 0.05
 - at least 310 of 343 companies have a value rank, or a stated good reason not to (such as negative equity)
 - genuine extremes are **not** excluded as errors: VTY and CPI really fell about 75% in a day, and PTEC really paid a very
