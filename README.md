@@ -135,7 +135,7 @@ after that only the newest filings are fetched (see [The persistent NSM cache](#
 The FTSE All-Share (`FTAS.INDX` from EODHD) with every company's **beta** against it: weekly returns over the latest two
 years, at least one. Adjusted beta is 0.67 × beta + 0.33. Where the index explains under 20% of a share's moves the page
 calls the beta a rough guide. Shares priced in dollars or euros use their own currency. The section appears once there
-are index prices; Background jobs shows their dates or the error.
+are index prices; Data integrity shows the error if the last update failed.
 
 ### Sectors and factors
 
@@ -201,15 +201,16 @@ your watchlist (never removed).
 **Settings**
 
 - **Theme**: Auto, Light or Dark.
-- **Data integrity** (ADR-040): whether the FCA and EODHD answer now (checked at most once a minute; EODHD costs 1 call),
+- **Data integrity** (ADR-040, ADR-043): first whether anything is missing, with the button to request it, then each check, then
+  folded lists of the companies concerned. It covers whether the FCA and EODHD answer now (checked at most once a minute; EODHD costs 1 call),
   how many companies' filings are up to date, and the share of historical dates with a close. A company's dates run
   from its first stored close (at most 5 years back), on days the market traded. **Request missing data** refreshes the
   filings that need it and asks EODHD once per company with a gap, up to 2,000 calls. Dates EODHD has no close for (a
-  suspended share) are noted and not asked for again, but still count against the percentage. Exchange rates and the
-  FTSE All-Share aren't covered.
+  suspended share) are noted and not asked for again, but still count against the percentage. Exchange rates
+  aren't covered; the FTSE All-Share appears only when its last update failed.
 - **Download filings in this view (CSV)**: company, ticker, title, type,
   date, link.
-- **Background jobs**: the FCA filing refresh (companies
+- **Background jobs** (ADR-043): each job's state (Running, Paused, Up to date, failed) and what it is doing. The FCA filing refresh (companies
   refreshed of the total, failures, next and last runs), then the server's
   ESEF statement builds (ADR-026/027): the run in progress (companies done, the one being built,
   filings built and failed), the next and last runs, and filings that failed

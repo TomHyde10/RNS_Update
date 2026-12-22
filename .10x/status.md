@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Valuation tab (`valuation`): ADR-042, built, tested and pushed; deploy to be confirmed.
+**Phase:** Background jobs and Data integrity windows laid out again: ADR-043, merged to main; deploy to be confirmed.
 **Last updated:** 2026-12-22
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -19,6 +19,11 @@ Remove the tag once the user confirms or corrects each one.
 | `ticker-sidebar` | Ticker-only sidebar, feed fills width (supersedes ADR-016 cap) | Built + verified; on main, awaiting deploy |
 | `mcp-endpoint` | Read-only MCP server for Claude at `/mcp/<token>` | Live, 2026-12-19 |
 | `gilt-ladder` | Gilt ladder planner | Removed 2026-12-19 (ADR-005); `gilt_plans` table left in Postgres |
+
+## Settings windows (2026-12-22, ADR-043)
+- [x] Background jobs and Data integrity: state first, details folded, closing prices section removed
+- [x] User approved; merged to main 2026-12-22
+- [ ] Deploy
 
 ## Valuation (2026-12-22, ADR-042)
 - [x] Valuation tab; the Value rank is P/B alone; multiples beside sector medians
