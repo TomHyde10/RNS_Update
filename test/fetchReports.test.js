@@ -386,7 +386,7 @@ describe('readers during a throttle pause or a Postgres outage', () => {
 });
 
 describe('coveredUntil', () => {
-  it('is the oldest last refresh less an hour; a company stale for over 2 days does not hold it back', async () => {
+  it('is the oldest last refresh less an hour; a company stale for over 3 days does not hold it back', async () => {
     const { coveredUntil } = require('../lib/fetchReports');
     const cacheStore = require('../lib/cacheStore');
     const now = new Date('2026-12-22T14:00:00Z');
@@ -395,6 +395,10 @@ describe('coveredUntil', () => {
     await cacheStore.write('COVERTESTB00000000001', [], { size: 1, fetchedAt: at('2026-12-22T13:16:00Z'), oldest: new Date(0), replace: true });
     await cacheStore.write('COVERTESTC00000000001', [], { size: 1, fetchedAt: at('2026-12-10T07:15:00Z'), oldest: new Date(0), replace: true });
     assert.equal((await coveredUntil(['COVERTESTA00000000001', 'COVERTESTB00000000001'], now)).toISOString(), '2026-12-22T12:16:00.000Z');
-    assert.equal((await coveredUntil(['COVERTESTA00000000001', 'COVERTESTC00000000001'], now)).toISOString(), '2026-12-20T13:00:00.000Z');
+    assert.equal((await coveredUntil(['COVERTESTA00000000001', 'COVERTESTC00000000001'], now)).toISOString(), '2026-12-22T12:20:00.000Z');
+    assert.equal((await coveredUntil(['COVERTESTC00000000001'], now)).toISOString(), '2026-12-10T06:15:00.000Z', 'none refreshed lately: nothing new is covered');
+    // Friday's last refresh, read on Sunday evening: Friday afternoon's filings are still to come.
+    await cacheStore.write('COVERTESTD00000000001', [], { size: 1, fetchedAt: at('2026-12-18T13:15:00Z'), oldest: new Date(0), replace: true });
+    assert.equal((await coveredUntil(['COVERTESTD00000000001'], new Date('2026-12-20T18:05:00Z'))).toISOString(), '2026-12-18T12:15:00.000Z');
   });
 });

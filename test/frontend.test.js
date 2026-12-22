@@ -1003,10 +1003,9 @@ describe('frontend (browser)', () => {
       await p.evaluate(() => watchlistSaving);
 
       reset();
-      await p.evaluate(async (lei) => { for (const name of ['One', 'Two', 'Three']) updateCompany(lei, { name }); await watchlistSaving; }, FE);
+      await p.evaluate(async (lei) => { for (const name of ['One', 'Two', 'Three']) { updateCompany(lei, { name }); await new Promise((r) => setTimeout(r, 20)); } await watchlistSaving; }, FE);
       assert.equal(peak, 1);
-      assert.equal(puts.length, 3);
-      assert.equal(puts[2].companies.find((c) => c.lei === FE).name, 'Three');
+      assert.deepEqual(puts.map((x) => x.companies.map((c) => [c.lei, c.name])), [[[FE, 'One']], [[FE, 'Three']]], 'only what changed, so an old page undoes nothing (ADR-064)');
 
       failNext = true;
       await p.evaluate(async (lei) => { saveWatchlist(loadWatchlist().filter((c) => c.lei !== lei)); await watchlistSaving; await loadFeed(); }, ED);
@@ -1025,6 +1024,36 @@ describe('frontend (browser)', () => {
       }, FE);
       assert.equal(peak, 1);
       assert.deepEqual(puts[puts.length - 1].prefs[FE].categories, ['Dividend Declaration', 'Portfolio Update']);
+
+      reset();
+      let to;
+      p.on('request', (r) => { if (r.method() === 'PUT') to = r.url(); });
+      await p.evaluate(async () => {
+        notificationsState.subscriptions.push({ id: 's2', email: 'two@example.com', scheduleType: 'daily', sendTimeUtc: '08:00', prefs: {}, keyword: '' });
+        renderNotificationsEmailList();
+        const select = document.querySelector('.notifications-email-row:not(.is-selected) select');
+        select.value = 'paused';
+        select.dispatchEvent(new Event('change'));
+        await subscriptionSaving;
+      });
+      assert.deepEqual([to.split('/').pop(), puts[0].scheduleType], ['s2', 'paused'], 'the row changed is saved, not the one selected');
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('says so when the companies can’t be loaded, and saves nothing over them (ADR-064)', async () => {
+    const context = await browser.newContext();
+    try {
+      const p = await context.newPage();
+      let puts = 0;
+      await p.route('**/api/companies', (route) => { if (route.request().method() === 'PUT') puts++; return route.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"Database down."}' }); });
+      await p.goto(`${BASE}/`);
+      await p.waitForSelector('#notice:not([hidden])');
+      assert.match(await p.textContent('#notice'), /companies couldn't be loaded/);
+      await p.waitForFunction(() => feedData.loaded);
+      await p.evaluate(async (lei) => { addCompany(lei, 'T', 'company'); await watchlistSaving; }, TESCO);
+      assert.deepEqual([puts, await p.evaluate(() => [loadWatchlist().length, localStorage.getItem('rns-watchlist')])], [0, [0, null]]);
     } finally {
       await context.close();
     }

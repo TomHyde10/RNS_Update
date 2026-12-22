@@ -106,23 +106,31 @@ function loadWatchlistFromLocalStorage() {
 }
 
 // Every caller loads the list, changes it and passes the whole list here; this is the only backend-aware step.
-// serverLeis: the LEIs the server last had from this page. Only those the user removed are sent as `removed`,
-// so a company added elsewhere since the page loaded (Claude's add_company) isn't deleted by this page's save.
-let serverLeis = new Set();
+// serverCopy: LEI -> each company as this page last loaded or saved it. Only what differs is sent, so a page left open
+// doesn't undo changes made elsewhere since it loaded (another tab, Claude's add_company).
+let serverCopy = new Map();
+const copyOf = (list) => new Map(list.map((c) => [c.lei, JSON.stringify(c)]));
 let watchlistSaving = Promise.resolve();
+const NOT_LOADED = "Your companies couldn't be loaded. Reload the page to try again.";
 let watchlistError = ''; // shown at the top until a save works
 // Resolves to '' once saved, or what went wrong. `quiet`: the caller undoes the change and says so itself.
 function saveWatchlist(list, { quiet = false } = {}) {
+  if (watchlistBackend === 'failed') { // nothing loaded, so there is nothing to change or save
+    watchlistCache = [];
+    showNotice(NOT_LOADED);
+    return Promise.resolve(NOT_LOADED);
+  }
   watchlistCache = list;
   if (watchlistBackend === 'server') {
     // One save at a time, each sending the list as it is by then, so an older save can't land after a newer one.
-    // serverLeis moves on only when a save works, so the next save sends a failed one's removals again.
+    // serverCopy moves on only when a save works, so the next save sends a failed one's removals again.
     watchlistSaving = watchlistSaving.then(async () => {
-      const keep = new Set(watchlistCache.map((c) => c.lei));
-      const removed = [...serverLeis].filter((lei) => !keep.has(lei));
-      const res = await fetch('/api/companies', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ companies: watchlistCache, removed }) });
+      const now = copyOf(watchlistCache);
+      const companies = watchlistCache.filter((c) => serverCopy.get(c.lei) !== now.get(c.lei));
+      const removed = [...serverCopy.keys()].filter((lei) => !now.has(lei));
+      const res = !(companies.length || removed.length) ? { ok: true } : await fetch('/api/companies', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ companies, removed }) });
       if (!res.ok) throw new Error((await parseJsonResponse(res)).data.error || `status ${res.status}`);
-      serverLeis = keep;
+      serverCopy = now;
       if (watchlistError) showNotice('');
       watchlistError = '';
       return '';
@@ -146,11 +154,12 @@ function saveWatchlist(list, { quiet = false } = {}) {
 async function initWatchlist() {
   try {
     const res = await fetch('/api/companies');
-    const { ok, data } = await parseJsonResponse(res);
-    if (ok && data.enabled) {
+    const { ok, status, data } = await parseJsonResponse(res);
+    if (!ok) throw new Error(data.error || `status ${status}`);
+    if (data.enabled) {
       watchlistBackend = 'server';
       watchlistCache = cleanWatchlist(data.companies);
-      serverLeis = new Set(watchlistCache.map((c) => c.lei));
+      serverCopy = copyOf(watchlistCache);
 
       // First time this deployment's database is used, migrate whatever
       // this browser already had in localStorage instead of silently
@@ -163,9 +172,11 @@ async function initWatchlist() {
       watchlistBackend = 'local';
       watchlistCache = loadWatchlistFromLocalStorage();
     }
-  } catch {
-    watchlistBackend = 'local';
-    watchlistCache = loadWatchlistFromLocalStorage();
+  } catch (err) {
+    // Not this browser's own list: edits to it would look saved and never reach the server.
+    console.warn('Loading the watchlist failed:', err.message || err);
+    watchlistBackend = 'failed';
+    showNotice(NOT_LOADED);
   }
 
   await mergeDefaultsIntoWatchlist();
@@ -193,7 +204,7 @@ async function mergeDefaultsIntoWatchlist() {
       .filter((c) => c && typeof c.lei === 'string' && LEI_RE.test(c.lei.toUpperCase()))
       .map((c) => ({ lei: c.lei.toUpperCase(), name: (c.name || '').trim() }));
 
-    if (loadWatchlist().length === 0 && defaults.length) saveWatchlist(defaults);
+    if (watchlistBackend !== 'failed' && loadWatchlist().length === 0 && defaults.length) saveWatchlist(defaults);
   } catch {
     // Leave the watchlist as-is - proceed with whatever's already there.
   }
@@ -2970,7 +2981,7 @@ function setAllCategoriesForTrust(lei, checked) {
   } else {
     delete subscription.prefs[lei];
   }
-  saveCurrentSubscription();
+  saveSubscription(subscription);
   renderNotificationsMatrix(subscription);
 }
 
@@ -2988,7 +2999,7 @@ function setCategoryForAllTrusts(category, checked) {
       subscription.prefs[company.lei] = { name: company.name || company.lei, categories: [...categories] };
     }
   }
-  saveCurrentSubscription();
+  saveSubscription(subscription);
   renderNotificationsMatrix(subscription);
 }
 
@@ -3005,7 +3016,7 @@ function setAllCategoriesForAllTrusts(checked) {
       delete subscription.prefs[company.lei];
     }
   }
-  saveCurrentSubscription();
+  saveSubscription(subscription);
   renderNotificationsMatrix(subscription);
 }
 
@@ -3182,7 +3193,7 @@ function renderNotificationsEmailList() {
     const scheduleSelect = li.querySelector('.notifications-email-schedule');
     scheduleSelect.addEventListener('change', (e) => {
       subscription.scheduleType = e.target.value;
-      saveCurrentSubscription();
+      saveSubscription(subscription);
       // Re-render the whole overlay, not just this row - switching to/from
       // "immediate" shows/hides the time input here and changes which
       // categories the matrix below offers.
@@ -3193,7 +3204,7 @@ function renderNotificationsEmailList() {
     const timeInput = li.querySelector('.notifications-email-time');
     timeInput.addEventListener('change', (e) => {
       subscription.sendTimeUtc = e.target.value || DEFAULT_SEND_TIME_UTC;
-      saveCurrentSubscription();
+      saveSubscription(subscription);
     });
     timeInput.addEventListener('click', (e) => e.stopPropagation());
 
@@ -3293,13 +3304,11 @@ function renderNotificationsOverlay() {
 
 // One save at a time, in order (two quick ticks would otherwise race and the older could win).
 let subscriptionSaving = Promise.resolve();
-function saveCurrentSubscription() {
-  subscriptionSaving = subscriptionSaving.then(sendCurrentSubscription);
+function saveSubscription(subscription) {
+  subscriptionSaving = subscriptionSaving.then(() => sendSubscription(subscription));
   return subscriptionSaving;
 }
-async function sendCurrentSubscription() {
-  const subscription = currentSubscription();
-  if (!subscription) return;
+async function sendSubscription(subscription) {
   try {
     const res = await fetch(`/api/subscriptions/${encodeURIComponent(subscription.id)}`, {
       method: 'PUT',
@@ -3328,7 +3337,7 @@ function toggleNotificationPref(lei, category, checked) {
   } else {
     subscription.prefs[lei] = { name: (company && company.name) || lei, categories: [...categories] };
   }
-  saveCurrentSubscription();
+  saveSubscription(subscription);
   // Re-render so this trust's "All types" checkbox and this category's
   // column-header checkbox pick up the new checked/indeterminate state -
   // both depend on every cell, not just the one just clicked.
@@ -3375,7 +3384,7 @@ document.getElementById('notifications-keyword-input').addEventListener('change'
   const subscription = currentSubscription();
   if (!subscription) return;
   subscription.keyword = e.target.value.trim();
-  saveCurrentSubscription();
+  saveSubscription(subscription);
 });
 
 document.getElementById('notifications-email-add').addEventListener('click', async () => {

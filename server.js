@@ -562,15 +562,12 @@ async function handleRequest(req, res) {
     return;
   }
 
-  // Full-list replace, matching the client's own saveWatchlist(list)
-  // exactly - the whole desired list is sent every time (add/rename/
-  // toggle/remove/bulk-add/import all go through this one call), rather
-  // than one endpoint per kind of edit.
+  // Every kind of edit goes through this one call: the companies the page added or changed, and the LEIs it removed.
   if (parsed.pathname === '/api/companies' && req.method === 'PUT') {
     readJsonBody(req, res, async (body) => {
       // Both lists, always: the page sends them, and a body without them must not read as "remove everything".
       if (!Array.isArray(body.companies) || !Array.isArray(body.removed)) {
-        sendJson(req, res, 400, { error: 'Send companies (the list to save) and removed (LEIs to delete), both arrays.' });
+        sendJson(req, res, 400, { error: 'Send companies (those to save) and removed (LEIs to delete), both arrays.' });
         return;
       }
       if (!watchlistStore.enabled) {
@@ -905,8 +902,8 @@ async function updatePrices(trigger, codes, { fillGaps = false } = {}) {
     const index = await prices.updateIndex();
     if (index.error) console.error(`FTSE All-Share fund (${trigger}): ${index.error}`);
     const dividends = await prices.updateDividends({ codes: [...codes.values()] });
-    if (dividends.calls) console.log(`Dividends (${trigger}): ${dividends.calls} API calls, ${dividends.saved} saved, ${dividends.errors.length} errors${dividends.errors.length ? `: ${dividends.errors[0]}` : ''}`);
-    if ((run && run.saved) || gone || fixed || fx.saved || index.saved || dividends.saved) await mcpServer.refreshFactors(); // ADR-037: only on new closes or rates
+    if (dividends.calls) console.log(`Dividends (${trigger}): ${dividends.calls} API calls, ${dividends.saved} saved, ${dividends.splits} splits, ${dividends.errors.length} errors${dividends.errors.length ? `: ${dividends.errors[0]}` : ''}`);
+    if ((run && run.saved) || gone || fixed || fx.saved || index.saved || dividends.saved || dividends.splits) await mcpServer.refreshFactors(); // ADR-037: only on new closes or rates
   } catch (err) {
     console.error('Price update failed:', err.message || err);
   }

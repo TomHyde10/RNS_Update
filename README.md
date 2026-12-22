@@ -101,7 +101,7 @@ UK time. `BACKGROUND_JOBS=0` turns it all off.
 
 | When | What |
 |---|---|
-| Startup; 07:15 and 13:15 on weekdays | New filings for every company, behind a splash screen; then prices, dividends (weekly), exchange rates and the fund; then factors. "As they occur" digests go out |
+| Startup; 07:15 and 13:15 on weekdays | New filings for every company, behind a splash screen; then prices, dividends and splits (weekly), exchange rates and the fund; then factors. "As they occur" digests go out |
 | Startup and 02:30 daily | The list of reports waiting for Claude, dividends of companies held against their announcements, share counts, half-year figures, directors' dealings, de-listed companies, factor history |
 | Every 5 minutes | Daily and monthly digests that are due |
 
