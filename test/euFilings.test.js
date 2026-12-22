@@ -1,4 +1,4 @@
-// French and Dutch filings (ADR-040), from saved responses: no network. The add round trip runs only with
+// French and Dutch filings (ADR-041), from saved responses: no network. The add round trip runs only with
 // TEST_DATABASE_URL (a disposable database).
 const { describe, it, before, beforeEach, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -11,7 +11,8 @@ else delete process.env.DATABASE_URL;
 const { LIMITS, politeFetch } = require('../lib/politeFetch');
 Object.assign(LIMITS, { gapMs: 0, backoffMs: 1 });
 const watchlistStore = require('../lib/watchlistStore');
-const { fetchReports, refreshCompany } = require('../lib/fetchReports');
+const cacheStore = require('../lib/cacheStore');
+const { fetchReports, refreshCompany, fullyFetched } = require('../lib/fetchReports');
 const { handleMessage } = require('../lib/mcpServer');
 const { isDocumentUrl } = require('../lib/euFilings');
 const FR = require('../lib/filingsFR');
@@ -196,6 +197,8 @@ describe('refresh and search', () => {
     await refreshCompany(LVMH.lei);
     ({ body } = await search([LVMH.lei, ASML.lei]));
     assert.equal(body.source_warnings, undefined);
+    // The Data integrity window (ADR-040) must not ask for it again.
+    assert.ok(fullyFetched((await cacheStore.getStates([LVMH.lei])).get(LVMH.lei)));
     assert.equal(new Set(body.reports.map((r) => r.id)).size, body.reports.length);
     assert.ok(body.reports.filter((r) => r.country === 'FR').length > partial);
     const annual = body.reports.find((r) => r.id === 'NL:A2510-03564');
@@ -247,7 +250,7 @@ describe('find_company and add_company', () => {
     const { getPool } = require('../lib/db');
     const clear = () => Promise.all(['watchlist_companies', 'nsm_filings', 'nsm_refresh'].map((t) => getPool().query(`DELETE FROM ${t} WHERE lei = $1`, [LVMH.lei])));
     await watchlistStore.listCompanies(); // creates the tables
-    await require('../lib/cacheStore').getStates([LVMH.lei]);
+    await cacheStore.getStates([LVMH.lei]);
     await clear();
     try {
       const args = { lei: LVMH.lei, kind: 'company', country: 'FR', source_id: LVMH.source_id };

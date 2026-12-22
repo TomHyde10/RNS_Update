@@ -2,11 +2,6 @@ const STORAGE_KEY = 'rns-watchlist';
 const SETTINGS_KEY = 'rns-settings';
 const SEEN_KEY = 'rns-seen-reports';
 const THEME_KEY = 'rns-theme';
-// v2: the ticker-only default (ADR-017) ignores widths saved for the old 280px sidebar.
-const SIDEBAR_WIDTH_KEY = 'rns-sidebar-width-v2';
-const SIDEBAR_WIDTH_DEFAULT = 104;
-const SIDEBAR_WIDTH_MIN = 88;
-const SIDEBAR_WIDTH_MAX = 480;
 const LEI_RE = /^[A-Z0-9]{20}$/;
 // Same rule as lib/ticker.js (ADR-009).
 const TICKER_RE = /^[A-Z0-9.]{1,12}$/;
@@ -20,7 +15,9 @@ const MAX_SEEN = 5000;
 const THEME_OPTIONS = ['auto', 'light', 'dark'];
 const DAY_OPTIONS = [1, 7, 14, 30, 90, 180, 365, 730, 1825];
 const DEFAULT_DAYS = 30;
-const HISTORY_DAYS = 365;
+const DEFAULT_COMPANY_DAYS = 365;
+// A company's own page loads all five years at once: its chart marks filings across them.
+const COMPANY_DAYS = 1825;
 // Rows drawn at a time; five years of filings is tens of thousands.
 const RENDER_STEP = 300;
 
@@ -32,62 +29,42 @@ function periodLabel(days) {
   return `last ${days} days`;
 }
 
-// A trust's history covers at least a year, or the feed's period if longer.
-function historyDays() {
-  return Math.max(HISTORY_DAYS, state.days);
-}
-
-// Type chips (spec 2026-12-19). "Other" is everything the first three don't
-// claim; NAV filings never arrive (excluded server-side, ADR-003).
-const TRUST_CHIPS = [
-  { id: 'all', label: 'All' },
-  { id: 'results', label: 'Results', categories: ['Annual Financial Report', 'Half-year Financial Report'] },
-  { id: 'dividends', label: 'Dividends', categories: ['Dividend Declaration'] },
-  { id: 'portfolio', label: 'Portfolio', categories: ['Portfolio Update', 'Geographical Distribution'] },
-  { id: 'other', label: 'Other' },
-];
-// Operating companies (ADR-011). Names not seen in the 2026-12-19 survey are
-// guesses at RNS type names; a wrong one never matches and lands in Other.
-const COMPANY_CHIPS = [
-  { id: 'all', label: 'All' },
+// Filing types, one list for companies and trusts (ADR-038). "Other" is everything the rest don't claim; a name not
+// seen in the 2026-12-19 survey is a guess at an RNS type, and a wrong one never matches. NAV filings never arrive
+// (left out by the server, ADR-003).
+const TYPES = [
+  { id: 'all', label: 'All types' },
   { id: 'results', label: 'Results', categories: ['Annual Financial Report', 'Half-year Financial Report', 'Final Results', 'Preliminary Results', 'Interim Results', '1st Quarter Results', '3rd Quarter Results', 'Quarterly Results', 'Notice of Results'] },
   { id: 'trading', label: 'Trading updates', categories: ['Trading Statement', 'Strategy/Company/ Operations Update', 'Interim Management Statement', 'Drilling/Production Report'] },
   { id: 'dividends', label: 'Dividends', categories: ['Dividend Declaration'] },
   { id: 'deals', label: 'Deals', categories: ['Acquisition', 'Disposal', 'Agreement', 'Offer for', 'Statement re Possible Offer', 'Scheme of Arrangement', 'Rule 2.7 Announcement', 'Form 8 (Opening Position Disclosure)', 'Form 8 (DD)'] },
   { id: 'board', label: 'Board', categories: ['Directorate change', 'Director Declaration', 'Company Secretary Change'] },
+  { id: 'portfolio', label: 'Portfolio', categories: ['Portfolio Update', 'Geographical Distribution'] },
   { id: 'other', label: 'Other' },
 ];
-const KINDS = {
-  trust: { label: 'Trusts', all: 'All trusts', one: 'trust', many: 'trusts', chips: TRUST_CHIPS, routine: [] },
-  company: {
-    label: 'Companies', all: 'All companies', one: 'company', many: 'companies', chips: COMPANY_CHIPS,
-    // Hidden unless "Show routine filings" is ticked: buybacks alone are most of a big company's filings.
-    routine: ['transaction in own shares', 'total voting rights', 'director/pdmr shareholding'],
-  },
+const CHART_TYPES = new Set(['results', 'trading', 'dividends', 'deals', 'board']);
+// Left out unless "Show routine filings" is ticked: buybacks alone are most of a big company's filings.
+const ROUTINE = ['transaction in own shares', 'total voting rights', 'director/pdmr shareholding'];
+const TYPE_LABELS = {
+  'annual financial report': 'Annual report', 'half-year financial report': 'Half-year results', 'interim results': 'Half-year results',
+  'preliminary results': 'Full-year results', 'final results': 'Full-year results', 'notice of results': 'Notice of results',
+  'trading statement': 'Trading update', 'strategy/company/ operations update': 'Company update', 'dividend declaration': 'Dividend',
+  'directorate change': 'Board change', 'portfolio update': 'Portfolio', 'geographical distribution': 'Portfolio',
+  'director/pdmr shareholding': 'Director dealing', 'transaction in own shares': 'Buyback', 'total voting rights': 'Voting rights',
+  miscellaneous: 'Other', 'doc re.': 'Document',
 };
-const KIND_KEY = 'rns-kind';
+const KINDS = { trust: { one: 'trust', many: 'trusts' }, company: { one: 'company', many: 'companies' } };
 const ROUTINE_KEY = 'rns-show-routine';
 function kindOf(company) {
   return company && company.kind === 'company' ? 'company' : 'trust';
 }
-function currentKind() {
-  return KINDS[state.kind];
-}
 function showRoutine() {
   return localStorage.getItem(ROUTINE_KEY) === '1';
 }
-function isHiddenRoutine(filing) {
-  return !showRoutine() && currentKind().routine.includes((filing.category || '').toLowerCase());
-}
-const SHORT_TYPE_LABELS = {
-  'annual financial report': 'Annual',
-  'half-year financial report': 'Half-year',
-  'dividend declaration': 'Dividend',
-  'portfolio update': 'Portfolio',
-  'geographical distribution': 'Portfolio',
-};
-
-
+const isRoutine = (filing) => ROUTINE.includes((filing.category || '').toLowerCase());
+const lower = (s) => String(s || '').toLowerCase();
+const typeOf = (category) => (TYPES.find((t) => t.categories && t.categories.some((x) => lower(x) === lower(category))) || { id: 'other' }).id;
+const typeLabel = (category) => TYPE_LABELS[lower(category)] || category || 'Filing';
 
 // Where the watchlist actually lives: 'server' once DATABASE_URL is set on
 // this deployment (shared across every visitor, survives everything - see
@@ -132,8 +109,9 @@ function loadWatchlistFromLocalStorage() {
 // so a company added elsewhere since the page loaded (Claude's add_company) isn't deleted by this page's save.
 let serverLeis = new Set();
 let watchlistSaving = Promise.resolve();
-let watchlistError = ''; // shown in place of "Updated 09:15" until a save works
-function saveWatchlist(list) {
+let watchlistError = ''; // shown at the top until a save works
+// Resolves to '' once saved, or what went wrong. `quiet`: the caller undoes the change and says so itself.
+function saveWatchlist(list, { quiet = false } = {}) {
   watchlistCache = list;
   if (watchlistBackend === 'server') {
     // One save at a time, each sending the list as it is by then, so an older save can't land after a newer one.
@@ -144,10 +122,16 @@ function saveWatchlist(list) {
       const res = await fetch('/api/companies', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ companies: watchlistCache, removed }) });
       if (!res.ok) throw new Error((await parseJsonResponse(res)).data.error || `status ${res.status}`);
       serverLeis = keep;
+      if (watchlistError) showNotice('');
       watchlistError = '';
+      return '';
     }).catch((err) => {
-      watchlistError = `Watchlist not saved: ${String(err.message || err).replace(/\.$/, '')}. Your next change will try again.`;
-      document.getElementById('last-updated').textContent = watchlistError;
+      const reason = `${String(err.message || err).replace(/\.$/, '')}.`;
+      if (!quiet) {
+        watchlistError = `Watchlist not saved: ${reason} Your next change will try again.`;
+        showNotice(watchlistError);
+      }
+      return reason;
     });
   } else {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
@@ -158,6 +142,7 @@ function saveWatchlist(list) {
   // of its many callers (add/rename/toggle/remove/bulk-add/import) should
   // ever block on a push re-sync.
   maybeSyncPushSubscription();
+  return watchlistBackend === 'server' ? watchlistSaving : Promise.resolve('');
 }
 
 // Decides which backend the watchlist lives in and populates the initial
@@ -318,35 +303,6 @@ async function saveSeen(newKeys, previousSet) {
   localStorage.setItem(SEEN_KEY, JSON.stringify([...merged].slice(-MAX_SEEN)));
 }
 
-// Which sector/portfolio group (see cleanFields() below) the main
-// report list is currently filtered to - 'all' (no filter) or one of
-// getGroups()'s values. Persisted like sort/theme, but also the thing a
-// saved "view" (see applyView()) overwrites when you switch views.
-const GROUP_FILTER_KEY = 'rns-group-filter';
-
-function loadGroupFilter() {
-  return localStorage.getItem(GROUP_FILTER_KEY) || 'all';
-}
-
-function saveGroupFilter(v) {
-  localStorage.setItem(GROUP_FILTER_KEY, v || 'all');
-}
-
-// Rebuilds the Group filter dropdown's options from whatever groups
-// currently exist, keeping the current selection if it's still valid
-// (falls back to "All groups" if the selected group was renamed/removed).
-function renderGroupFilterOptions() {
-  const select = document.getElementById('group-filter');
-  if (!select) return;
-  const groups = getGroups();
-  const current = loadGroupFilter();
-  select.innerHTML = '<option value="all">All groups</option>'
-    + '<option value="__ungrouped">Ungrouped</option>'
-    + groups.map((g) => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('');
-  select.value = current === 'all' || current === '__ungrouped' || groups.includes(current) ? current : 'all';
-  if (select.value !== current) saveGroupFilter(select.value);
-}
-
 function loadTheme() {
   const t = localStorage.getItem(THEME_KEY);
   return THEME_OPTIONS.includes(t) ? t : 'auto';
@@ -375,58 +331,6 @@ function initTheme() {
 // custom property on .layout (see style.css) rather than a class/inline
 // width on .sidebar itself, so both the sidebar and the drag handle's own
 // grid column move together from one source of truth. Persisted per
-// browser like the other small UI preferences (theme, collapse state).
-function initSidebarResize() {
-  const layoutEl = document.querySelector('.layout');
-  const resizer = document.getElementById('sidebar-resizer');
-  if (!layoutEl || !resizer) return;
-
-  let width = parseInt(localStorage.getItem(SIDEBAR_WIDTH_KEY), 10);
-  if (Number.isNaN(width)) width = SIDEBAR_WIDTH_DEFAULT;
-
-  function applyWidth(px) {
-    width = Math.min(SIDEBAR_WIDTH_MAX, Math.max(SIDEBAR_WIDTH_MIN, px));
-    layoutEl.style.setProperty('--sidebar-width', `${width}px`);
-  }
-
-  applyWidth(width);
-
-  let dragging = false;
-
-  resizer.addEventListener('pointerdown', (e) => {
-    dragging = true;
-    resizer.setPointerCapture(e.pointerId);
-    resizer.classList.add('is-dragging');
-    document.body.style.cursor = 'col-resize';
-    document.body.style.userSelect = 'none';
-  });
-
-  resizer.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    applyWidth(e.clientX - layoutEl.getBoundingClientRect().left);
-  });
-
-  function stopDragging() {
-    if (!dragging) return;
-    dragging = false;
-    resizer.classList.remove('is-dragging');
-    document.body.style.cursor = '';
-    document.body.style.userSelect = '';
-    localStorage.setItem(SIDEBAR_WIDTH_KEY, String(width));
-  }
-  resizer.addEventListener('pointerup', stopDragging);
-  resizer.addEventListener('pointercancel', stopDragging);
-
-  // Keyboard equivalent for the drag - the resizer is a focusable
-  // role="separator", the standard pattern for an accessible splitter.
-  resizer.addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    applyWidth(width + (e.key === 'ArrowRight' ? 16 : -16));
-    localStorage.setItem(SIDEBAR_WIDTH_KEY, String(width));
-    e.preventDefault();
-  });
-}
-
 // Reads a fetch Response as JSON, but tolerates a body that isn't valid
 // JSON (a plain-text 404 from a route that doesn't exist - e.g. a dev
 // server running stale code - or an HTML error page from a proxy in front
@@ -495,6 +399,7 @@ function cleanFields(patch) {
   if ('ticker' in patch) out.ticker = normaliseTicker(patch.ticker);
   if ('group' in patch) out.group = String(patch.group || '').trim().slice(0, 100);
   if ('sector' in patch) out.sector = SECTORS.includes(patch.sector) ? patch.sector : '';
+  if ('starred' in patch) out.starred = Boolean(patch.starred);
   if ('enabled' in patch && patch.enabled !== undefined) out.enabled = patch.enabled !== false;
   return out;
 }
@@ -526,35 +431,6 @@ function sectorOf(company) {
   if (!company) return '';
   return company.sector || defaultSectors[company.lei] || (kindOf(company) === 'company' ? '' : 'Financials');
 }
-function sectorFor(lei) {
-  return sectorOf(loadWatchlist().find((c) => c.lei === lei));
-}
-
-// The sidebar's sector view: 'all' (flat), '__by' (under sector headings) or one sector (watchlist and feed).
-const SECTOR_VIEW_KEY = 'rns-sector-view';
-function loadSectorView() {
-  return localStorage.getItem(SECTOR_VIEW_KEY) || 'all';
-}
-function sectorMatches(lei) {
-  const view = loadSectorView();
-  return view === 'all' || view === '__by' || sectorFor(lei) === view;
-}
-function renderSectorOptions() {
-  const select = document.getElementById('sector-filter');
-  if (!select) return;
-  const present = new Set(loadWatchlist().filter((c) => kindOf(c) === state.kind).map(sectorOf).filter(Boolean));
-  const list = SECTORS.filter((s) => present.has(s));
-  const current = loadSectorView();
-  select.innerHTML = '<option value="all">All sectors</option><option value="__by">By sector</option>'
-    + list.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
-  select.value = current === 'all' || current === '__by' || list.includes(current) ? current : 'all';
-  if (select.value !== current) localStorage.setItem(SECTOR_VIEW_KEY, select.value);
-}
-
-function companyGroupByLei() {
-  return new Map(loadWatchlist().map((c) => [c.lei, (c.group || '').trim()]));
-}
-
 // The Edit companies overlay is the only place the watchlist is shown or
 // managed - one row per company with a checkbox (include/exclude from
 // searches, greyed out when off), an editable name field (renaming wasn't
@@ -563,7 +439,7 @@ function companyGroupByLei() {
 function renderEditCompanyList() {
   const listEl = document.getElementById('edit-company-list');
   const filterText = document.getElementById('edit-company-filter').value.trim().toLowerCase();
-  const fullWatchlist = loadWatchlist().filter((c) => kindOf(c) === state.kind);
+  const fullWatchlist = loadWatchlist();
   const watchlist = filterText
     ? fullWatchlist.filter((c) => displayName(c.lei, c.name).toLowerCase().includes(filterText) || c.lei.toLowerCase().includes(filterText)
       || tickerFor(c.lei).toLowerCase().includes(filterText))
@@ -571,7 +447,7 @@ function renderEditCompanyList() {
 
   listEl.innerHTML = '';
   if (fullWatchlist.length === 0) {
-    listEl.innerHTML = `<li class="hint">No ${currentKind().many} yet - use + beside Watchlist to add some.</li>`;
+    listEl.innerHTML = '<li class="hint">No companies yet. Add one from the Companies page.</li>';
     return;
   }
   if (watchlist.length === 0) {
@@ -634,7 +510,6 @@ function renderEditCompanyList() {
   listEl.querySelectorAll('.edit-company-sector').forEach((select) => {
     select.addEventListener('change', () => {
       updateCompany(select.dataset.lei, { sector: select.value });
-      renderSectorOptions();
       renderAll();
     });
   });
@@ -642,7 +517,6 @@ function renderEditCompanyList() {
   listEl.querySelectorAll('.edit-company-group').forEach((input) => {
     input.addEventListener('change', () => {
       updateCompany(input.dataset.lei, { group: input.value });
-      renderGroupFilterOptions();
       renderAll();
     });
   });
@@ -654,7 +528,7 @@ function renderEditCompanyList() {
   listEl.querySelectorAll('.history-company').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.getElementById('edit-company-overlay').hidden = true;
-      selectTrust(btn.dataset.lei);
+      navigate(pageHref({ trust: btn.dataset.lei, tab: 'filings' }));
     });
   });
 }
@@ -662,11 +536,11 @@ function renderEditCompanyList() {
 function removeCompany(lei) {
   saveWatchlist(loadWatchlist().filter((c) => c.lei !== lei));
   renderEditCompanyList();
-  if (state.trust === lei) selectTrust(null);
+  if (state.trust === lei) navigate(pageHref({}));
   loadFeed();
 }
 
-function addCompany(lei, name, kind = state.kind) {
+function addCompany(lei, name, kind) {
   const errorEl = document.getElementById('lei-error');
   const normalisedLei = lei.trim().toUpperCase();
 
@@ -710,7 +584,7 @@ function extractLeis(text) {
   return [...new Set(matches.filter((s) => LEI_RE.test(s)))];
 }
 
-function bulkAddCompanies(text, kind = state.kind) {
+function bulkAddCompanies(text, kind) {
   const statusEl = document.getElementById('bulk-add-status');
   const found = extractLeis(text);
   statusEl.hidden = false;
@@ -997,8 +871,8 @@ async function importWatchlistFile(file) {
 
     const valid = parsed
       .filter((c) => c && typeof c.lei === 'string' && LEI_RE.test(c.lei.toUpperCase()))
-      // Everything an export carries (ticker, group, paused), not just the name.
-      .map((c) => ({ lei: c.lei.toUpperCase(), kind: kindOf(c), ...cleanFields({ name: c.name, ticker: c.ticker, group: c.group, sector: c.sector, enabled: c.enabled }) }));
+      // Everything an export carries (ticker, group, star, paused), not just the name.
+      .map((c) => ({ lei: c.lei.toUpperCase(), kind: kindOf(c), ...cleanFields({ name: c.name, ticker: c.ticker, group: c.group, sector: c.sector, starred: c.starred, enabled: c.enabled }) }));
 
     if (valid.length === 0) {
       statusEl.textContent = 'No valid entries found in that file (expected {"lei": "...", "name": "..."} objects).';
@@ -1018,7 +892,6 @@ async function importWatchlistFile(file) {
 
     saveWatchlist(watchlist);
     renderEditCompanyList();
-    renderGroupFilterOptions();
     const skipped = parsed.length - valid.length;
     statusEl.textContent = `Imported ${added} new compan${added === 1 ? 'y' : 'ies'} (${valid.length - added} already in your list${skipped ? `, ${skipped} invalid entr${skipped === 1 ? 'y' : 'ies'} skipped` : ''}).`;
     if (added > 0) loadFeed();
@@ -1066,7 +939,8 @@ async function adoptUrlParams() {
   }
 
   const urlLeis = parseLeisFromParam(leisValue);
-  const daysParam = parseInt(daysValue, 10);
+  // A company page's period is its own, not the default for Filings.
+  const daysParam = params.has('trust') ? NaN : parseInt(daysValue, 10);
   const categoriesParam = (categoriesValue || '').split(',').map((s) => s.trim()).filter(Boolean);
 
   if (urlLeis.length > 0) {
@@ -1093,10 +967,6 @@ async function adoptUrlParams() {
   }
 }
 
-// A small inline bar chart (no charting library - plain SVG, matching the
-// rest of the app) showing filing counts per month over the last year, so
-// a burst of activity or a company having gone quiet is visible at a
-// glance instead of only readable by scrolling the raw list below.
 // ---- Key figures (ADR-012) ---------------------------------------------------
 // Saved by Claude through MCP save_figures; read-only here. Core order per kind
 // mirrors CORE_FIGURES in lib/figures.js.
@@ -1139,11 +1009,6 @@ function ratio(a, b) {
   return { value: Math.round((a.value / b.value) * 100) / 100, unit: 'x', calc: true };
 }
 let figuresEnabled = false;
-// statements: saved filings, newest first; pick: the filing_url shown on the Statements tab.
-const historyFigures = { lei: null, rows: [], statements: [], pick: null };
-// Which history tab is showing; back to Filings whenever another trust is opened.
-const historyTab = { lei: null, tab: 'filings' };
-
 async function fetchFigures(leis) {
   const res = await fetch(`/api/figures?leis=${encodeURIComponent(leis.join(','))}`);
   const { ok, data } = await parseJsonResponse(res);
@@ -1159,22 +1024,6 @@ async function fetchStatements(lei) {
   const { ok, data } = await parseJsonResponse(res);
   if (!ok) throw new Error(data.error || 'Couldn\'t load statements.');
   return data;
-}
-
-async function loadHistoryFigures(lei) {
-  Object.assign(historyFigures, { lei, rows: [], statements: [], pick: null });
-  const company = loadWatchlist().find((c) => c.lei === lei);
-  const [figures, statements] = await Promise.allSettled([
-    fetchFigures([lei]),
-    kindOf(company) === 'company' ? fetchStatements(lei) : Promise.resolve({ statements: [] }),
-  ]);
-  if (historyFigures.lei === lei) {
-    if (figures.status === 'fulfilled') historyFigures.rows = figures.value;
-    else console.warn(figures.reason.message || figures.reason);
-    if (statements.status === 'fulfilled') historyFigures.statements = statements.value.statements || [];
-    else console.warn(statements.reason.message || statements.reason);
-  }
-  if (state.trust === lei) renderHistoryFigures();
 }
 
 function formatFigure({ value, unit }) {
@@ -1197,61 +1046,30 @@ function sparkline(points, sameType) {
   return `<svg class="figure-trend" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="Trend over ${values.length} periods"><polyline points="${xy}" fill="none" stroke="var(--accent)" stroke-width="1.5"/></svg>`;
 }
 
-function renderHistoryFigures() {
-  const el = document.getElementById('history-figures');
-  const tabsEl = document.getElementById('history-tabs');
-  const pane = document.querySelector('.feed-pane');
-  if (historyTab.lei !== state.trust) Object.assign(historyTab, { lei: state.trust, tab: 'filings' });
-  const rows = historyFigures.lei === state.trust ? historyFigures.rows : [];
-  const stmts = historyFigures.lei === state.trust ? historyFigures.statements : [];
-  if (!rows.length && !stmts.length) {
-    el.hidden = true; el.innerHTML = ''; tabsEl.hidden = true; tabsEl.innerHTML = '';
-    pane.classList.remove('show-figures');
-    return;
-  }
-  const company = loadWatchlist().find((c) => c.lei === state.trust);
-  const groups = FIGURE_GROUPS[kindOf(company) === 'company' || (!company && state.kind === 'company') ? 'company' : 'trust'];
+// Saved key figures as a table: groups down the side, periods across, newest first, each value linked to its filing.
+function figuresTable(rows, kind) {
   const getter = (id) => (CALC_FIGURES[id] ? (r) => CALC_FIGURES[id]({ ...r, figures: r.figures || {} }, rows) : (r) => r.figures && r.figures[id]);
   const has = (id) => rows.some(getter(id));
   const extraNames = [...new Set(rows.flatMap((r) => (r.extras || []).map((e) => e.name)))].sort((a, b) => a.localeCompare(b));
-  const sections = [
-    ...groups.map(([title, ids]) => [title, ids.filter(has).map((id) => ({ label: FIGURE_LABELS[id] || id, get: getter(id), flow: PERIOD_FLOWS.has(id) }))]),
-  ];
+  const sections = FIGURE_GROUPS[kind].map(([title, ids]) => [title, ids.filter(has).map((id) => ({ label: FIGURE_LABELS[id] || id, get: getter(id), flow: PERIOD_FLOWS.has(id) }))]);
   const extraLines = extraNames.map((name) => ({ label: name, get: (r) => (r.extras || []).find((e) => e.name === name), flow: false }));
   const other = sections.find(([title]) => title === 'Other reported figures');
   if (other) other[1].push(...extraLines); else sections.push(['Other reported figures', extraLines]);
   const shown = sections.filter(([, lines]) => lines.length);
-  const lineCount = shown.reduce((n, [, lines]) => n + lines.length, 0);
-  const latest = (i) => (i === 0 ? ' class="figures-latest"' : '');
-  const head = rows.map((r, i) => {
-    const d = new Date(`${r.period_end}T00:00:00Z`);
-    const when = Number.isNaN(d.getTime()) ? r.period_end : d.toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' });
-    return `<th scope="col"${latest(i)}>${escapeHtml(when)}<span class="hint">${escapeHtml(PERIOD_LABELS[r.period_type] || r.period_type)}</span></th>`;
-  }).join('');
+  const head = rows.map((r) => `<th scope="col">${escapeHtml(monthYear(r.period_end))}<span class="hint">${escapeHtml(PERIOD_LABELS[r.period_type] || r.period_type)}</span></th>`).join('');
   const lineRow = (line) => {
     const points = rows.map((r) => line.get(r) && { ...line.get(r), type: r.period_type }).filter(Boolean);
-    const cells = rows.map((r, i) => {
+    const cells = rows.map((r) => {
       const f = line.get(r);
       const href = safeHref(r.filing_url);
-      if (!f) return `<td${latest(i)}><span class="figures-empty" aria-label="No value">–</span></td>`;
-      if (f.calc) return `<td${latest(i)}><span class="figures-calc" title="Calculated from the figures above">${escapeHtml(formatFigure(f))}</span></td>`;
-      return `<td${latest(i)}>${href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener" title="Source filing">${escapeHtml(formatFigure(f))}</a>` : escapeHtml(formatFigure(f))}</td>`;
+      if (!f) return '<td><span class="none" aria-label="No value">–</span></td>';
+      if (f.calc) return `<td><span class="figures-calc" title="Calculated from the figures above">${escapeHtml(formatFigure(f))}</span></td>`;
+      return `<td>${href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener" title="Source filing">${escapeHtml(formatFigure(f))}</a>` : escapeHtml(formatFigure(f))}</td>`;
     }).join('');
     return `<tr><th scope="row">${escapeHtml(line.label)}</th><td class="figure-trend-cell">${points.length ? sparkline(points, line.flow) : ''}</td>${cells}</tr>`;
   };
   const body = shown.map(([title, lines]) => `<tbody><tr class="figures-group"><th scope="colgroup" colspan="${rows.length + 2}">${escapeHtml(title)}</th></tr>${lines.map(lineRow).join('')}</tbody>`).join('');
-  if ((historyTab.tab === 'figures' && !rows.length) || (historyTab.tab === 'statements' && !stmts.length)) historyTab.tab = 'filings';
-  const tab = (id, label) => `<button type="button" role="tab" id="history-tab-${id}" class="history-tab" data-tab="${id}" aria-controls="${id === 'filings' ? 'feed' : 'history-figures'}" aria-selected="${historyTab.tab === id}" tabindex="${historyTab.tab === id ? 0 : -1}">${label}</button>`;
-  tabsEl.innerHTML = tab('filings', 'Filings')
-    + (rows.length ? tab('figures', `Key figures <span class="tab-count">· ${lineCount}</span>`) : '')
-    + (stmts.length ? tab('statements', `Statements <span class="tab-count">· ${stmts.length}</span>`) : '');
-  tabsEl.hidden = false;
-  el.setAttribute('aria-labelledby', `history-tab-${historyTab.tab === 'statements' ? 'statements' : 'figures'}`);
-  el.innerHTML = historyTab.tab === 'statements' ? statementsTable(stmts, historyFigures.pick) : `<h3 id="history-figures-heading" class="visually-hidden">Key figures</h3>
-    <div class="table-scroll"><table class="figures-table"><thead><tr><th scope="col"><span class="visually-hidden">Figure</span></th><th scope="col"><span class="visually-hidden">Trend</span></th>${head}</tr></thead>${body}</table></div>`;
-  const showFigures = historyTab.tab !== 'filings';
-  el.hidden = !showFigures;
-  pane.classList.toggle('show-figures', showFigures);
+  return `<div class="scroll"><table class="figures-table"><thead><tr><th scope="col"><span class="visually-hidden">Figure</span></th><th scope="col" class="figure-trend-cell"><span class="visually-hidden">Trend</span></th>${head}</tr></thead>${body}</table></div>`;
 }
 
 // "2025-12-31" -> "31 Dec 2025", the app's date format.
@@ -1280,38 +1098,32 @@ function statementsTable(stmts, pick) {
   };
   const href = safeHref(row.filing_url);
   const units = `${CURRENCY_SIGNS[row.currency] || row.currency} ${SCALE_WORDS[row.scale] || `× ${row.scale}`}`.trim();
-  const statement = (st) => {
-    const head = st.columns.map((c) => `<th scope="col">${escapeHtml(columnLabel(c.label))}</th>`).join('');
+  const statement = (key, st) => {
+    // Growth only between two periods; more columns split one period (before and after exceptional items, say).
+    const grows = st.columns.length === 2 && st.columns[0].period_end !== st.columns[1].period_end;
+    const head = st.columns.map((c) => `<th scope="col">${escapeHtml(columnLabel(c.label))}</th>`).join('') + (grows ? '<th scope="col"><span class="yg">Growth</span></th>' : '');
     const body = st.lines.map((l) => {
-      if (l.kind === 'heading') return `<tr class="stmt-heading"><th scope="colgroup" colspan="${st.columns.length + 1}">${escapeHtml(l.label)}</th></tr>`;
+      if (l.kind === 'heading') return `<tr class="stmt-heading"><th scope="colgroup" colspan="${st.columns.length + 1 + grows}">${escapeHtml(l.label)}</th></tr>`;
       const cls = l.kind === 'line' ? '' : ` class="stmt-${l.kind}"`;
       // Every value in a row to the same decimals, so 3.03 and 3 line up as 3.03 and 3.00.
       const dp = Math.max(0, ...l.values.filter((v) => v !== null && v !== undefined).map(decimalsOf));
-      return `<tr${cls}><th scope="row">${escapeHtml(l.label)}</th>${l.values.map((v) => `<td>${escapeHtml(printed(v, dp))}</td>`).join('')}</tr>`;
+      return `<tr${cls}><th scope="row">${escapeHtml(l.label)}</th>${l.values.map((v) => `<td>${escapeHtml(printed(v, dp))}</td>`).join('')}${grows ? `<td class="none"><span class="yg">${growthText(l.values[0], l.values[1])}</span></td>` : ''}</tr>`;
     }).join('');
-    return `<h4 class="stmt-title">${escapeHtml(st.title || '')}</h4>
-      <div class="table-scroll"><table class="figures-table stmt-table"><caption class="visually-hidden">${escapeHtml(st.title || '')}</caption><thead><tr><th scope="col"><span class="visually-hidden">Line</span></th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+    return `<details class="st" data-statement="${key}"${openStatements.has(key) ? ' open' : ''}><summary>${escapeHtml(st.title || '')}</summary>
+      <div class="scroll"><table class="figures-table stmt-table"><caption class="visually-hidden">${escapeHtml(st.title || '')}</caption><thead><tr><th scope="col"><span class="visually-hidden">Line</span></th>${head}</tr></thead><tbody>${body}</tbody></table></div></details>`;
   };
   const warnings = (row.warnings || []).length ? `<ul class="stmt-warnings">${row.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>` : '';
-  return `<h3 class="visually-hidden">Financial statements</h3>
+  return `<h2 class="sec">Financial statements</h2>
     <div class="stmt-bar">
-      <label>Filing <select id="statement-filing">${options}</select></label>
+      <label>Filing <select id="statement-filing" data-f="statement-filing">${options}</select></label>
       ${href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener">Source filing</a>` : ''}
     </div>
     <p class="hint">As printed, in ${escapeHtml(units)} (per-share lines in their printed units). Brackets are negative.</p>
     ${warnings}
-    ${['income', 'balance', 'cashflow'].filter((k) => row.statements[k]).map((k) => statement(row.statements[k])).join('')}`;
+    ${['income', 'balance', 'cashflow'].filter((k) => row.statements[k]).map((k) => statement(k, row.statements[k])).join('')}`;
 }
-
-function selectHistoryTab(tab) {
-  if (tab === historyTab.tab) return;
-  historyTab.tab = tab;
-  renderHistoryFigures();
-  document.getElementById(`history-tab-${tab}`).focus();
-}
-
 async function exportFigures() {
-  const companies = loadWatchlist().filter((c) => kindOf(c) === state.kind);
+  const companies = loadWatchlist();
   let rows;
   try {
     // 200 LEIs a request keeps the URL short however big the watchlist is.
@@ -1323,7 +1135,7 @@ async function exportFigures() {
     window.alert(err.message || String(err));
     return;
   }
-  if (!rows.length) { window.alert(`No key figures saved for your ${currentKind().many} yet.`); return; }
+  if (!rows.length) { window.alert('No key figures saved yet.'); return; }
   const header = ['Company', 'Ticker', 'LEI', 'Period end', 'Period type', 'Figure', 'Value', 'Unit', 'Filing URL', 'Saved at'];
   const lines = [];
   for (const r of rows) {
@@ -1333,86 +1145,26 @@ async function exportFigures() {
     for (const e of r.extras || []) lines.push([...base, e.name, e.value, e.unit, ...tail]);
   }
   const csv = [header, ...lines].map((l) => l.map(toCsvField).join(',')).join('\n');
-  downloadBlob(csv, 'text/csv;charset=utf-8', `rns-key-figures-${state.kind}-${new Date().toISOString().slice(0, 10)}.csv`);
+  downloadBlob(csv, 'text/csv;charset=utf-8', `rns-key-figures-${new Date().toISOString().slice(0, 10)}.csv`);
 }
-
-function monthKey(d) {
-  return `${d.getFullYear()}-${d.getMonth()}`;
-}
-
-function renderHistoryActivity(items) {
-  const containerEl = document.getElementById('history-activity');
-  if (items.length === 0) {
-    containerEl.hidden = true;
-    containerEl.innerHTML = '';
-    return;
-  }
-
-  const now = new Date();
-  const months = [];
-  for (let i = 11; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    months.push({ key: monthKey(d), label: d.toLocaleDateString(undefined, { month: 'short' }), count: 0 });
-  }
-  const byKey = new Map(months.map((m) => [m.key, m]));
-
-  for (const item of items) {
-    const d = item.publishedAt ? new Date(item.publishedAt) : null;
-    if (!d || Number.isNaN(d.getTime())) continue;
-    const bucket = byKey.get(monthKey(d));
-    if (bucket) bucket.count++;
-  }
-
-  const maxCount = Math.max(1, ...months.map((m) => m.count));
-  const barWidth = 18;
-  const gap = 6;
-  const chartHeight = 36;
-  const width = months.length * (barWidth + gap) - gap;
-
-  const bars = months.map((m, i) => {
-    const height = m.count > 0 ? Math.max(2, Math.round((m.count / maxCount) * chartHeight)) : 0;
-    const x = i * (barWidth + gap);
-    return `<rect data-month="${m.key}" x="${x}" y="${chartHeight - height}" width="${barWidth}" height="${height}" rx="2" fill="${m.count > 0 ? 'var(--accent)' : 'var(--border)'}"><title>${escapeHtml(m.label)}: ${m.count} filing${m.count === 1 ? '' : 's'}</title></rect>`;
-  }).join('');
-
-  // Every third month, newest last, so the labels never crowd.
-  const labels = months.map((m, i) => {
-    if ((months.length - 1 - i) % 3) return '';
-    const x = i * (barWidth + gap) + barWidth / 2;
-    return `<text x="${x}" y="${chartHeight + 12}" font-size="10" fill="var(--muted)" text-anchor="middle">${escapeHtml(m.label)}</text>`;
-  }).join('');
-
-  containerEl.innerHTML = `
-    <p class="hint history-activity-label">Filings per month</p>
-    <svg viewBox="0 0 ${width} ${chartHeight + 16}" width="${width}" height="${chartHeight + 16}" role="img" aria-label="Filings per month: ${escapeHtml(months.map((m) => `${m.label} ${m.count}`).join(', '))}">${bars}${labels}</svg>
-  `;
-  containerEl.hidden = false;
-}
-
 // ---------------------------------------------------------------------------
-// Feed, watchlist and history mode (spec 2026-12-19, ADR-008).
-//
-// One loaded set per view - the main feed (every enabled trust, state.days)
-// and, while a trust is selected, its history (that trust, historyDays()). Both
-// hold every filing type; chips, search and group only filter what's already
-// loaded, so none of them make a request.
+// Pages (ADR-038). The address says which page is showing; following a link inside the app changes the address and
+// draws again. One feed (every company, at least 30 days) serves the company lists and the Filings page; a company's
+// own page loads five years of its filings. Types, periods and groups only filter what's already loaded.
 // ---------------------------------------------------------------------------
 
-const state = { kind: 'trust', trust: null, type: 'all', days: DEFAULT_DAYS, q: '', screen: false };
-const feedData = { filings: [], meta: null, loaded: false, error: null, loading: false };
+const TRUSTS = 'Investment trusts';
+const SHORTLIST = 'Shortlist';
+const ALL_COMPANIES = 'All companies';
+const NO_SECTOR = 'No sector';
+const OWN_GROUP = 'my:'; // a group of the user's own, so one named "Energy" isn't taken for the sector
+const TABS = { overview: 'Overview', filings: 'Filings', financials: 'Financials', factors: 'Factors' };
+
+const state = { view: 'companies', trust: null, tab: 'overview', group: '', type: 'all', days: DEFAULT_DAYS, q: '' };
+const feedData = { filings: [], meta: null, days: 0, loaded: false, error: null, loading: false };
 const historyData = { lei: null, filings: [], meta: null, loaded: false, error: null, loading: false };
+
 let seenSet = new Set();
-
-function chipFor(category) {
-  const c = (category || '').toLowerCase();
-  const chip = currentKind().chips.find((t) => t.categories && t.categories.some((x) => x.toLowerCase() === c));
-  return chip ? chip.id : 'other';
-}
-
-function shortTypeLabel(category) {
-  return SHORT_TYPE_LABELS[(category || '').toLowerCase()] || category || 'Filing';
-}
-
 // FCA company strings come as e.g. "MERCHANTS TRUST PLC(THE);" - tidied to
 // "Merchants Trust PLC" when they're all capitals, otherwise only trimmed.
 const LOWER_WORDS = new Set(['of', 'and', 'the', 'for', 'in', '&']);
@@ -1448,49 +1200,84 @@ function parseDays(value, fallback) {
   return DAY_OPTIONS.includes(n) ? n : fallback;
 }
 
-// On first load a URL without `kind` falls back to this browser's last view;
-// afterwards (Back/Forward) no `kind` means trusts, the default.
-function readStateFromUrl({ initial = false } = {}) {
+function readStateFromUrl() {
   const params = new URLSearchParams(window.location.search);
-  const kind = params.get('kind') || (initial ? localStorage.getItem(KIND_KEY) : null);
-  state.kind = kind === 'company' ? 'company' : 'trust';
   const trust = (params.get('trust') || '').toUpperCase();
-  const type = params.get('type');
+  const view = params.get('view');
   state.trust = LEI_RE.test(trust) ? trust : null;
-  state.type = currentKind().chips.some((t) => t.id === type) ? type : 'all';
-  state.days = parseDays(params.get('days'), loadSettings().days);
   state.q = params.get('q') || '';
-  state.screen = params.get('view') === 'screen' && !state.trust;
+  // Before ADR-038 the start page was the filings list, so an old link that filters it opens Filings.
+  const oldFeed = !view && (params.has('type') || params.has('days') || state.q);
+  state.view = state.trust ? 'company' : view === 'indices' ? 'indices' : view === 'filings' || oldFeed ? 'filings' : 'companies';
+  const type = TYPES.some((t) => t.id === params.get('type')) ? params.get('type') : 'all';
+  state.tab = !state.trust ? '' : TABS[params.get('tab')] ? params.get('tab') : type !== 'all' ? 'filings' : 'overview';
+  state.type = state.view === 'filings' || state.tab === 'filings' ? type : 'all';
+  state.group = state.view === 'companies' || state.view === 'filings' ? params.get('group') || '' : '';
+  state.days = parseDays(params.get('days'), state.trust ? DEFAULT_COMPANY_DAYS : loadSettings().days);
 }
 
-// pushState for a trust change (so Back leaves history mode), replaceState
-// for everything else (so typing in search doesn't flood the history).
-function writeStateToUrl({ push = false } = {}) {
+function pageHref({ trust, tab, view, group, type, days, q }) {
   const params = new URLSearchParams();
-  if (state.kind === 'company') params.set('kind', 'company');
-  if (state.trust) params.set('trust', state.trust);
-  if (state.type !== 'all') params.set('type', state.type);
-  if (state.days !== DEFAULT_DAYS) params.set('days', String(state.days));
-  if (state.q) params.set('q', state.q);
-  if (state.screen) params.set('view', 'screen');
+  if (trust) params.set('trust', trust);
+  else if (view === 'filings' || view === 'indices') params.set('view', view);
+  if (trust && tab && tab !== 'overview') params.set('tab', tab);
+  if (group && !trust) params.set('group', group);
+  if (type && type !== 'all') params.set('type', type);
+  if (days) params.set('days', String(days));
+  if (q) params.set('q', q);
   const qs = params.toString();
-  const url = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
-  if (push) window.history.pushState(null, '', url);
-  else window.history.replaceState(null, '', url);
+  return `${window.location.pathname}${qs ? `?${qs}` : ''}`;
+}
+const navLink = (to, attrs = '') => `href="${escapeHtml(pageHref(to))}" data-nav${attrs ? ` ${attrs}` : ''}`;
+
+function navigate(url) {
+  window.history.pushState(null, '', url);
+  showPage();
+  window.scrollTo(0, 0);
+}
+
+// Draws the page in the address and loads what it needs.
+function showPage() {
+  const before = state.trust;
+  readStateFromUrl();
+  closeMenus();
+  document.getElementById('search').value = state.view === 'filings' ? state.q : '';
+  hideSearchResults();
+  if (state.trust && (state.trust !== before || companyData.lei !== state.trust)) openCompany(state.trust);
+  else if (feedDays() > feedData.days && feedData.loaded) loadFeed();
+  loadFactors();
+  if (state.view === 'indices' && !indexChart.data && !indexChart.loading) loadIndexChart();
+  renderAll();
 }
 
 function activeLeis() {
-  return loadWatchlist().filter((c) => isCompanyEnabled(c) && kindOf(c) === state.kind).map((c) => c.lei);
+  return loadWatchlist().filter(isCompanyEnabled).map((c) => c.lei);
+}
+const watched = (lei) => loadWatchlist().find((c) => c.lei === lei);
+
+const groupOf = (company) => (kindOf(company) === 'trust' ? TRUSTS : sectorOf(company) || NO_SECTOR);
+function inGroup(company, group) {
+  if (!group || group === ALL_COMPANIES) return true;
+  if (group === SHORTLIST) return Boolean(company.starred);
+  if (group.startsWith(OWN_GROUP)) return (company.group || '').trim() === group.slice(OWN_GROUP.length);
+  return groupOf(company) === group;
+}
+const groupLabel = (group) => (group.startsWith(OWN_GROUP) ? group.slice(OWN_GROUP.length) : group);
+// [id, how many companies] for each group with any, in the order of the left list.
+function groupCounts() {
+  const companies = loadWatchlist().filter(isCompanyEnabled);
+  const ids = [...SECTORS, NO_SECTOR, TRUSTS, ...getGroups().map((g) => OWN_GROUP + g)];
+  return ids.map((id) => [id, companies.filter((c) => inGroup(c, id)).length]).filter(([, n]) => n);
 }
 
 // Routine types the RSS feed should leave out to match the screen.
 function hiddenRoutineTypes() {
-  return showRoutine() ? [] : currentKind().routine;
+  return showRoutine() ? [] : ROUTINE;
 }
 
 function feedQuery({ leis, days, rss = false }) {
   const params = new URLSearchParams({ leis: leis.join(','), days: String(days) });
-  const chip = currentKind().chips.find((t) => t.id === state.type);
+  const chip = TYPES.find((t) => t.id === state.type);
   // RSS can't filter "Other" by category, so All and Other both get every type.
   if (rss && chip && chip.categories) params.set('categories', chip.categories.join(','));
   else params.set('all', '1');
@@ -1551,7 +1338,6 @@ function isUnseen(filing) {
   return published > trackingSince() && !seenSet.has(filing.key);
 }
 
-// Filings come from the server's cache, which only its scheduled refresh updates (ADR-031).
 // ---- Closing prices (ADR-034) --------------------------------------------------
 
 let priceByLei = new Map();
@@ -1575,34 +1361,32 @@ function formatClose(p) {
 function moveText(changeP) {
   return changeP == null ? '' : `${changeP > 0 ? '+' : changeP < 0 ? '−' : ''}${Math.abs(changeP).toFixed(1)}%`;
 }
-function moveHtml(changeP) {
-  if (changeP == null) return '';
-  return `<span class="move move-${changeP > 0 ? 'up' : changeP < 0 ? 'down' : 'flat'}">${moveText(changeP)}</span>`;
-}
 const priceTitle = (p) => `Close ${shortDate(p.date)}: ${formatClose(p)}${p.change_p == null ? '' : ` (${moveText(p.change_p)} on the day)`}`;
+
+const feedDays = () => (state.view === 'filings' ? Math.max(DEFAULT_DAYS, state.days) : DEFAULT_DAYS);
 
 let feedSeq = 0;
 async function loadFeed() {
   const leis = activeLeis();
+  const days = feedDays();
   const seq = ++feedSeq;
-  const current = () => seq === feedSeq; // a newer load (another window, company list or kind) wins
+  const current = () => seq === feedSeq; // a newer load (another period or company list) wins
   feedData.loading = true;
   feedData.error = null;
-  if (!state.trust) renderFeed();
+  renderAll();
   if (leis.length === 0) {
-    Object.assign(feedData, { filings: [], meta: null, loaded: true, loading: false });
+    Object.assign(feedData, { filings: [], meta: null, days, loaded: true, loading: false });
     renderAll();
     return;
   }
   try {
     const pricesLoaded = loadPrices();
-    const { filings, meta } = await fetchFilings(leis, state.days);
+    const { filings, meta } = await fetchFilings(leis, days);
     await pricesLoaded;
     if (!current()) return;
     rememberFcaNames(filings);
     await refreshSeen();
-    Object.assign(feedData, { filings, meta, loaded: true });
-    document.getElementById('last-updated').textContent = watchlistError || `Updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    Object.assign(feedData, { filings, meta, days, loaded: true });
   } catch (err) {
     if (current()) feedData.error = err.message || String(err);
   } finally {
@@ -1613,42 +1397,14 @@ async function loadFeed() {
   }
 }
 
-function selectKind(kind) {
-  if (kind === state.kind || !KINDS[kind]) return;
-  state.kind = kind;
-  localStorage.setItem(KIND_KEY, kind);
-  state.trust = null;
-  state.type = 'all';
-  writeStateToUrl({ push: true });
-  applyKind();
-  loadFeed();
-}
-
-// Everything on the page that depends on the kind but not on loaded data.
-function applyKind() {
-  const kind = currentKind();
-  Object.assign(feedData, { filings: [], meta: null, loaded: false, error: null });
-  document.querySelectorAll('#kind-switch button').forEach((btn) => {
-    btn.setAttribute('aria-pressed', String(btn.dataset.kind === state.kind));
-  });
-  document.getElementById('type-chips').innerHTML = kind.chips.map((t) => `<button type="button" class="chip" data-type="${t.id}" aria-pressed="false">${escapeHtml(t.label)}</button>`).join('');
-  document.getElementById('routine-toggle').hidden = kind.routine.length === 0;
-  document.getElementById('search').placeholder = `Search ${kind.many}, tickers, headlines…  ( / )`;
-  document.getElementById('history-exit').textContent = `← ${kind.all}`;
-  const add = document.getElementById('add-company-open');
-  add.title = `Add ${kind.many}`;
-  add.setAttribute('aria-label', `Add ${kind.many}`);
-  renderAll();
-}
-
 async function loadHistory(lei) {
-  Object.assign(historyData, { lei, filings: [], meta: null, loaded: false, error: null, loading: true });
-  loadHistoryFigures(lei); // not awaited: the filings don't wait for figures
+  if (historyData.lei !== lei) Object.assign(historyData, { lei, filings: [], meta: null, loaded: false });
+  Object.assign(historyData, { error: null, loading: true });
   renderAll();
   const routine = showRoutine();
   const current = () => historyData.lei === lei && routine === showRoutine(); // else a newer load wins
   try {
-    const { filings, meta } = await fetchFilings([lei], historyDays());
+    const { filings, meta } = await fetchFilings([lei], COMPANY_DAYS);
     if (!current()) return;
     rememberFcaNames(filings);
     await refreshSeen();
@@ -1661,101 +1417,336 @@ async function loadHistory(lei) {
   }
 }
 
+async function getJson(url) {
+  const { ok, status, data } = await parseJsonResponse(await fetch(url));
+  if (!ok) throw new Error(data.error || `HTTP ${status}`);
+  return data;
+}
+
+// Loads into `part` ({ data, loading, error }), keeping the last good data if a reload fails.
+async function loadPart(part, load) {
+  part.loading = true;
+  part.error = null;
+  try {
+    part.data = await load();
+  } catch (err) {
+    part.error = err.message || String(err);
+  } finally {
+    part.loading = false;
+    renderAll();
+  }
+}
+
+// What the open company's page shows besides its filings.
+const companyData = { lei: null, chart: {}, years: {}, statements: {}, figures: {} };
+let pickedStatement = null; // the filing_url chosen on the Financials tab
+const COMPANY_PARTS = {
+  // With the prices, whose currency labels the chart.
+  chart: async (lei) => (await Promise.all([getJson(`/api/chart?lei=${lei}`), priceByLei.size ? null : loadPrices()]))[0],
+  years: async (lei) => (await getJson(`/api/years?lei=${lei}`)).years || [],
+  statements: async (lei) => (await fetchStatements(lei)).statements || [],
+  figures: (lei) => fetchFigures([lei]),
+};
+function loadCompanyPart(name) {
+  const { lei } = companyData;
+  loadPart(companyData[name], () => COMPANY_PARTS[name](lei));
+}
+function openCompany(lei) {
+  if (companyData.lei !== lei) {
+    Object.assign(companyData, { lei, chart: {}, years: {}, statements: {}, figures: {} });
+    pickedStatement = null;
+  }
+  loadHistory(lei);
+  const company = watched(lei);
+  loadCompanyPart('figures');
+  // Charts and five-year tables need the database, and cover only the companies on its watchlist.
+  const stored = company && watchlistBackend === 'server';
+  if (stored) loadCompanyPart('chart');
+  if (stored && kindOf(company) === 'company') loadCompanyPart('years');
+  if (kindOf(company) === 'company') loadCompanyPart('statements');
+}
+
+const indexChart = { data: null, loading: false, error: null };
+const loadIndexChart = () => loadPart(indexChart, () => getJson('/api/chart'));
+
 function reloadCurrent() {
   loadFeed();
-  if (state.trust) loadHistory(state.trust);
+  loadFactors({ force: true });
+  if (state.trust) openCompany(state.trust);
+  if (state.view === 'indices') loadIndexChart(); else indexChart.data = null;
 }
 
-function selectTrust(lei) {
-  const next = lei || null;
-  if (next === state.trust && !state.screen) return;
-  state.trust = next;
-  state.screen = false;
-  writeStateToUrl({ push: true });
-  closeWatchlistOnNarrow();
-  if (next) loadHistory(next);
+const factorData = { rows: [], byLei: new Map(), loaded: false, loading: false, error: null, at: 0 };
+async function loadFactors({ force = false } = {}) {
+  if (factorData.loading || (!force && factorData.loaded && Date.now() - factorData.at < 5 * 60 * 1000)) return;
+  factorData.loading = true;
+  try {
+    const data = await getJson('/api/factors');
+    Object.assign(factorData, { rows: data.companies || [], loaded: true, error: null, at: Date.now() });
+    factorData.byLei = new Map(factorData.rows.map((r) => [r.lei, r]));
+  } catch (err) {
+    factorData.error = err.message || String(err);
+  } finally {
+    factorData.loading = false;
+    renderAll();
+  }
+}
+
+// ---- Filtering ----------------------------------------------------------------
+
+function filingMatches(f, q) {
+  return lower(displayName(f.lei, f.company)).includes(q) || lower(tickerFor(f.lei)).includes(q)
+    || lower(f.title).includes(q) || lower(f.category).includes(q) || lower(typeLabel(f.category)).includes(q);
+}
+
+// The filings in the current view, for the page itself, the CSV and "Mark all as seen". `type` false: every type.
+function visibleFilings({ type = true } = {}) {
+  const since = Date.now() - state.days * 86400000;
+  const q = lower(state.q.trim());
+  const members = state.group ? new Set(loadWatchlist().filter((c) => inGroup(c, state.group)).map((c) => c.lei)) : null;
+  return (state.trust ? historyData : feedData).filings.filter((f) => (!type || state.type === 'all' || typeOf(f.category) === state.type)
+    && (state.view === 'companies' || !f.publishedAt || Date.parse(f.publishedAt) >= since)
+    && (!members || members.has(f.lei))
+    && (!q || filingMatches(f, q)));
+}
+
+// A report and its results announcement often arrive as two filings on one day: one entry on the chart and Overview.
+function distinctFilings(filings) {
+  const seen = new Set();
+  return filings.filter((f) => {
+    const key = [f.lei, londonDay(f.publishedAt), typeLabel(f.category), typeOf(f.category) === 'results' ? '' : lower(f.title)].join('|');
+    return !seen.has(key) && seen.add(key);
+  });
+}
+const londonDay = (iso) => new Date(iso || 0).toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+
+// Network and FCA failures in plain words; anything else as the server said it.
+function friendlyError(message) {
+  const m = String(message || '');
+  if (/failed to fetch|networkerror|load failed/i.test(m)) return "Can't reach the server. Check your connection and try again.";
+  if (/NSM|FCA/.test(m)) return "The FCA's filing service isn't responding. Try again in a few minutes.";
+  return m.replace(/\.+$/, '.');
+}
+
+// ---- Drawing --------------------------------------------------------------------
+
+// Replaces an element's contents only when they changed, and puts the keyboard focus back on the same control (data-f).
+function put(id, html) {
+  const el = document.getElementById(id);
+  if (!el || el.drawn === html) return;
+  const focused = el.contains(document.activeElement) ? document.activeElement.dataset.f : null;
+  el.innerHTML = html;
+  el.drawn = html;
+  if (focused) el.querySelector(`[data-f="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+}
+
+const DASH = '<span class="none">–</span>';
+function percent(v, dp = 1) { // v: 12.3 = 12.3%
+  if (v == null) return DASH;
+  const text = Math.abs(v).toFixed(dp);
+  if (Number(text) === 0) return `${text}%`;
+  return `<span class="${v < 0 ? 'down' : 'up'}">${v > 0 ? '+' : '−'}${text}%</span>`;
+}
+const fraction = (v, dp = 0) => percent(v == null ? null : v * 100, dp); // v: 0.123 = 12.3%
+const monthYear = (ymd) => {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? ymd : d.toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' });
+};
+const priceCell = (lei) => { const p = priceByLei.get(lei); return p ? `<span title="${escapeHtml(priceTitle(p))}">${escapeHtml(formatClose(p))}</span>` : DASH; };
+const dayMove = (lei) => (priceByLei.get(lei) || {}).change_p;
+const adjustedBeta = (lei) => ((factorData.byLei.get(lei) || {}).beta || {}).adjusted;
+const retry = (what, error, part) => `<p class="note" role="alert">Couldn't load ${what}. ${escapeHtml(friendlyError(error))} <button type="button" class="link" data-retry="${part}">Try again</button></p>`;
+
+function starButton(company) {
+  if (!company) return '';
+  const name = displayName(company.lei, company.name);
+  return `<button type="button" class="star" data-star="${escapeHtml(company.lei)}" data-f="star-${escapeHtml(company.lei)}" aria-pressed="${Boolean(company.starred)}" aria-label="Shortlist ${escapeHtml(name)}" title="${company.starred ? 'Remove from' : 'Add to'} shortlist"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.2l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7-4.8 2.7 1-5.4-4-3.8 5.4-.7z"/></svg></button>`;
+}
+async function toggleStar(button) {
+  const company = watched(button.dataset.star);
+  if (!company) return;
+  const top = button.getBoundingClientRect().top;
+  const before = Boolean(company.starred);
+  const nth = [...document.querySelectorAll(`[data-star="${company.lei}"]`)].indexOf(button);
+  const total = document.querySelectorAll(`[data-star="${company.lei}"]`).length;
+  company.starred = !before;
+  const saving = saveWatchlist(loadWatchlist(), { quiet: true });
   renderAll();
-  document.getElementById('feed').scrollTop = 0;
-  window.scrollTo(0, 0);
-}
-
-function groupMatches(lei, groupByLei, groupFilter) {
-  if (groupFilter === 'all') return true;
-  const group = groupByLei.get(lei) || '';
-  return groupFilter === '__ungrouped' ? !group : group === groupFilter;
-}
-
-// Filters shared by the feed list and the watchlist counts: group (feed mode
-// only) and type chip. Search is applied on top, for the feed list only.
-function chipAndGroupFiltered(filings, { applyGroup }) {
-  const groupFilter = loadGroupFilter();
-  const groupByLei = applyGroup && groupFilter !== 'all' ? companyGroupByLei() : null;
-  return filings.filter((f) => (state.type === 'all' || chipFor(f.category) === state.type)
-    && !isHiddenRoutine(f)
-    && (!groupByLei || groupMatches(f.lei, groupByLei, groupFilter))
-    && (!applyGroup || sectorMatches(f.lei)));
-}
-
-function visibleFilings() {
-  const source = state.trust ? historyData.filings : feedData.filings;
-  const q = state.q.trim().toLowerCase();
-  return chipAndGroupFiltered(source, { applyGroup: !state.trust }).filter((f) => !q
-    || displayName(f.lei, f.company).toLowerCase().includes(q)
-    || tickerFor(f.lei).toLowerCase().includes(q)
-    || (f.title || '').toLowerCase().includes(q)
-    || (f.category || '').toLowerCase().includes(q));
-}
-
-function unseenCountsByLei() {
-  const counts = new Map();
-  for (const f of chipAndGroupFiltered(feedData.filings, { applyGroup: false })) {
-    if (isUnseen(f)) counts.set(f.lei, (counts.get(f.lei) || 0) + 1);
+  // The Shortlist above gained or lost a row: keep the clicked star where it was, and focused.
+  const after = [...document.querySelectorAll(`[data-star="${company.lei}"]`)];
+  const same = after[Math.max(0, nth + after.length - total)] || after[0];
+  if (same) {
+    window.scrollBy(0, same.getBoundingClientRect().top - top);
+    same.focus({ preventScroll: true });
   }
-  return counts;
+  const error = await saving;
+  if (!error) return;
+  company.starred = before;
+  showNotice(`The star for ${displayName(company.lei, company.name)} couldn't be saved: ${error}`);
+  renderAll();
 }
 
-function renderWatchlist() {
-  renderSectorOptions(); // the sectors present depend on the kind and the watchlist
-  const listEl = document.getElementById('watchlist-list');
-  const groupFilter = loadGroupFilter();
-  const groupByLei = companyGroupByLei();
-  const ofKind = loadWatchlist().filter((c) => kindOf(c) === state.kind);
-  const companies = ofKind
-    .filter(isCompanyEnabled)
-    .filter((c) => groupMatches(c.lei, groupByLei, groupFilter) && sectorMatches(c.lei))
-    .map((c) => ({ lei: c.lei, name: displayName(c.lei, c.name), ticker: tickerFor(c.lei), price: priceByLei.get(c.lei), sector: sectorOf(c) }))
-    // The default sidebar shows tickers only (ADR-017), so sort by what's shown; no ticker → name.
-    .sort((a, b) => (a.ticker || a.name).localeCompare(b.ticker || b.name));
-  const bySector = loadSectorView() === '__by';
-  // Stable sort: tickers stay in order within a sector; no sector last.
-  if (bySector) companies.sort((a, b) => (!a.sector - !b.sector) || a.sector.localeCompare(b.sector));
-  const counts = unseenCountsByLei();
-  const total = companies.reduce((sum, c) => sum + (counts.get(c.lei) || 0), 0);
-  const paused = ofKind.filter((c) => !isCompanyEnabled(c)).length;
+function showNotice(text) {
+  document.getElementById('notice-text').textContent = text;
+  document.getElementById('notice').hidden = !text;
+}
 
-  const item = (lei, name, count, extraClass = '', ticker = '', price = null) => `
-    <li class="watchlist-row"><button type="button" class="watchlist-item${extraClass}${ticker ? ' has-ticker' : ''}${state.trust === lei ? ' is-selected' : ''}" data-lei="${escapeHtml(lei || '')}" title="${escapeHtml(lei ? name : currentKind().all)}"${state.trust === lei ? ' aria-current="true"' : ''}>
-      <span class="watchlist-name">${lei ? (name === ticker ? '' : escapeHtml(name)) : `All<span class="wide-only"> ${escapeHtml(currentKind().many)}</span>`}</span>${ticker || price ? `<span class="ticker-stack">${ticker ? `<span class="ticker">${escapeHtml(ticker)}</span>` : ''}${price ? `<span class="watchlist-price" title="${escapeHtml(priceTitle(price))}">${escapeHtml(formatClose(price))} ${moveHtml(price.change_p)}</span>` : ''}</span>` : ''}${count ? `<span class="watchlist-count" title="${count} unseen">${count}</span>` : ''}
-    </button>${lei ? `<button type="button" class="watchlist-remove" data-lei="${escapeHtml(lei)}" data-name="${escapeHtml(name)}" title="Remove ${escapeHtml(name)}" aria-label="Remove ${escapeHtml(name)}">&times;</button>` : ''}</li>`;
-
-  if (ofKind.length === 0) {
-    listEl.innerHTML = `<li class="hint watchlist-empty">No ${currentKind().many} yet. Use + to add some.</li>`;
-    return;
-  }
-  listEl.innerHTML = item(null, currentKind().all, total, ' watchlist-all')
-    + companies.map((c, i) => (bySector && (i === 0 || companies[i - 1].sector !== c.sector)
-      ? `<li class="watchlist-sector" role="presentation">${escapeHtml(c.sector || 'No sector')}</li>` : '')
-      + item(c.lei, c.name, counts.get(c.lei) || 0, '', c.ticker, c.price)).join('')
-    + (paused ? `<li class="hint watchlist-paused">${paused} paused (Menu → Edit companies)</li>` : '');
-  listEl.querySelectorAll('.watchlist-item').forEach((btn) => {
-    btn.addEventListener('click', () => selectTrust(btn.dataset.lei || null));
+function renderAll() {
+  document.querySelectorAll('.top nav a').forEach((a) => {
+    const on = a.dataset.view === (state.view === 'company' ? 'companies' : state.view);
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
-  listEl.querySelectorAll('.watchlist-remove').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (window.confirm(`Remove ${btn.dataset.name} from your ${currentKind().many}?`)) removeCompany(btn.dataset.lei);
-    });
+  // Without index prices there are no betas and no Indices page.
+  document.getElementById('nav-indices').hidden = !factorData.rows.some((r) => r.beta);
+  document.getElementById('wrap').classList.toggle('solo', state.view === 'company' || state.view === 'indices');
+  ({ companies: renderCompanies, filings: renderFilings, company: renderCompany, indices: renderIndices })[state.view]();
+  const title = { companies: groupLabel(state.group) || 'Companies', filings: 'Filings', indices: 'FTSE All-Share', company: state.trust && displayName(state.trust) }[state.view];
+  document.title = `${title} – RNS Update`;
+  updateFeedLink();
+}
+
+// The left list, and the same choices as a menu for phones. items: [label, href, current, count] or { heading }.
+function renderRail(items, label, extra = '') {
+  const links = items.filter((i) => !i.heading);
+  put('rail', items.map((i) => (i.heading ? `<h2>${escapeHtml(i.heading)}</h2>`
+    : `<a href="${escapeHtml(i[1])}" data-nav data-f="rail-${escapeHtml(i[0])}"${i[2] ? ' aria-current="true"' : ''}>${escapeHtml(i[0])}${i[3] == null ? '' : `<span>${i[3]}</span>`}</a>`)).join('') + extra);
+  put('pick', `<select data-go aria-label="${escapeHtml(label)}">${links.map((i) => `<option value="${escapeHtml(i[1])}"${i[2] ? ' selected' : ''}>${escapeHtml(i[0])}${i[3] == null ? '' : ` (${i[3]})`}</option>`).join('')}</select>`);
+  document.getElementById('rail').setAttribute('aria-label', label);
+}
+
+// ---- Companies --------------------------------------------------------------------
+
+const MORE_KEY = 'rns-more-columns';
+const moreColumns = () => localStorage.getItem(MORE_KEY) === '1';
+const tableSort = { key: '', dir: 1 };
+const factorRow = (c) => factorData.byLei.get(c.lei) || { metrics: {}, ranks: {} };
+
+function rankCell(c, factor) {
+  const r = factorRow(c);
+  const v = r.ranks[factor];
+  if (v == null) return DASH;
+  const across = r.ranked_across && r.ranked_across[factor];
+  return `<div class="rk${v >= 80 ? ' hi' : ''}"${across ? ' title="Ranked across every company: too few in this group"' : ''}><span>${v}${across ? '*' : ''}</span><i><b style="width:${v}%"></b></i></div>`;
+}
+const rankColumn = (factor, label) => ({ label, value: (c) => factorRow(c).ranks[factor], cell: (c) => rankCell(c, factor) });
+const COLUMNS = {
+  name: { label: 'Company', text: true, value: (c) => lower(c.shown), cell: (c) => companyCell(c) },
+  price: { label: 'Price', value: (c) => { const p = priceByLei.get(c.lei); return p && (p.currency === 'GBX' ? p.close / 100 : p.close); }, cell: (c) => priceCell(c.lei) },
+  day: { label: 'Day', value: (c) => dayMove(c.lei), cell: (c) => percent(dayMove(c.lei)) },
+  value: rankColumn('value', 'Value'),
+  growth: rankColumn('growth', 'Growth'),
+  momentum: rankColumn('momentum', 'Momentum'),
+  earnings: rankColumn('earnings_momentum', 'Earnings momentum'),
+  pe: { label: 'P/E', value: (c) => factorRow(c).metrics.pe, cell: (c) => { const v = factorRow(c).metrics.pe; return v == null ? DASH : v.toFixed(1); } },
+  return_1y: { label: '1-year return', value: (c) => factorRow(c).return_1y, cell: (c) => fraction(factorRow(c).return_1y) },
+  return_5y: { label: '5-year return', value: (c) => factorRow(c).return_5y, cell: (c) => fraction(factorRow(c).return_5y) },
+  beta: { label: 'Adjusted beta', value: (c) => adjustedBeta(c.lei), cell: (c) => { const v = adjustedBeta(c.lei); return v == null ? DASH : v.toFixed(2); } },
+  latest: { label: 'Latest filing', left: true, value: (c) => c.latest && c.latest.publishedAt, cell: (c) => latestCell(c.latest) },
+};
+// Which columns each kind of group shows, which "More columns" adds, and which fit on a phone.
+const TABLES = {
+  sector: { cols: ['name', 'price', 'day', 'value', 'growth', 'momentum'], more: ['earnings', 'pe', 'return_1y', 'beta', 'latest'], phone: ['name', 'value', 'growth', 'momentum'], sort: 'momentum' },
+  returns: { cols: ['name', 'price', 'day', 'return_1y'], more: ['return_5y', 'beta', 'latest'], phone: ['name', 'price', 'return_1y'], sort: 'name' },
+  plain: { cols: ['name', 'price', 'day', 'latest'], more: [], phone: ['name', 'price', 'day'], sort: 'name' },
+};
+const tableFor = (group) => (group === TRUSTS || group === SHORTLIST ? TABLES.returns : group === ALL_COMPANIES || group.startsWith(OWN_GROUP) ? TABLES.plain : TABLES.sector);
+
+function companyCell(c) {
+  const ticker = tickerFor(c.lei);
+  return `${starButton(c)}<a ${navLink({ trust: c.lei }, `data-f="co-${escapeHtml(c.lei)}"`)}><span class="nm">${escapeHtml(c.shown)}</span>${ticker && ticker !== c.shown ? ` <span class="tk">${escapeHtml(ticker)}</span>` : ''}</a>`;
+}
+function filingLink(f, text) {
+  const href = safeHref(f.url);
+  return href ? `<a class="lf" href="${escapeHtml(href)}" target="_blank" rel="noopener" data-key="${escapeHtml(f.key)}" title="${escapeHtml(f.title || '')}">${escapeHtml(text)}</a>` : escapeHtml(text);
+}
+const dayMonth = (iso) => { const d = new Date(iso || NaN); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
+function latestCell(f) {
+  if (!f) return feedData.loaded ? `<span class="none">None in ${feedData.days} days</span>` : '';
+  return `${filingLink(f, typeLabel(f.category))} <span class="${isUnseen(f) ? 'fresh' : 'none'}">${isUnseen(f) ? 'New' : escapeHtml(dayMonth(f.publishedAt))}</span>`;
+}
+
+// Watched companies with their shown name and latest filing that isn't routine.
+function companyRows(group) {
+  const latest = new Map();
+  for (const f of feedData.filings) if (!latest.has(f.lei) && !isRoutine(f)) latest.set(f.lei, f); // newest first
+  return loadWatchlist().filter((c) => isCompanyEnabled(c) && inGroup(c, group))
+    .map((c) => Object.assign(Object.create(c), { shown: displayName(c.lei, c.name), latest: latest.get(c.lei) }));
+}
+function sortRows(rows, column, dir) {
+  const byName = (a, b) => a.shown.localeCompare(b.shown);
+  return rows.sort((a, b) => {
+    const [x, y] = [column.value(a), column.value(b)];
+    if (x == null || y == null) return (x == null) - (y == null) || byName(a, b); // missing last either way
+    return (column.text ? x.localeCompare(y) : x < y ? -1 : x > y ? 1 : 0) * dir || byName(a, b);
   });
 }
+const sortHead = (key, col, sorted, dir, cls) => `<th scope="col"${cls ? ` class="${cls}"` : ''}${sorted ? ` aria-sort="${dir < 0 ? 'descending' : 'ascending'}"` : ''}><button type="button" data-sort="${key}" data-f="sort-${key}">${escapeHtml(col.label)}${sorted ? (dir < 0 ? '&nbsp;↓' : '&nbsp;↑') : ''}</button></th>`;
+
+function groupTable(group) {
+  const table = tableFor(group);
+  const keys = [...table.cols, ...(moreColumns() ? table.more : [])];
+  const key = keys.includes(tableSort.key) ? tableSort.key : table.sort;
+  const dir = key === tableSort.key ? tableSort.dir : COLUMNS[key].text ? 1 : -1;
+  const rows = sortRows(companyRows(group), COLUMNS[key], dir);
+  if (!rows.length) return `<p class="note">${group === SHORTLIST ? 'Star a company to keep it here.' : 'No companies in this group.'}</p>`;
+  const cls = (k) => [table.phone.includes(k) ? '' : 'lg', COLUMNS[k].left ? 'lfc' : ''].filter(Boolean).join(' ');
+  const notes = [];
+  if (table === TABLES.sector) notes.push('Ranks run from 0 to 100 within this group; 100 is the best.');
+  if (rows.some((c) => Object.keys(factorRow(c).ranked_across || {}).length)) notes.push('* Ranked across every company: too few in this group.');
+  if (keys.includes('return_1y')) notes.push('Returns leave out dividends.');
+  if (keys.includes('beta')) notes.push('Adjusted beta is against the FTSE All-Share.');
+  if (factorData.error) notes.push(`Ranks and returns couldn't be loaded: ${friendlyError(factorData.error)}`);
+  const paused = loadWatchlist().filter((c) => !isCompanyEnabled(c)).length;
+  if (group === ALL_COMPANIES && paused) notes.push(`${paused} paused (Settings, Edit companies).`);
+  return `<table class="rt"><thead><tr>${keys.map((k) => sortHead(k, COLUMNS[k], k === key, dir, cls(k))).join('')}</tr></thead>
+    <tbody>${rows.map((c) => `<tr class="go" data-lei="${escapeHtml(c.lei)}">${keys.map((k) => `<td${cls(k) ? ` class="${cls(k)}"` : ''}>${COLUMNS[k].cell(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    ${notes.length ? `<p class="note">${escapeHtml(notes.join(' '))}</p>` : ''}`;
+}
+
+// The Overview's tables: company, price, day, a filing and its date.
+function filingTable(rows) {
+  return `<table class="pl"><thead><tr><th scope="col">Company</th><th scope="col">Price</th><th scope="col">Day</th><th scope="col" class="lfc">Latest filing</th><th scope="col" class="dt">Filed</th></tr></thead>
+    <tbody>${rows.map((c) => `<tr class="go" data-lei="${escapeHtml(c.lei)}"><td>${companyCell(c)}</td><td>${priceCell(c.lei)}</td><td>${percent(dayMove(c.lei))}</td>${c.latest
+    ? `<td class="lfc"><span class="wide">${filingLink(c.latest, c.latest.title || typeLabel(c.latest.category))}</span><span class="slim">${filingLink(c.latest, typeLabel(c.latest.category))}</span>${c.others ? ` <span class="none">and ${c.others} more</span>` : ''}</td><td class="dt"><span class="${isUnseen(c.latest) ? 'fresh' : 'none'}">${escapeHtml(dayMonth(c.latest.publishedAt))}</span></td>`
+    : `<td class="lfc">${latestCell(null)}</td><td class="dt"></td>`}</tr>`).join('')}</tbody></table>`;
+}
+
+function overview() {
+  const all = companyRows('');
+  if (!all.length) return '<p class="note">No companies yet. Add one to see its filings, price and figures here.</p>';
+  const shortlist = sortRows(companyRows(SHORTLIST), COLUMNS.name, 1);
+  const unseen = new Map();
+  for (const f of feedData.filings) if (!isRoutine(f) && isUnseen(f)) unseen.set(f.lei, [...(unseen.get(f.lei) || []), f]);
+  const fresh = all.filter((c) => unseen.has(c.lei));
+  for (const c of fresh) Object.assign(c, { latest: unseen.get(c.lei)[0], others: unseen.get(c.lei).length - 1 });
+  fresh.sort((a, b) => String(b.latest.publishedAt).localeCompare(String(a.latest.publishedAt)));
+  return `<section class="sect" id="shortlist"><h2 class="day"><a ${navLink({ group: SHORTLIST })}>Shortlist</a> <span class="none">${shortlist.length}</span></h2>
+      ${shortlist.length ? filingTable(shortlist) : '<p class="note">Star a company to keep it here.</p>'}</section>
+    <section class="sect" id="new"><h2 class="day">New <span class="none" id="new-count">${fresh.length}</span>${fresh.length ? '<button type="button" class="link" id="mark-seen">Mark all as seen</button>' : ''}</h2>
+      ${feedData.error ? retry('filings', feedData.error, 'feed') : !feedData.loaded ? '<p class="note">Loading filings…</p>' : fresh.length ? filingTable(fresh) : '<p class="note">No new filings.</p>'}${failedNote()}</section>`;
+}
+function failedNote() {
+  const failed = ((state.trust ? historyData : feedData).meta || {}).failedLeis || [];
+  return failed.length ? `<p class="note">${companiesCount(failed.length)} couldn't be loaded. Settings, Diagnostics lists them.</p>` : '';
+}
+
+function renderCompanies() {
+  const { group } = state;
+  const starred = companyRows(SHORTLIST).length;
+  const counts = groupCounts();
+  const own = counts.filter(([id]) => id.startsWith(OWN_GROUP));
+  const item = (id, n) => [groupLabel(id) || 'Overview', pageHref({ group: id }), id === group, n];
+  renderRail([item(''), item(SHORTLIST, starred), { heading: 'Groups' }, ...counts.filter(([id]) => !id.startsWith(OWN_GROUP)).map(([id, n]) => item(id, n)),
+    ...(own.length ? [{ heading: 'Your groups' }, ...own.map(([id, n]) => item(id, n))] : []),
+    { heading: 'Everything' }, item(ALL_COMPANIES, activeLeis().length)], 'Group');
+  const size = companyRows(group).length;
+  put('head', `<h1>${escapeHtml(groupLabel(group) || 'Overview')}</h1>${group ? `<p>${size} ${group === TRUSTS ? KINDS.trust[size === 1 ? 'one' : 'many'] : KINDS.company[size === 1 ? 'one' : 'many']}</p>` : ''}${
+    !group ? '<button type="button" class="tool push" data-add-company data-f="add">Add a company</button>'
+      : tableFor(group).more.length && size ? `<button type="button" class="tool push lg" id="more-columns" data-f="more" aria-pressed="${moreColumns()}">${moreColumns() ? 'Fewer columns' : 'More columns'}</button>` : ''}`);
+  put('body', group ? groupTable(group) : overview());
+}
+
+// ---- Filings ------------------------------------------------------------------------
 
 function startOfDay(d) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -1768,300 +1759,316 @@ function groupHeading(date, byMonth) {
   if (days === 0) return 'Today';
   if (days === 1) return 'Yesterday';
   const sameYear = date.getFullYear() === new Date().getFullYear();
-  return date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) });
+  return date.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) });
 }
 
-function filingRow(f, { showTrust, byMonth }) {
-  const date = f.publishedAt ? new Date(f.publishedAt) : null;
-  const valid = date && !Number.isNaN(date.getTime());
-  const when = !valid ? '' : byMonth
-    ? date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
-    : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+function filingRow(f, byMonth) {
+  const date = new Date(f.publishedAt || NaN);
+  const valid = !Number.isNaN(date.getTime());
+  const when = !valid ? '' : byMonth ? dayMonth(f.publishedAt) : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const href = safeHref(f.url);
   const title = escapeHtml(f.title || '(untitled)');
   const unseen = isUnseen(f);
-  const chip = chipFor(f.category);
-  return `
-    <li class="filing${unseen ? ' is-unseen' : ''}"${f.category ? ` title="${escapeHtml(f.category)}"` : ''}>
-      <span class="filing-dot" aria-hidden="true"></span>
-      ${showTrust ? `<button type="button" class="filing-trust" data-lei="${escapeHtml(f.lei || '')}" title="Show this ${currentKind().one}'s history">${tickerFor(f.lei) ? `<span class="ticker">${escapeHtml(tickerFor(f.lei))}</span> ` : ''}${escapeHtml(displayName(f.lei, f.company))}</button>` : ''}
-      ${href ? `<a class="filing-title" href="${escapeHtml(href)}" target="_blank" rel="noopener" data-key="${escapeHtml(f.key)}">${title}</a>` : `<span class="filing-title">${title}</span>`}
-      ${chip === 'other' ? '<span class="tag-none"></span>' : `<span class="tag tag-${chip}">${escapeHtml(shortTypeLabel(f.category))}</span>`}
-      <span class="filing-price"${f.price ? ` title="${escapeHtml(priceTitle(f.price))}"` : ''}>${f.price ? moveHtml(f.price.change_p) || escapeHtml(formatClose(f.price)) : ''}</span>
-      <time class="filing-time"${valid ? ` datetime="${escapeHtml(date.toISOString())}" title="${escapeHtml(date.toLocaleString())}"` : ''}>${escapeHtml(when)}</time>
-      ${unseen ? '<span class="visually-hidden">(new)</span>' : ''}
-    </li>`;
+  return `<li class="f${byMonth ? ' one' : ''}${unseen ? ' new' : ''}"><time${valid ? ` datetime="${escapeHtml(date.toISOString())}" title="${escapeHtml(date.toLocaleString())}"` : ''}>${escapeHtml(when)}</time>${
+    byMonth ? '' : `<a class="co" ${navLink({ trust: f.lei })}>${escapeHtml(displayName(f.lei, f.company))}</a>`}<span class="ty" title="${escapeHtml(f.category || '')}">${escapeHtml(typeLabel(f.category))}</span>${
+    href ? `<a class="hl" href="${escapeHtml(href)}" target="_blank" rel="noopener" data-key="${escapeHtml(f.key)}">${title}</a>` : `<span class="hl">${title}</span>`}${unseen ? '<span class="visually-hidden">(new)</span>' : ''}</li>`;
 }
 
-function renderGroups(filings, opts) {
-  const groups = [];
-  for (const f of filings) {
-    const d = f.publishedAt ? new Date(f.publishedAt) : null;
-    const valid = d && !Number.isNaN(d.getTime());
-    const heading = groupHeading(valid ? d : null, opts.byMonth);
-    const last = groups[groups.length - 1];
-    if (last && last.heading === heading) last.items.push(f);
-    else groups.push({ heading, month: opts.byMonth && valid ? monthKey(d) : '', items: [f] });
-  }
-  return groups.map((g) => `
-    <section class="feed-group">
-      <h3 class="feed-group-heading"${g.month ? ` data-month="${g.month}"` : ''}>${escapeHtml(g.heading)}</h3>
-      <ul class="filing-list">${g.items.map((f) => filingRow(f, opts)).join('')}</ul>
-    </section>`).join('');
-}
-
-function renderHistoryHeader() {
-  const header = document.getElementById('history-header');
-  header.hidden = !state.trust;
-  if (!state.trust) { renderHistoryFigures(); return; }
-  const company = loadWatchlist().find((c) => c.lei === state.trust);
-  const sample = historyData.filings[0];
-  const titleEl = document.getElementById('history-title');
-  const ticker = tickerFor(state.trust);
-  const price = priceByLei.get(state.trust);
-  titleEl.innerHTML = `${escapeHtml(displayName(state.trust, (company && company.name) || (sample && sample.company)))}${ticker ? ` <span class="ticker">${escapeHtml(ticker)}</span>` : ''}${price ? ` <span class="history-price">${escapeHtml(formatClose(price))} ${moveHtml(price.change_p)} <span class="hint">close ${escapeHtml(shortDate(price.date))}</span></span>` : ''}${company ? '' : ' <span class="hint">not in your watchlist</span>'}`;
-  titleEl.title = `LEI ${state.trust}`;
-  renderHistoryActivity(historyData.loaded ? historyData.filings : []);
-  renderHistoryFigures();
-  if (!factorData.loaded && !factorData.loading && !factorData.error) loadFactors();
-  renderHistoryFactors();
-}
-
-function renderStatus(visible, data) {
-  const el = document.getElementById('status');
-  if (data.loading && !data.loaded) { el.textContent = 'Loading…'; return; }
-  if (data.error) { el.textContent = ''; return; }
-  const unseen = visible.filter(isUnseen).length;
-  const period = periodLabel(state.trust ? historyDays() : state.days);
-  const failed = (data.meta && data.meta.failedLeis) || [];
-  const parts = [`${visible.length} filing${visible.length === 1 ? '' : 's'}`];
-  if (unseen) parts.push(`${unseen} new`);
-  parts.push(period);
-  if (data.loading) parts.push('refreshing…');
-  if (failed.length) parts.push(`${failed.length} ${failed.length === 1 ? currentKind().one : currentKind().many} couldn't be loaded (see Diagnostics)`);
-  el.textContent = parts.join(' · ');
-}
-
-// Network and FCA failures in plain words; anything else as the server said it.
-function friendlyError(message) {
-  const m = String(message || '');
-  if (/failed to fetch|networkerror|load failed/i.test(m)) return "Can't reach the server. Check your connection and try again.";
-  if (/NSM|FCA/.test(m)) return "The FCA's filing service isn't responding. Try again in a few minutes.";
-  return m.replace(/\.+$/, '.');
-}
-
-function renderFeed() {
-  const data = state.trust ? historyData : feedData;
-  const feedEl = document.getElementById('feed');
-  const newSection = document.getElementById('new-section');
-  const visible = visibleFilings();
-  const byMonth = Boolean(state.trust);
-  const opts = { showTrust: !state.trust, byMonth };
-
-  renderHistoryHeader();
-  renderStatus(visible, data);
-  document.querySelectorAll('#type-chips .chip').forEach((chip) => {
-    const active = chip.dataset.type === state.type;
-    chip.classList.toggle('is-active', active);
-    chip.setAttribute('aria-pressed', String(active));
-  });
-  document.getElementById('days-select').hidden = Boolean(state.trust);
-  updateFeedLink();
-
-  if (data.error) {
-    newSection.hidden = true;
-    feedEl.innerHTML = `<div class="feed-message feed-error">Couldn't load filings. ${escapeHtml(friendlyError(data.error))} <button type="button" id="feed-retry">Retry</button></div>`;
-    document.getElementById('feed-retry').addEventListener('click', () => reloadCurrent());
-    return;
-  }
-  if (!data.loaded) {
-    newSection.hidden = true;
-    feedEl.innerHTML = '<div class="feed-message">Loading filings…</div>';
-    return;
-  }
-  if (!state.trust && !loadWatchlist().some((c) => kindOf(c) === state.kind)) {
-    newSection.hidden = true;
-    feedEl.innerHTML = `<div class="feed-message">No ${currentKind().many} in your watchlist yet. Use <strong>+</strong> beside Watchlist to add some by name or LEI.</div>`;
-    return;
-  }
-
-  const unseen = visible.filter(isUnseen);
-  const rest = visible.filter((f) => !isUnseen(f));
-  newSection.hidden = unseen.length === 0;
-  document.getElementById('new-count').textContent = String(unseen.length);
-  document.getElementById('new-list').innerHTML = unseen.map((f) => filingRow(f, { ...opts, byMonth: true })).join('');
-
-  if (visible.length === 0) {
-    const filtered = state.q || state.type !== 'all' || (!state.trust && loadGroupFilter() !== 'all');
-    // Name the search: it carries over into a company's history and is easy to miss.
-    feedEl.innerHTML = `<div class="feed-message">${state.q
-      ? `No filings match the search “${escapeHtml(state.q)}”. <button type="button" id="feed-clear-search">Clear search</button>`
-      : filtered
-        ? `No filings match these filters${state.trust || state.days >= 365 ? '' : ` in the ${periodLabel(state.days)}. Try a longer period`}.`
-        : state.trust ? `No filings from this ${currentKind().one} in the ${periodLabel(historyDays())}.` : `No filings in the ${periodLabel(state.days)}. Try a longer period.`}</div>`;
-    const clear = document.getElementById('feed-clear-search');
-    if (clear) clear.addEventListener('click', () => {
-      state.q = '';
-      document.getElementById('search').value = '';
-      writeStateToUrl();
-      renderFeed();
-    });
-    return;
-  }
-  // Back to one batch whenever the view itself changes.
-  const view = JSON.stringify([state.kind, state.trust, state.type, state.days, state.q, loadGroupFilter(), showRoutine()]);
-  if (view !== shownView) { shownView = view; shownCount = RENDER_STEP; }
-  const left = rest.length - shownCount;
-  feedEl.innerHTML = rest.length
-    ? renderGroups(rest.slice(0, shownCount), opts)
-      + (left > 0 ? `<div class="feed-more"><button type="button" id="feed-more">Show ${Math.min(left, RENDER_STEP)} more (${left} not shown)</button></div>` : '')
-    : '<div class="feed-message">Nothing else in this period.</div>';
-  const more = document.getElementById('feed-more');
-  if (more) more.addEventListener('click', () => { shownCount += RENDER_STEP; renderFeed(); });
-}
 let shownView = '';
 let shownCount = RENDER_STEP;
-
-function renderAll() {
-  renderWatchlist();
-  renderFeed();
-  renderScreen();
-}
-
-// ---- Factors (ADR-037) ------------------------------------------------------
-
-const factorData = { rows: [], byLei: new Map(), computed_at: null, loaded: false, loading: false, error: null, at: 0 };
-const FACTOR_LABELS = { value: 'Value', growth: 'Growth', momentum: 'Momentum', earnings_momentum: 'Earnings' };
-async function loadFactors({ force = false } = {}) {
-  if (factorData.loading || (!force && factorData.loaded && Date.now() - factorData.at < 5 * 60 * 1000)) return;
-  factorData.loading = true;
-  try {
-    const res = await fetch('/api/factors');
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-    Object.assign(factorData, { rows: data.companies || [], computed_at: data.computed_at, loaded: true, error: null, at: Date.now() });
-    factorData.byLei = new Map(factorData.rows.map((r) => [r.lei, r]));
-  } catch (err) {
-    factorData.error = err.message || String(err);
-  } finally {
-    factorData.loading = false;
-    renderAll();
+// Filings under day (or month) headings, a batch at a time.
+function filingList(filings, byMonth) {
+  // Back to one batch whenever the view itself changes.
+  const view = `${window.location.search}|${showRoutine()}`;
+  if (view !== shownView) { shownView = view; shownCount = RENDER_STEP; }
+  let out = '';
+  let heading = null;
+  for (const f of filings.slice(0, shownCount)) {
+    const d = new Date(f.publishedAt || NaN);
+    const h = groupHeading(Number.isNaN(d.getTime()) ? null : d, byMonth);
+    if (h !== heading) { out += `${heading === null ? '' : '</ul>'}<h2 class="day">${escapeHtml(h)}</h2><ul class="fl">`; heading = h; }
+    out += filingRow(f, byMonth);
   }
+  const left = filings.length - shownCount;
+  return `${out}${heading === null ? '' : '</ul>'}${left > 0 ? `<p><button type="button" id="feed-more" data-f="feed-more">Show ${Math.min(left, RENDER_STEP)} more (${left} not shown)</button></p>` : ''}`;
 }
 
-const pct = (v) => (v == null ? null : `${(v * 100).toFixed(1)}%`);
-// The Screen's columns: key, heading, title, value, display, and whether trusts have it.
-const SCREEN_COLUMNS = [
-  { key: 'company', label: 'Company', value: (r) => (tickerFor(r.lei) || displayName(r.lei, r.name)).toLowerCase(), trusts: true },
-  { key: 'sector', label: 'Sector', value: (r) => r.sector || '', trusts: false },
-  { key: 'pe', label: 'P/E', title: 'Price / latest annual basic EPS (continuing operations where tagged)', value: (r) => r.metrics.pe, show: (v) => v.toFixed(1) },
-  { key: 'earnings_yield', label: 'Earn. yield', title: 'Latest annual basic EPS (continuing operations where tagged) / price', value: (r) => r.metrics.earnings_yield, show: pct },
-  { key: 'book_yield', label: 'Book yield', title: 'Equity per share / price (shares implied by profit / EPS)', value: (r) => r.metrics.book_yield, show: pct },
-  { key: 'eps_growth', label: 'EPS gr.', title: 'Basic EPS against the year before, on the same basis', value: (r) => r.metrics.eps_growth, show: pct },
-  { key: 'revenue_growth', label: 'Rev. gr.', title: 'Revenue against the year before', value: (r) => r.metrics.revenue_growth, show: pct },
-  { key: 'eps_growth_3y', label: 'EPS 3y', title: 'Basic EPS growth a year over 3 years', value: (r) => r.metrics.eps_growth_3y, show: pct },
-  { key: 'return_12_1', label: '12-1m', title: 'Return from 12 months ago to a month ago, split-adjusted', value: (r) => r.metrics.return_12_1, show: pct, trusts: true },
-  { key: 'return_6m', label: '6m', title: 'Return over 6 months, split-adjusted', value: (r) => r.metrics.return_6m, show: pct, trusts: true },
-  { key: 'eps_acceleration', label: 'EPS accel.', title: "This year's EPS growth less last year's", value: (r) => r.metrics.eps_acceleration, show: pct },
-  { key: 'results_reaction', label: 'Results', title: 'Move over the latest results day and the next, less the watchlist median', value: (r) => r.metrics.results_reaction, show: pct, trusts: true },
-  ...Object.entries(FACTOR_LABELS).map(([key, label]) => ({
-    key: `rank_${key}`, label, rank: key, title: `${label} rank within the sector (0-100)`, value: (r) => r.ranks[key], trusts: key === 'momentum' || key === 'earnings_momentum',
-  })),
+const periodSelect = (to) => `<select data-go data-f="period" aria-label="Period">${DAY_OPTIONS.map((d) => `<option value="${escapeHtml(pageHref({ ...to, days: d }))}"${d === state.days ? ' selected' : ''}>${escapeHtml(capital(periodLabel(d)))}</option>`).join('')}</select>`;
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const routineBox = (f) => `<label class="routine"><input type="checkbox" data-routine data-f="${f}"${showRoutine() ? ' checked' : ''} /> Show routine filings</label>`;
+const filingCount = (n) => `${n.toLocaleString()} filing${n === 1 ? '' : 's'}`;
+
+function renderFilings() {
+  const { group, type, days, q } = state;
+  const here = { view: 'filings', group, type, days, q };
+  const visible = visibleFilings();
+  const counts = {};
+  const anyType = visibleFilings({ type: false });
+  for (const f of anyType) counts[typeOf(f.category)] = (counts[typeOf(f.category)] || 0) + 1;
+  renderRail(TYPES.map((t) => [t.label, pageHref({ ...here, type: t.id }), t.id === type, feedData.loaded ? (t.id === 'all' ? anyType.length : counts[t.id] || 0) : null]), 'Type', routineBox('routine'));
+  const unseen = visible.filter(isUnseen).length;
+  const groups = [['', 'All groups'], [SHORTLIST, SHORTLIST], ...groupCounts().map(([id]) => [id, groupLabel(id)])];
+  put('head', `<h1>Filings</h1><p id="status" aria-live="polite">${!feedData.loaded ? (feedData.error ? '' : 'Loading…') : `${filingCount(visible.length)}${unseen ? `, ${unseen} new` : ''}`}</p>${
+    unseen ? '<button type="button" class="link" id="mark-seen">Mark all as seen</button>' : ''}
+    <div class="menus">${periodSelect(here)}<select data-go data-f="group" aria-label="Group">${groups.map(([id, label]) => `<option value="${escapeHtml(pageHref({ ...here, group: id }))}"${id === group ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>
+    <span class="phone">${routineBox('routine-phone')}</span></div>`);
+  const matching = q ? `<p class="note">Matching “${escapeHtml(q)}”. <a class="more" ${navLink({ ...here, q: '' }, 'id="clear-search"')}>Clear search</a></p>` : '';
+  if (feedData.error) put('body', retry('filings', feedData.error, 'feed'));
+  else if (!feedData.loaded || (feedData.loading && feedData.days < feedDays())) put('body', '<p class="note">Loading filings…</p>');
+  else if (!visible.length) put('body', `${matching}<p class="note">No filings match in the ${escapeHtml(periodLabel(days))}. Choose another type or a longer period.</p>`);
+  else put('body', matching + filingList(visible, false) + failedNote());
+}
+
+// ---- A company ------------------------------------------------------------------------
+
+const RETURNS_NOTE = 'Closing prices, adjusted for share splits. Dividends are not included.';
+const AVERAGE_NOTE = "The group average gives every company equal weight, reset at the start of each month; a new listing joins the next month. It is built from today's watchlist, so earlier years leave out companies since removed or taken over and read a little high.";
+
+function renderCompany() {
+  const lei = state.trust;
+  const company = watched(lei);
+  const kind = kindOf(company);
+  const { years, statements, figures } = companyData;
+  const parts = [years, statements, figures];
+  const hasFinancials = parts.some((p) => (p.data || []).length || p.error);
+  const tabs = ['overview', 'filings', ...(hasFinancials ? ['financials'] : []), ...(company && kind === 'company' && Object.keys(factorRow(company).ranks).length ? ['factors'] : [])];
+  const waiting = { financials: parts.some((p) => p.loading), factors: factorData.loading }[state.tab];
+  const tab = tabs.includes(state.tab) || waiting ? state.tab : 'overview';
+  const ticker = tickerFor(lei);
+  const price = priceByLei.get(lei);
+  const name = displayName(lei, historyData.filings[0] && historyData.filings[0].company);
+  put('pick', '');
+  put('rail', '');
+  put('head', `<div class="chead"><div><h1 id="company-name" title="LEI ${escapeHtml(lei)}">${escapeHtml(name)} ${starButton(company)}</h1>
+      <p class="sub">${ticker ? `${escapeHtml(ticker)}, ` : ''}${company ? `<a class="gl" ${navLink({ group: groupOf(company) })}>${escapeHtml(groupOf(company))}</a>${isCompanyEnabled(company) ? '' : ', paused'}` : 'not on your watchlist'}</p></div>
+      ${price ? `<div class="price">${escapeHtml(formatClose(price))} <span>${percent(price.change_p)}</span><small>Close, ${escapeHtml(shortDate(price.date))}</small></div>` : ''}</div>
+    <nav class="tabs" aria-label="Sections">${tabs.map((t) => `<a ${navLink({ trust: lei, tab: t }, `data-f="tab-${t}"`)}${t === tab ? ' aria-current="page"' : ''}>${TABS[t]}</a>`).join('')}</nav>`);
+  ({ overview: renderCompanyOverview, filings: renderCompanyFilings, financials: renderFinancials, factors: renderFactors })[tab](company, kind);
+}
+
+function keyFigures(company, kind) {
+  if (!company) return [];
+  const r = factorRow(company);
+  const year = (companyData.years.data || [])[0] || {};
+  const beta = r.beta && [`<a class="gl" ${navLink({ view: 'indices' })}>${r.beta.adjusted.toFixed(2)}</a>${r.beta.explained < 0.2 ? '<small>rough guide</small>' : ''}`];
+  const margin = year.revenue > 0 && year.operating_profit > 0 && `${((year.operating_profit / year.revenue) * 100).toFixed(1)}%`;
+  return (kind === 'company'
+    ? [['P/E', r.metrics.pe != null && r.metrics.pe.toFixed(1)], ['EPS growth', r.metrics.eps_growth != null && fraction(r.metrics.eps_growth)], ['Operating margin', margin], ['Adjusted beta', beta]]
+    : [['1-year return', r.return_1y != null && fraction(r.return_1y)], ['5-year return', r.return_5y != null && fraction(r.return_5y)], ['Adjusted beta', beta]]).filter(([, v]) => v);
+}
+
+function renderCompanyOverview(company, kind) {
+  const { chart } = companyData;
+  const noChart = !company || watchlistBackend !== 'server' || (chart.data && chart.data.dates.length < 2);
+  put('body', `<div class="over${noChart ? ' flat' : ''}" data-lei="${escapeHtml(state.trust)}">${noChart ? '' : '<section class="sheet" id="chart"></section>'}<div><dl class="kf" id="key-figures"></dl><section id="latest"></section></div></div>`);
+  const drawn = noChart ? null : renderChart(chart, {
+    key: state.trust, title: 'Share price', part: 'chart', name: displayName(state.trust),
+    format: (v) => formatClose({ close: v, currency: (priceByLei.get(state.trust) || {}).currency }), about: `${RETURNS_NOTE} ${AVERAGE_NOTE}`,
+  });
+  if (drawn && drawn.events !== historyData.filings) {
+    drawn.events = historyData.filings;
+    drawn.setEvents(chartEvents(historyData.filings));
+  }
+  put('key-figures', keyFigures(company, kind).map(([label, v]) => `<div><dt>${label}</dt><dd>${v}</dd></div>`).join(''));
+  const recent = distinctFilings(historyData.filings.filter((f) => !isRoutine(f))).slice(0, 3);
+  put('latest', `<h2 class="sec">Latest filings</h2>${historyData.error ? retry('filings', historyData.error, 'history') : !historyData.loaded ? '<p class="note">Loading…</p>'
+    : recent.map((f) => { const href = safeHref(f.url); return `<a class="mini"${href ? ` href="${escapeHtml(href)}" target="_blank" rel="noopener"` : ''} data-key="${escapeHtml(f.key)}" data-day="${londonDay(f.publishedAt)}" title="${escapeHtml(f.title || '')}">${escapeHtml(typeLabel(f.category))}<span>${escapeHtml(shortDate(londonDay(f.publishedAt)))}</span></a>`; }).join('')
+      || '<p class="note">None in the last 5 years.</p>'}${recent.length ? `<a class="more" ${navLink({ trust: state.trust, tab: 'filings' })}>All filings</a>` : ''}`);
+}
+
+// One dot per day: the filings that can move a price, results first.
+function chartEvents(filings) {
+  const days = new Map();
+  for (const f of distinctFilings(filings.filter((x) => x.publishedAt && CHART_TYPES.has(typeOf(x.category))))) {
+    const day = londonDay(f.publishedAt);
+    days.set(day, [...(days.get(day) || []), { label: typeLabel(f.category), title: f.title || '', url: f.url, key: f.key, results: typeOf(f.category) === 'results' }]);
+  }
+  return [...days].map(([day, items]) => ({ day, items: items.sort((a, b) => b.results - a.results) })).reverse();
+}
+
+// Draws `part` into #chart once per load, so later redraws of the page leave the chart alone. Returns the chart.
+function renderChart(part, { key, title, name, format, about, part: retryName }) {
+  const el = document.getElementById('chart');
+  if (!part.data) {
+    el.innerHTML = part.error ? retry('the chart', part.error, retryName) : '<p class="note chart-wait">Loading the chart…</p>';
+    return null;
+  }
+  if (el.drawnFrom !== part.data) {
+    el.drawnFrom = part.data;
+    const { dates, closes, average, index } = part.data;
+    const comps = [average && { id: 'average', name: `${average.name} average`, values: average.closes }, index && { id: 'index', name: 'FTSE All-Share', values: index }].filter(Boolean);
+    el.chart = createChart(el, { key, title, name, dates, values: closes, comps, format, about });
+  }
+  return el.chart;
+}
+
+function renderCompanyFilings() {
+  const { trust, type, days } = state;
+  const here = { trust, tab: 'filings', type, days };
+  const visible = visibleFilings();
+  const unseen = visible.filter(isUnseen).length;
+  put('body', `<div class="head"><p id="status" aria-live="polite">${historyData.loaded ? `${filingCount(visible.length)}${unseen ? `, ${unseen} new` : ''}` : historyData.error ? '' : 'Loading…'}</p>${unseen ? '<button type="button" class="link" id="mark-seen">Mark all as seen</button>' : ''}
+      <div class="menus"><select data-go data-f="type" aria-label="Type">${TYPES.map((t) => `<option value="${escapeHtml(pageHref({ ...here, type: t.id }))}"${t.id === type ? ' selected' : ''}>${escapeHtml(t.label)}</option>`).join('')}</select>${periodSelect(here)}${routineBox('routine')}</div></div>
+    ${historyData.error ? retry('filings', historyData.error, 'history') : !historyData.loaded ? '<p class="note">Loading filings…</p>' : visible.length ? filingList(visible, true)
+    : `<p class="note">No filings match in the ${escapeHtml(periodLabel(days))}. Choose another type or a longer period.</p>`}`);
+}
+
+// ---- Financials ---------------------------------------------------------------------------
+
+let showGrowth = false;
+const openStatements = new Set();
+
+// Growth in percent from `was` to `now`; blank from zero or a negative base, where a percentage says nothing.
+function growthText(now, was) {
+  if (now == null || was == null || was <= 0) return '';
+  const v = (now / was - 1) * 100;
+  if (Math.abs(v) >= 1000) return '>999%';
+  const text = Math.abs(v).toFixed(1);
+  return `${Number(text) === 0 ? '' : v > 0 ? '+' : '−'}${text}%`;
+}
+
+function yearsTable(years) {
+  const [latest] = years;
+  const sign = CURRENCY_SIGNS[latest.currency] || `${latest.currency} `;
+  const cents = { GBP: 'pence', USD: 'cents', EUR: 'cents' }[latest.eps_currency];
+  const dp = Math.max(...['revenue', 'operating_profit', 'operating_cash_flow'].map((k) => Math.abs(latest[k] || 0))) < 100e6 ? 1 : 0;
+  const number = (v, digits) => { const t = Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits }); return v < 0 ? `(${t})` : t; };
+  const money = (v) => number(v / 1e6, dp);
+  const cell = (text, growth) => `<td>${text || DASH}<small class="yg">${escapeHtml(growth || '')}</small></td>`;
+  const amount = (label, key, show = money) => (years.some((y) => y[key] != null)
+    ? `<tr><th scope="row">${label}</th>${years.map((y) => cell(y[key] == null ? '' : show(y[key]), growthText(y[key], y.was[key]))).join('')}</tr>` : '');
+  // A percentage of two lines, blank where operating profit is zero or negative.
+  const share = (label, top, bottom, digits) => {
+    const of = (y) => (y.operating_profit > 0 && y[top] != null && y[bottom] > 0 ? (y[top] / y[bottom]) * 100 : null);
+    const cells = years.map((y) => {
+      const now = of(y);
+      const was = of(y.was);
+      const change = now == null || was == null ? null : Number((now - was).toFixed(digits));
+      return [now, cell(now == null ? '' : `${now.toFixed(digits)}%`, change == null ? '' : `${change > 0 ? '+' : change < 0 ? '−' : ''}${Math.abs(change).toFixed(digits)}pp`)];
+    });
+    return cells.some(([now]) => now != null) ? `<tr><th scope="row">${label}</th>${cells.map(([, html]) => html).join('')}</tr>` : '';
+  };
+  // Banks report no revenue line, and their operating cash flow includes deposits: a conversion of it says nothing.
+  const sells = years.some((y) => y.revenue != null);
+  return `<section id="five-years"><h2 class="sec">Five years at a glance</h2>
+    <div class="scroll"><table class="five"><thead><tr><th scope="col">${escapeHtml(sign)}m unless stated</th>${years.map((y) => `<th scope="col">${escapeHtml(monthYear(y.period_end))}${y.currency === latest.currency ? '' : ` (${escapeHtml(CURRENCY_SIGNS[y.currency] || y.currency)}m)`}</th>`).join('')}</tr></thead>
+    <tbody>${amount('Revenue', 'revenue')}${amount('Operating profit', 'operating_profit')}${amount(`Basic EPS (${escapeHtml(cents || latest.eps_currency || '')})`, 'eps', (v) => number(cents ? v * 100 : v, cents ? 1 : 2))}${amount('Operating cash flow', 'operating_cash_flow')}${amount('Dividends paid', 'dividends')}${share('Operating margin', 'operating_profit', 'revenue', 1)}${sells ? share('Cash conversion', 'operating_cash_flow', 'operating_profit', 0) : ''}</tbody></table></div>
+    <details class="about"><summary>About these figures</summary><p class="note">Each year is as first reported in that year's annual report. EPS is for continuing operations where the report gives it, and is restated for later share splits. Cash conversion is operating cash flow as a share of operating profit.</p>
+    <p class="note">Growth compares each year with the prior-year figure in the same report, which may have been restated. It is blank from a zero or negative figure. For the two percentages, pp is the change in percentage points.</p></details></section>`;
+}
+
+function renderFinancials(company, kind) {
+  const { years, statements, figures } = companyData;
+  const has = (p) => (p.data || []).length > 0;
+  const loading = [years, statements, figures].some((p) => p.loading && !p.data);
+  put('body', `<div id="financials" class="${showGrowth ? 'yoy-on' : ''}">${has(years) || has(statements) ? `<label class="yoy"><input type="checkbox" id="yoy" data-f="yoy"${showGrowth ? ' checked' : ''} /> Show year-on-year growth</label>` : ''}
+    ${years.error ? retry('the five-year table', years.error, 'years') : has(years) ? yearsTable(years.data) : ''}
+    ${statements.error ? retry('the statements', statements.error, 'statements') : has(statements) ? `<section>${statementsTable(statements.data, pickedStatement)}</section>` : ''}
+    ${figures.error ? retry('the key figures', figures.error, 'figures') : has(figures) ? `<section id="saved-figures"><h2 class="sec">Key figures</h2>${figuresTable(figures.data, kind)}</section>` : ''}
+    ${loading ? '<p class="note">Loading…</p>' : ''}</div>`);
+}
+
+// ---- Factors -------------------------------------------------------------------------------
+
+const FACTOR_MEASURES = [
+  ['value', 'Value', [['earnings_yield', 'Earnings yield'], ['book_yield', 'Book value to price']]],
+  ['growth', 'Growth', [['eps_growth', 'EPS growth, one year'], ['revenue_growth', 'Revenue growth, one year'], ['eps_growth_3y', 'EPS growth a year, over three years']]],
+  ['momentum', 'Momentum', [['return_12_1', '12-month return, less the latest month'], ['return_6m', 'Six-month return']]],
+  ['earnings_momentum', 'Earnings momentum', [['eps_acceleration', 'Change in EPS growth rate'], ['results_reaction', 'Move on latest results, less the typical move']]],
 ];
-const screenSort = { key: 'rank_value', dir: -1 };
+const ROUGH_BETA = 'The index explains less than 20% of these moves, so the beta is a rough guide.';
 
-function rankHtml(r, factor) {
-  const v = r.ranks[factor];
-  if (v == null) return '<span class="missing" title="Not enough data">—</span>';
-  const across = r.ranked_across && r.ranked_across[factor];
-  const where = across ? 'the watchlist' : (r.sector || 'the watchlist');
-  return `<span class="rank${v >= 67 ? ' rank-hi' : v <= 33 ? ' rank-lo' : ''}" title="${escapeHtml(`${FACTOR_LABELS[factor]}: ${ordinal(v)} percentile in ${where}`)}">${v}${across ? '*' : ''}</span>`;
-}
-function ordinal(n) {
-  const s = ['th', 'st', 'nd', 'rd'];
-  const v = n % 100;
-  return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
+function renderFactors(company) {
+  const r = company && factorRow(company);
+  if (!r || !Object.keys(r.ranks).length) { put('body', '<p class="note">Loading…</p>'); return; }
+  const group = groupOf(company);
+  const rank = (v) => (v == null ? DASH : `<div class="rk${v >= 80 ? ' hi' : ''}"><span>${v}</span><i><b style="width:${v}%"></b></i></div>`);
+  const { beta } = r;
+  const dates = r.as_of || {};
+  put('body', `<div class="narrow"><table id="factors"><thead><tr><th scope="col">Measure</th><th scope="col">${escapeHtml(displayName(company.lei))}</th><th scope="col" class="lfc">Rank in ${escapeHtml(group)}</th></tr></thead><tbody>${FACTOR_MEASURES.map(([factor, label, measures]) => {
+    const got = measures.filter(([m]) => r.metrics[m] != null);
+    return got.length ? `<tr class="total"><th scope="row">${label}</th><td></td><td class="lfc">${rankCell(company, factor)}</td></tr>${got.map(([m, name]) => `<tr><th scope="row">${name}</th><td>${(r.metrics[m] * 100).toFixed(1).replace('-', '−')}%</td><td class="lfc">${rank((r.metric_ranks || {})[m])}</td></tr>`).join('')}` : '';
+  }).join('')}</tbody></table>
+    <p class="note">Ranks run from 0 to 100; 100 is the best.${Object.keys(r.ranked_across || {}).length ? ' * Ranked across every company: too few in this group.' : ''}${dates.statement ? ` Annual report to ${escapeHtml(shortDate(dates.statement))}.` : ''}${dates.price ? ` Close on ${escapeHtml(shortDate(dates.price))}.` : ''}</p>
+    ${beta ? `<h2 class="sec">Beta against the <a class="gl" ${navLink({ view: 'indices' })}>FTSE All-Share</a></h2><dl class="kf" id="beta"><div><dt>Beta</dt><dd>${beta.raw.toFixed(2)}</dd></div><div><dt>Adjusted beta</dt><dd>${beta.adjusted.toFixed(2)}</dd></div><div><dt>Explained by index</dt><dd>${Math.round(beta.explained * 100)}%</dd></div></dl>${beta.explained < 0.2 ? `<p class="note">${ROUGH_BETA}</p>` : ''}` : ''}</div>`);
 }
 
-function renderScreen() {
-  const section = document.getElementById('screen');
-  const button = document.getElementById('screen-button');
-  if (!section) return;
-  button.setAttribute('aria-pressed', String(state.screen));
-  section.hidden = !state.screen;
-  // Everything else in the pane steps aside while the Screen shows (style.css .show-screen).
-  document.querySelector('.feed-pane').classList.toggle('show-screen', state.screen);
-  if (!state.screen) return;
-  if (!factorData.loaded && !factorData.loading && !factorData.error) loadFactors();
-  const status = document.getElementById('screen-status');
-  const table = document.getElementById('screen-table');
-  if (!factorData.loaded) {
-    status.textContent = factorData.error ? `Couldn't load factors: ${friendlyError(factorData.error)}` : 'Calculating…';
-    table.innerHTML = '';
+// ---- Indices --------------------------------------------------------------------------------
+
+let allBetas = false;
+const betaSort = { key: 'adjusted', dir: -1 };
+const BETA_COLUMNS = {
+  name: { label: 'Company', text: true, value: (c) => lower(c.shown), cell: companyCell },
+  group: { label: 'Group', text: true, value: (c) => groupOf(c), cell: (c) => escapeHtml(groupOf(c)), cls: 'lg lfc' },
+  raw: { label: 'Beta', value: (c) => c.beta.raw, cell: (c) => c.beta.raw.toFixed(2), cls: 'lg' },
+  explained: { label: 'Explained by index', value: (c) => c.beta.explained, cell: (c) => `${Math.round(c.beta.explained * 100)}%`, cls: 'lg' },
+  adjusted: { label: 'Adjusted beta', value: (c) => c.beta.adjusted, cell: (c) => c.beta.adjusted.toFixed(2) },
+};
+
+function renderIndices() {
+  put('pick', '');
+  put('rail', '');
+  const { data } = indexChart;
+  const level = (v) => v.toLocaleString(undefined, { maximumFractionDigits: 1 });
+  const n = data ? data.closes.length - 1 : -1;
+  put('head', `<div class="chead"><h1>FTSE All-Share</h1>${n > 0 ? `<div class="price">${level(data.closes[n])} <span>${percent((data.closes[n] / data.closes[n - 1] - 1) * 100, 2)}</span><small>Close, ${escapeHtml(shortDate(data.dates[n]))}</small></div>` : ''}</div>`);
+  if (data && n < 1) {
+    put('body', '<p class="note">There are no prices for the FTSE All-Share yet. Settings, Background jobs shows the latest update.</p>');
     return;
   }
-  const trusts = state.kind === 'trust';
-  const cols = SCREEN_COLUMNS.filter((c) => !trusts || c.trusts);
-  const q = state.q.trim().toLowerCase();
-  const kindLeis = new Set(activeLeis());
-  const rows = factorData.rows
-    .filter((r) => kindLeis.has(r.lei) && sectorMatches(r.lei))
-    .filter((r) => !q || displayName(r.lei, r.name).toLowerCase().includes(q) || tickerFor(r.lei).toLowerCase().includes(q));
-  // A sort the kind doesn't have (Value for trusts) shows its first rank, highest first, and is kept for the other kind.
-  const chosen = cols.find((c) => c.key === screenSort.key);
-  const col = chosen || cols.find((c) => c.rank);
-  const dir = chosen ? screenSort.dir : -1;
-  rows.sort((a, b) => {
-    const va = col.value(a);
-    const vb = col.value(b);
-    if (va == null && vb == null) return 0;
-    if (va == null) return 1; // missing last either way
-    if (vb == null) return -1;
-    return (va < vb ? -1 : va > vb ? 1 : 0) * dir;
+  put('body', '<section class="sheet" id="chart"></section><section id="betas"></section>');
+  renderChart(indexChart, { key: 'index', title: 'Index level', part: 'index', name: 'FTSE All-Share', format: level, about: 'Closing levels. Dividends are not included.' });
+  const rows = companyRows('').filter((c) => factorRow(c).beta);
+  for (const c of rows) c.beta = factorRow(c).beta;
+  if (!rows.length) { put('betas', factorData.error ? retry('the betas', factorData.error, 'factors') : factorData.loaded ? '' : '<p class="note">Loading the betas…</p>'); return; }
+  const ranked = sortRows([...rows], BETA_COLUMNS.adjusted, -1);
+  const short = (label, list) => `<table><thead><tr><th scope="col">${label}</th><th scope="col">Adjusted beta</th></tr></thead><tbody>${list.map((c) => `<tr class="go" data-lei="${escapeHtml(c.lei)}"><td><a ${navLink({ trust: c.lei })}>${escapeHtml(c.shown)}</a></td><td>${c.beta.adjusted.toFixed(2)}</td></tr>`).join('')}</tbody></table>`;
+  const { key, dir } = betaSort;
+  put('betas', `<div class="head"><h2 class="sec">Company betas</h2><button type="button" class="tool push" id="all-betas" data-f="all-betas">${allBetas ? 'Show fewer' : `Show all ${rows.length}`}</button></div>
+    ${allBetas ? `<table class="rt"><thead><tr>${Object.entries(BETA_COLUMNS).map(([k, c]) => sortHead(k, c, k === key, dir, c.cls)).join('')}</tr></thead><tbody>${sortRows(rows, BETA_COLUMNS[key], dir).map((c) => `<tr class="go" data-lei="${escapeHtml(c.lei)}">${Object.values(BETA_COLUMNS).map((col) => `<td${col.cls ? ` class="${col.cls}"` : ''}>${col.cell(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+    : `<div class="two">${short('Highest', ranked.slice(0, 5))}${short('Lowest', ranked.slice(-5).reverse())}</div>`}
+    <details class="about"><summary>How beta is worked out</summary><p class="note">From weekly share price moves over the latest two years, or since listing if at least a year. Above 1, a share has tended to move more than the index; below 1, less. Adjusted beta is 0.67 times the measured beta plus 0.33, because betas tend to drift towards 1. Where the index explains less than 20% of the moves, the beta is a rough guide. Shares priced in dollars or euros use their own currency, so their betas include currency moves.</p></details>`);
+}
+
+// ---- Search ----------------------------------------------------------------------------------
+
+function hideSearchResults() {
+  document.getElementById('search-results').hidden = true;
+}
+function renderSearchResults() {
+  const typed = document.getElementById('search').value.trim();
+  const q = lower(typed);
+  if (!q) { hideSearchResults(); return; }
+  const score = (c) => { const [name, ticker] = [lower(c.shown), lower(tickerFor(c.lei))]; return ticker === q ? 0 : name.startsWith(q) ? 1 : ticker.startsWith(q) ? 2 : name.includes(q) || ticker.includes(q) ? 3 : 9; };
+  const found = loadWatchlist().map((c) => ({ lei: c.lei, shown: displayName(c.lei, c.name) })).map((c) => ({ ...c, score: score(c) })).filter((c) => c.score < 9)
+    .sort((a, b) => a.score - b.score || a.shown.localeCompare(b.shown)).slice(0, 8);
+  const filings = feedData.filings.filter((f) => filingMatches(f, q)).length;
+  document.getElementById('search-results').innerHTML = `${found.map((c) => `<a ${navLink({ trust: c.lei })}>${escapeHtml(c.shown)} <span class="tk">${escapeHtml(tickerFor(c.lei))}</span></a>`).join('')}
+    <a class="all" ${navLink({ view: 'filings', q: typed })}>Filings matching “${escapeHtml(typed)}” <span class="tk">${feedData.loaded ? `${filings} in ${feedData.days} days` : ''}</span></a>`;
+  document.getElementById('search-results').hidden = false;
+}
+
+function initSearch() {
+  const input = document.getElementById('search');
+  const results = document.getElementById('search-results');
+  let timer; // waits for a pause in typing, as each look goes through every filing
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(renderSearchResults, 150); });
+  input.addEventListener('focus', () => { if (state.view !== 'filings' || input.value !== state.q) renderSearchResults(); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    clearTimeout(timer);
+    renderSearchResults();
+    const first = !results.hidden && results.querySelector('a');
+    if (first) navigate(first.getAttribute('href'));
+    else if (state.q) navigate(pageHref({ ...state, q: '' })); // emptied: back to every filing
+    input.blur();
   });
-  status.textContent = `${rows.length} ${rows.length === 1 ? currentKind().one : currentKind().many} · calculated ${new Date(factorData.computed_at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
-  const head = cols.map((c) => {
-    const sorted = c.key === col.key;
-    return `<th scope="col"${sorted ? ` aria-sort="${dir > 0 ? 'ascending' : 'descending'}"` : ''}${c.title ? ` title="${escapeHtml(c.title)}"` : ''}><button type="button" data-sort="${c.key}">${escapeHtml(c.label)}${sorted ? (dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`;
-  }).join('');
-  const cell = (r, c) => {
-    if (c.key === 'company') {
-      const ticker = tickerFor(r.lei);
-      return `<td><button type="button" class="screen-company" data-lei="${escapeHtml(r.lei)}" title="${escapeHtml(displayName(r.lei, r.name))}">${ticker ? `<span class="ticker">${escapeHtml(ticker)}</span> ` : ''}${escapeHtml(ticker ? '' : displayName(r.lei, r.name))}</button></td>`;
-    }
-    if (c.key === 'sector') return `<td>${escapeHtml(r.sector || '—')}</td>`;
-    if (c.rank) return `<td>${rankHtml(r, c.rank)}</td>`;
-    const v = c.value(r);
-    return v == null ? '<td class="missing" title="Not available: needs an ESEF annual statement, a price, or an exchange rate">—</td>' : `<td>${escapeHtml(c.show(v))}</td>`;
-  };
-  table.innerHTML = `<thead><tr>${head}</tr></thead><tbody>${rows.map((r) => `<tr data-lei="${escapeHtml(r.lei)}">${cols.map((c) => cell(r, c)).join('')}</tr>`).join('')}</tbody>`;
-}
-
-function setScreen(on) {
-  state.screen = on;
-  if (on) state.trust = null;
-  writeStateToUrl({ push: true });
-  if (on) loadFactors();
-  renderAll();
-}
-
-// The company page's line of factor ranks and figures.
-function renderHistoryFactors() {
-  const el = document.getElementById('history-factors');
-  const r = state.trust && factorData.byLei.get(state.trust);
-  if (!r || !Object.keys(r.ranks).length) { el.hidden = true; el.innerHTML = ''; return; }
-  const figs = [
-    ['P/E', r.metrics.pe != null ? r.metrics.pe.toFixed(1) : null],
-    ['EPS growth', pct(r.metrics.eps_growth)],
-    ['12-1m', pct(r.metrics.return_12_1)],
-    ['Results', pct(r.metrics.results_reaction)],
-  ].filter(([, v]) => v != null);
-  el.hidden = false;
-  el.innerHTML = `<span class="hint">${escapeHtml(r.sector || 'No sector')}</span>`
-    + Object.keys(FACTOR_LABELS).filter((f) => r.ranks[f] != null)
-      .map((f) => `<span class="factor"><span class="factor-name">${FACTOR_LABELS[f]}</span> ${rankHtml(r, f)}</span>`).join('')
-    + figs.map(([k, v]) => `<span class="factor"><span class="factor-name">${escapeHtml(k)}</span> ${escapeHtml(v)}</span>`).join('')
-    + (r.as_of && r.as_of.statement ? `<span class="hint">annual to ${escapeHtml(shortDate(r.as_of.statement))}</span>` : '');
+  document.querySelector('.search-wrap').addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const links = [input, ...results.querySelectorAll('a')];
+    const to = links[links.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1)];
+    if (!results.hidden && to) { e.preventDefault(); to.focus(); }
+  });
 }
 
 // With VIEW_TOKEN_SECRET set, the RSS link carries one encrypted `v` token
@@ -2071,9 +2078,9 @@ let viewTokensAvailable = true;
 const viewTokenCache = new Map();
 async function updateFeedLink() {
   const link = document.getElementById('feed-link');
-  const leis = state.trust ? [state.trust] : activeLeis();
+  const leis = state.trust ? [state.trust] : activeLeis().filter((lei) => inGroup(watched(lei), state.group));
   if (leis.length === 0) { link.removeAttribute('href'); return; }
-  const readable = new URLSearchParams(feedQuery({ leis, days: state.trust ? historyDays() : state.days, rss: true }));
+  const readable = new URLSearchParams(feedQuery({ leis, days: state.days, rss: true }));
   link.href = `/api/feed?${readable}`;
   if (!viewTokensAvailable) return;
   const view = JSON.stringify({ leis: readable.get('leis'), days: readable.get('days'), categories: readable.get('categories') || '' });
@@ -2095,177 +2102,124 @@ async function updateFeedLink() {
   }
 }
 
-// Opening a filing (left, middle or keyboard) marks it seen; delegated so
-// every re-render is covered.
-function onFilingActivate(e) {
-  const link = e.target.closest('a.filing-title');
-  if (link && link.dataset.key) { markSeen([link.dataset.key]); return; }
-  const trust = e.target.closest('.filing-trust');
-  if (trust && e.type === 'click') selectTrust(trust.dataset.lei);
-}
+// ---- Clicks and keys -------------------------------------------------------------------------
 
-function closeWatchlistOnNarrow() {
-  document.querySelector('.layout').classList.remove('watchlist-open');
-  document.getElementById('watchlist-toggle').setAttribute('aria-expanded', 'false');
-}
+const RETRIES = { feed: () => loadFeed(), history: () => loadHistory(state.trust), factors: () => loadFactors({ force: true }), index: loadIndexChart };
 
-function initFeedControls() {
-  document.getElementById('kind-switch').addEventListener('click', (e) => {
-    const btn = e.target.closest('button[data-kind]');
-    if (btn) selectKind(btn.dataset.kind);
-  });
-  const routine = document.getElementById('show-routine');
-  routine.checked = showRoutine();
-  routine.addEventListener('change', () => {
-    localStorage.setItem(ROUTINE_KEY, routine.checked ? '1' : '0');
-    renderAll();
-    reloadCurrent();
-  });
-  // Another tab changed it: follow, so this tab's in-flight load (now stale) is replaced rather than left loading.
-  window.addEventListener('storage', (e) => {
-    if (e.key !== ROUTINE_KEY) return;
-    routine.checked = showRoutine();
-    renderAll();
-    reloadCurrent();
-  });
-
-  const chipsEl = document.getElementById('type-chips');
-  chipsEl.addEventListener('click', (e) => {
-    const chip = e.target.closest('.chip');
-    if (!chip) return;
-    state.type = chip.dataset.type;
-    writeStateToUrl();
-    renderAll();
-  });
-
-  const daysSelect = document.getElementById('days-select');
-  daysSelect.value = String(state.days);
-  daysSelect.addEventListener('change', () => {
-    state.days = parseDays(daysSelect.value, DEFAULT_DAYS);
-    saveSettings({ ...loadSettings(), days: state.days });
-    writeStateToUrl();
-    loadFeed();
-  });
-
-  const search = document.getElementById('search');
-  search.value = state.q;
-  // Filters the feed and the Screen table; waits for a pause in typing, as each render looks up every filing's names.
-  let searchTimer;
-  search.addEventListener('input', () => {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => {
-      state.q = search.value;
-      writeStateToUrl();
-      renderFeed();
-      renderScreen();
-    }, 150);
-  });
-
-  for (const id of ['feed', 'new-list']) {
-    const el = document.getElementById(id);
-    el.addEventListener('click', onFilingActivate);
-    el.addEventListener('auxclick', onFilingActivate);
+function onAppClick(e) {
+  if (e.defaultPrevented) return;
+  const hit = (sel) => e.target.closest(sel);
+  // Opening a filing (left or middle button, or the keyboard) marks it seen.
+  const filing = hit('a[data-key]');
+  if (filing) { markSeen([filing.dataset.key]); return; }
+  if (e.type !== 'click') return;
+  const link = hit('a[data-nav]');
+  if (link) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // a new tab or window, as any link
+    e.preventDefault();
+    navigate(link.getAttribute('href'));
+    return;
   }
-
-  document.getElementById('mark-seen').addEventListener('click', () => {
-    markSeen(visibleFilings().filter(isUnseen).map((f) => f.key));
-  });
-  document.getElementById('history-exit').addEventListener('click', () => selectTrust(null));
-  document.getElementById('screen-button').addEventListener('click', () => setScreen(!state.screen));
-  document.getElementById('screen-table').addEventListener('click', (e) => {
-    const sort = e.target.closest('[data-sort]');
-    if (sort) {
-      screenSort.dir = screenSort.key === sort.dataset.sort ? -screenSort.dir : (sort.dataset.sort === 'company' || sort.dataset.sort === 'sector' ? 1 : -1);
-      screenSort.key = sort.dataset.sort;
-      renderScreen();
-      return;
-    }
-    const row = e.target.closest('tr[data-lei]');
-    if (row) selectTrust(row.dataset.lei);
-  });
-  document.getElementById('history-activity').addEventListener('click', (e) => {
-    const month = e.target.closest('rect[data-month]')?.dataset.month;
-    const heading = month && document.querySelector(`#feed .feed-group-heading[data-month="${month}"]`);
-    if (heading) heading.parentElement.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  });
-  const historyTabs = document.getElementById('history-tabs');
-  document.getElementById('history-figures').addEventListener('change', (e) => {
-    if (e.target.id !== 'statement-filing') return;
-    historyFigures.pick = e.target.value;
-    renderHistoryFigures();
-    document.getElementById('statement-filing').focus();
-  });
-  historyTabs.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-tab]');
-    if (btn) selectHistoryTab(btn.dataset.tab);
-  });
-  historyTabs.addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const tabs = [...historyTabs.querySelectorAll('[data-tab]')].map((b) => b.dataset.tab);
-    const step = e.key === 'ArrowRight' ? 1 : tabs.length - 1;
-    selectHistoryTab(tabs[(tabs.indexOf(historyTab.tab) + step) % tabs.length]);
-  });
-  document.getElementById('export-csv').addEventListener('click', () => { closeMenu(); exportCsv(); });
-  document.getElementById('export-figures').addEventListener('click', () => { closeMenu(); exportFigures(); });
-  document.getElementById('group-filter').addEventListener('change', (e) => {
-    saveGroupFilter(e.target.value);
+  const star = hit('[data-star]');
+  if (star) { toggleStar(star); return; }
+  const again = hit('[data-retry]');
+  if (again) { (RETRIES[again.dataset.retry] || (() => loadCompanyPart(again.dataset.retry)))(); renderAll(); return; }
+  const sort = hit('[data-sort]');
+  if (sort) {
+    const [now, columns] = state.view === 'indices' ? [betaSort, BETA_COLUMNS] : [tableSort, COLUMNS];
+    const sorted = sort.closest('th').getAttribute('aria-sort');
+    Object.assign(now, { key: sort.dataset.sort, dir: sorted ? (sorted === 'ascending' ? -1 : 1) : columns[sort.dataset.sort].text ? 1 : -1 });
     renderAll();
-  });
-  document.getElementById('sector-filter').addEventListener('change', (e) => {
-    localStorage.setItem(SECTOR_VIEW_KEY, e.target.value);
-    renderAll();
-  });
-  document.getElementById('watchlist-toggle').addEventListener('click', (e) => {
-    const open = document.querySelector('.layout').classList.toggle('watchlist-open');
-    e.currentTarget.setAttribute('aria-expanded', String(open));
-  });
-
-  window.addEventListener('popstate', () => {
-    const before = state.trust;
-    const beforeKind = state.kind;
-    readStateFromUrl();
-    search.value = state.q;
-    daysSelect.value = String(state.days);
-    if (state.kind !== beforeKind) {
-      localStorage.setItem(KIND_KEY, state.kind);
-      applyKind();
-      loadFeed();
-    }
-    if (state.trust && state.trust !== before) loadHistory(state.trust);
-    if (state.kind === beforeKind && state.days !== feedData.meta?.days && !state.trust) loadFeed();
-    renderAll();
-  });
+    return;
+  }
+  if (hit('#more-columns')) { localStorage.setItem(MORE_KEY, moreColumns() ? '0' : '1'); renderAll(); return; }
+  if (hit('#all-betas')) { allBetas = !allBetas; renderAll(); return; }
+  if (hit('#feed-more')) { shownCount += RENDER_STEP; renderAll(); return; }
+  if (hit('#mark-seen')) { markSeen(visibleFilings().filter(isUnseen).map((f) => f.key)); return; }
+  if (hit('[data-add-company]')) { openAddCompany(); return; }
+  const row = hit('tr.go');
+  if (row && !hit('a, button') && !String(window.getSelection())) navigate(pageHref({ trust: row.dataset.lei }));
 }
 
-// ---- Menu -------------------------------------------------------------------
+function initControls() {
+  document.addEventListener('click', onAppClick);
+  document.addEventListener('auxclick', onAppClick);
+  const main = document.getElementById('wrap');
+  main.addEventListener('change', (e) => {
+    const { target } = e;
+    if (target.matches('[data-go]')) {
+      if (state.view === 'filings' && target.dataset.f === 'period') saveSettings({ ...loadSettings(), days: Number(new URLSearchParams(target.value.split('?')[1]).get('days')) });
+      navigate(target.value);
+    } else if (target.matches('[data-routine]')) {
+      localStorage.setItem(ROUTINE_KEY, target.checked ? '1' : '0');
+      routineChanged();
+    } else if (target.id === 'yoy') {
+      showGrowth = target.checked;
+      document.getElementById('financials').classList.toggle('yoy-on', showGrowth);
+    } else if (target.id === 'statement-filing') {
+      pickedStatement = target.value;
+      renderAll();
+    }
+  });
+  // Which statements are open, kept when the filing changes. `toggle` doesn't bubble.
+  main.addEventListener('toggle', (e) => {
+    const key = e.target.dataset && e.target.dataset.statement;
+    if (key) openStatements[e.target.open ? 'add' : 'delete'](key);
+  }, true);
+  // Pointing at a latest filing shows its dot on the chart.
+  const point = (e) => {
+    const mini = e.target.closest('.mini');
+    const chart = document.getElementById('chart');
+    if (mini && chart && chart.chart) chart.chart.highlight(e.type === 'mouseover' ? mini.dataset.day : null);
+  };
+  main.addEventListener('mouseover', point);
+  main.addEventListener('mouseout', point);
 
-function closeMenu() {
-  const menu = document.getElementById('menu');
-  if (menu.hidden) return;
-  menu.hidden = true;
-  document.getElementById('menu-button').setAttribute('aria-expanded', 'false');
+  const routineChanged = () => { loadFeed(); if (state.trust) loadHistory(state.trust); };
+  // Another tab changed it: follow, so this tab's in-flight load (now stale) is replaced rather than left loading.
+  window.addEventListener('storage', (e) => { if (e.key === ROUTINE_KEY) routineChanged(); });
+  window.addEventListener('popstate', showPage);
+  document.getElementById('notice-close').addEventListener('click', () => showNotice(''));
+  document.getElementById('export-csv').addEventListener('click', () => { closeMenus(); exportCsv(); });
+  document.getElementById('export-figures').addEventListener('click', () => { closeMenus(); exportFigures(); });
 }
 
-function initMenu() {
-  const button = document.getElementById('menu-button');
-  const menu = document.getElementById('menu');
-  button.addEventListener('click', (e) => {
-    e.stopPropagation();
-    menu.hidden = !menu.hidden;
-    button.setAttribute('aria-expanded', String(!menu.hidden));
-    if (!menu.hidden) menu.querySelector('button, a, select').focus();
+// ---- Menus --------------------------------------------------------------------
+
+function closeMenus(except) {
+  document.querySelectorAll('.menu-wrap').forEach((wrap) => {
+    if (wrap === except) return;
+    wrap.querySelector('.menu').hidden = true;
+    wrap.querySelector('.menu-button').setAttribute('aria-expanded', 'false');
+  });
+  document.querySelectorAll('details.pop[open]').forEach((d) => { if (d !== except) d.open = false; });
+}
+
+function initMenus() {
+  document.querySelectorAll('.menu-wrap').forEach((wrap) => {
+    const button = wrap.querySelector('.menu-button');
+    const menu = wrap.querySelector('.menu');
+    button.addEventListener('click', () => {
+      menu.hidden = !menu.hidden;
+      button.setAttribute('aria-expanded', String(!menu.hidden));
+      if (!menu.hidden) menu.querySelector('button:not([hidden]), a, select').focus();
+    });
+    // Items that open a window close the menu first.
+    menu.querySelectorAll('[data-closes-menu]').forEach((el) => el.addEventListener('click', () => closeMenus()));
   });
   document.addEventListener('click', (e) => {
-    if (!menu.hidden && !menu.contains(e.target)) closeMenu();
+    closeMenus(e.target.closest('.menu-wrap, details.pop'));
+    if (!e.target.closest('.search-wrap')) hideSearchResults();
   });
-  // Items that open a window close the menu first.
-  menu.querySelectorAll('[data-closes-menu]').forEach((el) => el.addEventListener('click', closeMenu));
 }
 
 function initKeyboard() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      closeMenu();
+      const menu = document.activeElement?.closest?.('.menu-wrap');
+      closeMenus();
+      if (menu) menu.querySelector('.menu-button').focus();
+      hideSearchResults();
       document.querySelectorAll('.overlay:not([hidden])').forEach((o) => { o.hidden = true; });
       return;
     }
@@ -2282,7 +2236,7 @@ function initKeyboard() {
 document.getElementById('debug-button').addEventListener('click', () => {
   const data = state.trust ? historyData : feedData;
   document.getElementById('debug').textContent = JSON.stringify({
-    view: state.trust ? `history ${state.trust}` : 'feed',
+    view: state.trust ? `company ${state.trust}` : 'all companies',
     loadedFilings: data.filings.length,
     error: data.error,
     ...(data.meta || {}),
@@ -2293,7 +2247,6 @@ document.getElementById('debug-button').addEventListener('click', () => {
 document.getElementById('debug-close').addEventListener('click', () => {
   document.getElementById('debug-overlay').hidden = true;
 });
-
 
 // ---- Statement builds (ADR-027) -----------------------------------------------
 
@@ -2387,6 +2340,121 @@ function renderJobs(data) {
   el.innerHTML = parts.join('');
 }
 
+// Data integrity (ADR-040): live checks, how complete the stored data is, and a button that requests what is missing.
+const REQUEST_TRIGGER = 'missing data'; // lib/integrity.js: this run doesn't bring up the splash screen
+const listNames = (names) => escapeHtml(names.slice(0, 10).join(', ')) + (names.length > 10 ? ` and ${names.length - 10} more` : '');
+function integrityRow(label, ok, text, bad = 'Problem') {
+  const word = ok === null ? 'Off' : ok ? 'OK' : bad;
+  return `<div class="integrity-row"><dt>${label}</dt><dd><strong class="${ok === false ? 'integrity-bad' : ''}">${word}</strong> ${text}</dd></div>`;
+}
+function reachRow(label, check, ready, off = '') {
+  if (!check) return integrityRow(label, null, off);
+  return integrityRow(label, check.ok, check.ok ? `Answered in ${(check.ms / 1000).toFixed(1)} s. ${ready}` : `Can't be used now: ${escapeHtml(check.error)}`);
+}
+function requestProgress(r) {
+  return `<p>${r.step === 'prices' ? `Requesting prices: ${r.done} of ${r.companies} requests` : `Refreshing filings: ${r.done} of ${r.companies} companies`}</p>
+    <progress class="jobs-progress" max="${Math.max(1, r.companies)}" value="${r.done}" aria-label="Requests done"></progress>`;
+}
+function lastRequestText(last) {
+  if (!last) return '';
+  const f = last.filings;
+  const p = last.prices;
+  const errors = [...Object.keys((f && f.errors) || {}), ...((p && p.errors) || [])];
+  return `<p><strong>Last request:</strong> ${escapeHtml(jobTime(last.started))}${f ? ` · filings refreshed for ${f.companies - f.failed} of ${companiesCount(f.companies)}` : ''}${
+    p ? ` · ${p.saved.toLocaleString()} close${p.saved === 1 ? '' : 's'} saved · ${p.unavailable.toLocaleString()} not available · ${p.calls} API call${p.calls === 1 ? '' : 's'}` : ''}</p>${
+    errors.length ? `<ul class="jobs-failed">${errors.map((e) => `<li><span class="jobs-error">${escapeHtml(e)}</span></li>`).join('')}</ul>` : ''}`;
+}
+function renderIntegrity({ checks, filings, prices, statementsFailed, running, last }) {
+  const rows = [
+    reachRow('FCA filings', checks.fca, filings.refreshed ? `Last refreshed ${escapeHtml(jobTime(filings.refreshed))}.` : ''),
+    reachRow('Price feed', checks.prices, '', 'Needs EODHD_API_KEY and the database.'),
+    integrityRow('Filings stored', !filings.missing.length, `${filings.companies - filings.missing.length} of ${companiesCount(filings.companies)} up to date`, 'Incomplete'),
+  ];
+  if (prices) {
+    rows.push(integrityRow('Prices stored', !(prices.missing || prices.unfetched.length || prices.notListed.length || prices.noTicker.length), prices.pct === null ? 'None yet'
+      : `<span class="integrity-pct">${prices.pct}%</span> of historical dates: ${prices.stored.toLocaleString()} of ${prices.expected.toLocaleString()} closes since ${escapeHtml(shortDate(prices.from))}`, 'Incomplete'));
+  }
+  rows.push(integrityRow('Statement builds', !statementsFailed, statementsFailed ? `${statementsFailed} failed: see Background jobs` : 'None failed'));
+  const parts = [`<dl class="integrity-list">${rows.join('')}</dl>`, '<h3>Missing data</h3>'];
+  if (prices && prices.missing) parts.push(`<p>${prices.missing.toLocaleString()} closes are missing, across ${companiesCount(prices.gaps.length)}.</p>`);
+  if (prices && prices.unfetched.length) parts.push(`<p>Price history not fetched yet: ${listNames(prices.unfetched)}</p>`);
+  if (filings.missing.length) {
+    parts.push(`<p>Filings to refresh:</p><ul class="jobs-failed">${filings.missing.slice(0, 10).map((c) => `<li>${escapeHtml(c.name)}: ${escapeHtml(c.reason)}</li>`).join('')}${
+      filings.missing.length > 10 ? `<li>and ${filings.missing.length - 10} more</li>` : ''}</ul>`);
+  }
+  const needed = filings.missing.length || (prices && prices.calls);
+  if (running) {
+    parts.push(`<div id="integrity-progress">${requestProgress(running)}</div>`);
+  } else if (needed) {
+    const cost = [filings.missing.length && `filings for ${companiesCount(filings.missing.length)}`, prices && prices.calls && `about ${prices.calls.toLocaleString()} EODHD calls`].filter(Boolean).join(' and ');
+    parts.push(`<p class="jobs-controls"><button type="button" id="integrity-request">Request missing data</button> <span class="hint">Uses ${cost}</span></p>`);
+  } else {
+    parts.push('<p>Nothing to request.</p>');
+  }
+  parts.push(lastRequestText(last));
+  if (prices) {
+    if (prices.gaps.length) {
+      parts.push(`<h3>Most gaps in prices</h3><table class="integrity-gaps"><thead><tr><th scope="col">Company</th><th scope="col">Missing</th><th scope="col">Between</th></tr></thead><tbody>${
+        prices.gaps.slice(0, 10).map((g) => `<tr><td>${escapeHtml(g.name)}</td><td>${g.missing.toLocaleString()}</td><td>${escapeHtml(g.from === g.to ? shortDate(g.from) : `${shortDate(g.from)} and ${shortDate(g.to)}`)}</td></tr>`).join('')}</tbody></table>`);
+    }
+    const cant = [
+      prices.unavailable && `<li>${prices.unavailable.toLocaleString()} closes EODHD doesn't have, such as days a share was suspended. They count against the percentage.</li>`,
+      prices.noData.length && `<li>No prices on EODHD: ${listNames(prices.noData)}</li>`,
+      prices.notListed.length && `<li>Not on EODHD's London list (check the ticker): ${listNames(prices.notListed)}</li>`,
+      prices.noTicker.length && `<li>No ticker, so no prices: ${listNames(prices.noTicker)}</li>`,
+    ].filter(Boolean);
+    if (cant.length) parts.push(`<h3>Can't be requested</h3><ul class="jobs-failed">${cant.join('')}</ul>`);
+  }
+  document.getElementById('integrity').innerHTML = parts.join('');
+}
+
+// While an update runs, its progress is read from /api/refresh; the full report is read again when it ends.
+const integrityOpen = () => !document.getElementById('integrity-overlay').hidden;
+let integrityRun = 0; // a reopened window drops the older loop
+async function loadIntegrity() {
+  const run = ++integrityRun;
+  const el = document.getElementById('integrity');
+  const current = () => run === integrityRun && integrityOpen();
+  try {
+    for (;;) {
+      const { ok, data } = await parseJsonResponse(await fetch('/api/integrity'));
+      if (!ok) throw new Error(data.error || "Couldn't load the data checks.");
+      if (!current()) return;
+      renderIntegrity(data);
+      if (!data.running) return;
+      for (let r = data.running; r;) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        if (!current()) return;
+        const state = await getRefreshState();
+        r = state && state.running;
+        if (r) el.querySelector('#integrity-progress').innerHTML = requestProgress(r);
+      }
+      reloadCurrent(); // the page behind shows what was saved
+    }
+  } catch (err) {
+    if (current()) el.innerHTML = `<p class="error">${escapeHtml(err.message || String(err))}</p>`;
+  }
+}
+document.getElementById('integrity-button').addEventListener('click', () => {
+  document.getElementById('integrity-overlay').hidden = false;
+  document.getElementById('integrity').innerHTML = '<p>Checking…</p>';
+  loadIntegrity();
+});
+document.getElementById('integrity-close').addEventListener('click', () => { document.getElementById('integrity-overlay').hidden = true; });
+document.getElementById('integrity').addEventListener('click', async (e) => {
+  const button = e.target.closest('#integrity-request');
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const res = await fetch('/api/integrity/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const { ok, data } = await parseJsonResponse(res);
+    if (!ok) throw new Error(data.error || "Couldn't request the missing data.");
+  } catch (err) {
+    window.alert(err.message || String(err));
+  }
+  loadIntegrity();
+});
+
 // One request at a time (a slow server doesn't pile up polls); the panel is redrawn only when something changed,
 // or always after a button (`force`), which re-enables it.
 let jobsLoading = false;
@@ -2442,18 +2510,18 @@ function addKind() {
   return checked && checked.value === 'company' ? 'company' : 'trust';
 }
 
-document.getElementById('add-company-open').addEventListener('click', () => {
+function openAddCompany() {
   document.getElementById('lei-error').hidden = true;
   document.getElementById('bulk-add-status').hidden = true;
   document.getElementById('bulk-add-input').value = '';
-  document.querySelector(`input[name="add-kind"][value="${state.kind}"]`).checked = true;
+  document.querySelector(`input[name="add-kind"][value="${state.group === TRUSTS ? 'trust' : 'company'}"]`).checked = true;
   document.getElementById('lookup-input').value = '';
   updateLookupPlaceholder();
   document.getElementById('lookup-results').innerHTML = '';
   document.getElementById('lookup-status').hidden = true;
   document.getElementById('add-company-overlay').hidden = false;
   document.getElementById('lookup-input').focus();
-});
+}
 
 function updateLookupPlaceholder() {
   document.getElementById('lookup-input').placeholder = addKind() === 'company' ? 'e.g. Tesco' : 'e.g. Merchants Trust';
@@ -3106,7 +3174,7 @@ async function waitForRefresh() {
   for (;;) {
     const state = await getRefreshState();
     const r = state && state.running;
-    if (!r) { splash.hidden = true; return; }
+    if (!r || r.trigger === REQUEST_TRIGGER) { splash.hidden = true; return; }
     const bar = document.getElementById('refresh-splash-bar');
     bar.max = Math.max(1, r.companies);
     bar.value = r.done;
@@ -3123,7 +3191,7 @@ let waitingForRefresh = false;
 setInterval(async () => {
   if (waitingForRefresh) return;
   const state = await getRefreshState();
-  if (!state || !state.running) return;
+  if (!state || !state.running || state.running.trigger === REQUEST_TRIGGER) return;
   waitingForRefresh = true;
   try { await waitForRefresh(); reloadCurrent(); } finally { waitingForRefresh = false; }
 }, 30000);
@@ -3133,22 +3201,20 @@ setInterval(async () => {
   waitingForRefresh = true;
   await waitForRefresh();
   waitingForRefresh = false;
-  initSidebarResize();
-  initMenu();
+  initMenus();
   initKeyboard();
   // adoptUrlParams() merges LEIs from an old shared link into the watchlist,
   // so the watchlist must be loaded first.
   await Promise.all([initWatchlist(), initSeenBackend()]);
   await adoptUrlParams();
   if (urlViewError) console.warn(urlViewError);
-  readStateFromUrl({ initial: true });
-  writeStateToUrl(); // drops legacy leis/v/categories params from the address bar
-  renderGroupFilterOptions();
-  initFeedControls();
-  applyKind();
-  renderAll();
-  if (state.trust) loadHistory(state.trust);
-  await loadFeed();
+  readStateFromUrl();
+  const days = new URLSearchParams(window.location.search).has('days') ? state.days : 0;
+  window.history.replaceState(null, '', pageHref({ ...state, days }) + window.location.hash); // drops leis, v and categories from an old link
+  initControls();
+  initSearch();
+  showPage();
+  loadFeed();
   initPushControl(); // not awaited - a background enhancement
   if (!state.trust) fetchFigures([]).catch(() => {}); // shows the CSV menu item when figures are stored
 

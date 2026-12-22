@@ -1,4 +1,4 @@
-// Checks each live European source by hand (ADR-040): node scripts/check-eu-sources.js [--documents]
+// Checks each live European source by hand (ADR-041): node scripts/check-eu-sources.js [--documents]
 // Finds one known company per country, lists its last 13 months of reports, and with --documents reads the newest
 // annual and half-year one. Makes real requests, a second apart; not part of npm test.
 const { checkCompany, fetchItems, loadDocument } = require('../lib/euFilings');

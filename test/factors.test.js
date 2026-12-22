@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const { buildStatements } = require('../lib/esef');
-const { CONCEPTS, compute, convert, adjustedReturn, percentiles, columnFor } = require('../lib/factors');
+const { CONCEPTS, compute, convert, adjustedReturn, percentiles, columnFor, yearTable } = require('../lib/factors');
 
 // The rows statementsStore.factorLines() would return for one built statement.
 function linesOf(lei, built) {
@@ -164,5 +164,27 @@ describe('lib/factors.js helpers', () => {
 
   it('returns null for a return with no earlier close', () => {
     assert.equal(adjustedReturn(null, { date: '2026-01-01', close: 1 }, []), null);
+  });
+});
+
+describe('lib/factors.js yearTable (ADR-038)', () => {
+  it('reads Tesco: group lines, not the discontinued one in the cash flow, each with its prior year', () => {
+    const [y] = yearTable([{ ...tesco, source: 'esef', period_type: 'annual' }]);
+    assert.equal(y.period_end, '2025-02-22');
+    assert.deepEqual([y.revenue, y.operating_profit, y.operating_cash_flow, y.dividends].map((v) => v / 1e6), [69916, 2711, 2922, 864]);
+    assert.deepEqual([y.was.revenue, y.was.operating_profit, y.was.operating_cash_flow, y.was.dividends].map((v) => v / 1e6), [68187, 2821, 3839, 778]);
+    assert.deepEqual([y.eps, y.was.eps, y.eps_currency], [0.2341, 0.248, 'GBP'], 'continuing');
+  });
+
+  it('leaves missing lines out, restates EPS for a split, and reads a company\'s own dividend tag', () => {
+    const columns = [{ period_end: '2025-12-31' }, { period_end: '2024-12-31' }];
+    const row = (over) => ({ source: 'esef', period_type: 'annual', period_end: '2025-12-31', currency: 'GBP', scale: 1000, filed: '2026-03-01',
+      statements: {
+        income: { columns, lines: [{ concept: CONCEPTS.eps, values: [200, -100], per_share: { currency: 'GBP', values: [2, -1] } }] },
+        cashflow: { columns, lines: [{ concept: 'ifrs-full:DividendsPaidToNoncontrollingInterests', values: [-1, -1] }, { concept: 'x:DividendsPaidOnOrdinarySharesClassifiedAsFinancingActivities', values: [-5, null] }] },
+      }, ...over });
+    const [y] = yearTable([row()], [{ date: '2026-06-25', ratio: 10 }]);
+    assert.deepEqual(y, { period_end: '2025-12-31', currency: 'GBP', eps_currency: 'GBP', eps: 0.2, dividends: 5000, was: { eps: -0.1, dividends: null } });
+    assert.deepEqual(yearTable([row({ period_type: 'half-year' }), row({ source: 'claude' }), row({ statements: {} })]), []);
   });
 });

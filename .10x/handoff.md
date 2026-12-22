@@ -1,6 +1,6 @@
 # Handoff: eu-filings, 2026-12-22
 
-France and the Netherlands built (ADR-040) on `claude/brave-rubin-lks0td`, not merged or deployed. Next: user merges and deploys, refreshes the MCP
+France and the Netherlands built (ADR-041) and merged to main, not confirmed deployed. Next: user confirms the deploy, refreshes the MCP
 connector, adds LVMH (FR, RS00001689) and ASML (NL, "ASML Holding N.V."). Rebuild UK statements once, with builder v5.
 Don't call the Norwegian hosts. README "European filings" has terms, limits and removal.
 
