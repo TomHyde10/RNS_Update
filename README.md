@@ -20,6 +20,7 @@ What the app does, feature by feature, and what is planned next: [ROADMAP.md](RO
   - [A company's page](#a-companys-page)
   - [Filings](#filings)
   - [Screener](#screener)
+  - [Portfolio](#portfolio)
   - [Indices](#indices)
   - [Sectors and factors](#sectors-and-factors)
   - [The address bar](#the-address-bar)
@@ -74,8 +75,8 @@ and hold a database connection pool for the shared watchlist, shared
 
 ## Using the app
 
-Four sections sit in the top bar (`.10x/adrs/038-ui-redesign-and-index-beta.md`): **Companies**, **Screener**, **Filings** and
-**Indices**, with search and two menus beside them. On a phone each page is one column and the list on the left
+Five sections sit in the top bar (`.10x/adrs/038-ui-redesign-and-index-beta.md`): **Companies**, **Screener**,
+**Portfolio**, **Filings** and **Indices**, with search and two menus beside them. On a phone each page is one column and the list on the left
 becomes a menu.
 
 **Search** (or press `/`) finds a company by name or ticker, or filings by headline, type or company. Enter opens the
@@ -142,6 +143,14 @@ ranks and runs from 100 (best) to 0. Filter by sector, size or lowest rank, give
 column and download the result as CSV. The address keeps every setting, so a view can be bookmarked or shared. **Left out,
 and why** lists the companies without a score: old accounts, no known share count, under £100m, thinly traded, or missing
 one of the four ranks (ADR-048, ADR-051). Claude gives the same order with `get_factors` sorted by `score`.
+
+### Portfolio
+
+A model portfolio built from the Screener's order (ADR-052): 25 companies in equal parts, at most 6 from one sector. After
+the first trading day of January, April, July and October the page proposes a rebalance. A holding stays while it is in the
+top 50. Enter an amount to get whole share numbers, with the reason for each holding, the trades, turnover and estimated
+costs, and a CSV download. Nothing is saved until you press **Accept and save**, and a saved quarter can't be changed. The
+app lists trades and never places them. Saving needs `DATABASE_URL`. Dividends received aren't counted yet.
 
 ### Indices
 
@@ -708,6 +717,9 @@ watchlist and report data directly. Tools:
   `kind` or `sector`; with `factor` (value, growth, momentum,
   earnings_momentum) sorted by that rank, and `top` to keep the first N.
   `list_companies` returns each sector; `add_company` takes an optional one.
+- `get_portfolio` - the saved portfolio by quarter and any rebalance waiting for
+  you, with an optional `amount` in pounds (see [Portfolio](#portfolio)). Claude
+  can't accept one.
 - `get_prices` - London closing prices stored from EODHD (ADR-034): latest
   close and day move per company, or with `from`/`to` every daily close in
   the range (up to 5,000). GBX is pence; USD and EUR are whole units. Reads
@@ -1032,7 +1044,7 @@ the real test" caveat as elsewhere in this document applies.
 ## Project layout
 
 ```
-index.html, style.css, app.js   Frontend: Companies, Screener, Filings, Indices and company pages (localStorage-backed unless the shared features below are enabled)
+index.html, style.css, app.js   Frontend: Companies, Screener, Portfolio, Filings, Indices and company pages (localStorage-backed unless the shared features below are enabled)
 score.js                        The combined score, used by both the page and the server (ADR-051)
 chart.js                        The share price and index chart (no library)
 archivo.woff2                   The page font, served by the app (SIL OFL, archivo-LICENSE.txt)
@@ -1058,6 +1070,8 @@ config/sectors.js               GICS sector list and default sector per LEI (ADR
 config/watchlist.js             Default company list - seeds a fresh browser/shared watchlist, and the fallback for /api/reports called with no leis param
 lib/mcpServer.js                Read-only MCP endpoint for Claude (see "Connecting Claude (MCP)")
 lib/valuation.js                Debt, cash, EBITDA and dividends from one report; the multiples (ADR-042)
+lib/portfolio.js                Builds the portfolio and its trades from the ranks and the rules (ADR-052)
+lib/portfolioStore.js           Postgres storage for accepted rebalances, one a quarter, never changed
 lib/halfYear.js                 Reads the figures in a half-year report's tables (ADR-046)
 lib/factorHistory.js            Half-year figures and month-end factor history in Postgres (ADR-046)
 lib/factors.js                  Value, quality, growth and momentum figures and sector ranks (ADR-037, ADR-050)

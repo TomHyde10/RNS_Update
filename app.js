@@ -1278,7 +1278,7 @@ const NO_SECTOR = 'No sector';
 const OWN_GROUP = 'my:'; // a group of the user's own, so one named "Energy" isn't taken for the sector
 const TABS = { overview: 'Overview', filings: 'Filings', financials: 'Financials', valuation: 'Valuation', factors: 'Factors' };
 
-const state = { view: 'companies', trust: null, tab: 'overview', market: '', group: '', type: 'all', days: DEFAULT_DAYS, q: '', screen: {} };
+const state = { view: 'companies', trust: null, tab: 'overview', market: '', group: '', type: 'all', days: DEFAULT_DAYS, q: '', screen: {}, amount: '', quarter: '' };
 const feedData = { filings: [], meta: null, days: 0, loaded: false, error: null, loading: false };
 const historyData = { lei: null, filings: [], meta: null, loaded: false, error: null, loading: false };
 
@@ -1326,20 +1326,24 @@ function readStateFromUrl() {
   state.q = params.get('q') || '';
   // Before ADR-038 the start page was the filings list, so an old link that filters it opens Filings.
   const oldFeed = !view && (params.has('type') || params.has('days') || state.q);
-  state.view = state.trust ? 'company' : view === 'indices' || view === 'screener' ? view : view === 'filings' || oldFeed ? 'filings' : 'companies';
+  state.view = state.trust ? 'company' : ['indices', 'screener', 'portfolio'].includes(view) ? view : view === 'filings' || oldFeed ? 'filings' : 'companies';
   const type = TYPES.some((t) => t.id === params.get('type')) ? params.get('type') : 'all';
   state.tab = !state.trust ? '' : TABS[params.get('tab')] ? params.get('tab') : type !== 'all' ? 'filings' : 'overview';
   state.type = state.view === 'filings' || state.tab === 'filings' ? type : 'all';
   state.group = state.view === 'companies' || state.view === 'filings' ? params.get('group') || '' : '';
   state.market = state.view === 'filings' && params.get('market') === 'eu' ? 'eu' : '';
   state.screen = readScreen(params);
+  state.amount = state.view === 'portfolio' && Number(params.get('amount')) > 0 ? String(Number(params.get('amount'))) : '';
+  state.quarter = state.view === 'portfolio' ? params.get('quarter') || '' : '';
   state.days = parseDays(params.get('days'), state.trust ? DEFAULT_COMPANY_DAYS : state.market ? DEFAULT_EU_DAYS : loadSettings().days);
 }
 
-function pageHref({ trust, tab, view, market, group, type, days, q, screen }) {
+function pageHref({ trust, tab, view, market, group, type, days, q, screen, amount, quarter }) {
   const params = new URLSearchParams();
   if (trust) params.set('trust', trust);
   else if (view && view !== 'companies') params.set('view', view);
+  if (amount) params.set('amount', amount);
+  if (quarter) params.set('quarter', quarter);
   if (screen) for (const [k, v] of Object.entries(screenParams(screen))) params.set(k, v);
   if (market && view === 'filings') params.set('market', market);
   if (trust && tab && tab !== 'overview') params.set('tab', tab);
@@ -1369,6 +1373,7 @@ function showPage() {
   else if (feedDays() > feedData.days && feedData.loaded) loadFeed();
   loadFactors();
   if (state.view === 'indices' && !indexChart.data && !indexChart.loading) loadIndexChart();
+  if (state.view === 'portfolio' && (portfolioData.amount !== state.amount || Date.now() - portfolioData.at > 5 * 60 * 1000)) loadPortfolio();
   renderAll();
 }
 
@@ -1727,8 +1732,8 @@ function renderAll() {
   // Without index prices there are no betas and no Indices page.
   document.getElementById('nav-indices').hidden = !factorData.rows.some((r) => r.beta);
   document.getElementById('wrap').classList.toggle('solo', state.view !== 'companies' && state.view !== 'filings');
-  ({ companies: renderCompanies, filings: renderFilings, company: renderCompany, indices: renderIndices, screener: renderScreener })[state.view]();
-  const title = { companies: groupLabel(state.group) || 'Companies', filings: 'Filings', indices: 'FTSE All-Share', screener: 'Screener', company: state.trust && displayName(state.trust) }[state.view];
+  ({ companies: renderCompanies, filings: renderFilings, company: renderCompany, indices: renderIndices, screener: renderScreener, portfolio: renderPortfolio })[state.view]();
+  const title = { companies: groupLabel(state.group) || 'Companies', filings: 'Filings', indices: 'FTSE All-Share', screener: 'Screener', portfolio: 'Portfolio', company: state.trust && displayName(state.trust) }[state.view];
   document.title = `${title} – RNS Update`;
   updateFeedLink();
 }
@@ -2330,6 +2335,102 @@ function exportScreen() {
   downloadBlob(csv.map((l) => l.map((v) => toCsvField(v ?? '')).join(',')).join('\n'), 'text/csv;charset=utf-8', `screener-${new Date().toISOString().slice(0, 10)}.csv`);
 }
 
+// ---- Portfolio (ADR-052) ----------------------------------------------------------------------
+
+const portfolioData = { data: null, amount: null, error: null, saving: false, at: 0 };
+async function loadPortfolio() {
+  const { amount } = state;
+  Object.assign(portfolioData, { amount, data: null, error: null, at: Date.now() });
+  try {
+    const { ok, status, data } = await parseJsonResponse(await fetch(`/api/portfolio${amount ? `?amount=${encodeURIComponent(amount)}` : ''}`));
+    if (portfolioData.amount !== amount) return; // another amount was asked for while this one loaded
+    if (!ok) throw new Error(data.error || `HTTP ${status}`);
+    portfolioData.data = data;
+  } catch (err) {
+    if (portfolioData.amount !== amount) return;
+    portfolioData.error = err.message || String(err);
+  }
+  renderAll();
+}
+// What the page shows: the quarter in the address, else the rebalance waiting, else the latest saved.
+function shownPortfolio() {
+  const { saved, proposal } = portfolioData.data;
+  return saved.find((p) => p.quarter === state.quarter) || proposal || saved[0] || null;
+}
+async function savePortfolio() {
+  const { proposal } = portfolioData.data;
+  if (portfolioData.saving || !window.confirm(`Save this as the portfolio for ${quarterName(proposal.quarter)}? It can't be changed afterwards. The app doesn't place any trades.`)) return;
+  portfolioData.saving = true;
+  renderAll();
+  try {
+    const res = await fetch('/api/portfolio', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: proposal.id, ...(state.amount ? { amount: Number(state.amount) } : {}) }) });
+    const { ok, status, data } = await parseJsonResponse(res);
+    if (!ok) { showNotice(data.error || `HTTP ${status}`); if (status === 409) loadPortfolio(); return; }
+    portfolioData.data = data;
+  } catch (err) {
+    showNotice(`The portfolio couldn't be saved. ${friendlyError(err.message || err)}`);
+  } finally {
+    portfolioData.saving = false;
+    renderAll();
+  }
+}
+
+const quarterName = (q) => q.replace(/^(\d+)-Q(\d)$/, 'quarter $2 of $1');
+const inPounds = (v) => `£${Math.round(v).toLocaleString('en-GB')}`;
+const pencePrice = (v) => (v >= 100 ? `£${v.toFixed(2)}` : `${(v * 100).toFixed(1)}p`);
+
+function renderPortfolio() {
+  put('pick', '');
+  put('rail', '');
+  const { data, error, saving } = portfolioData;
+  if (!data) {
+    put('head', '<h1>Portfolio</h1>');
+    put('body', error ? retry('the portfolio', error, 'portfolio') : '<p class="note">Loading…</p>');
+    return;
+  }
+  const { saved, proposal, rules, next, enabled } = data;
+  const p = shownPortfolio();
+  if (!p) { put('head', '<h1>Portfolio</h1>'); put('body', '<p class="note">There are no share prices to build a portfolio from yet.</p>'); return; }
+  const waiting = p === proposal;
+  const month = next && new Date(`${next}-01T00:00:00Z`).toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const quarters = [...(proposal ? [['', 'Proposed now']] : []), ...saved.map((s) => [s.quarter, `Saved, ${quarterName(s.quarter)}`])];
+  const options = quarters.map(([q, text]) => `<option value="${escapeHtml(pageHref({ view: 'portfolio', amount: state.amount, quarter: q }))}"${(waiting ? '' : p.quarter) === q ? ' selected' : ''}>${escapeHtml(text)}</option>`).join('');
+  put('head', `<h1>Portfolio</h1><p>${waiting ? `${saved.length ? 'A new rebalance is ready' : 'A first portfolio is ready'}. Nothing is saved until you accept it.` : `Saved for ${quarterName(p.quarter)}.${proposal ? ' A new rebalance is ready.' : ` The next rebalance is ready after the first trading day of ${escapeHtml(month)}.`}`}</p>
+    ${quarters.length > 1 ? `<div class="menus screen"><select data-go data-f="portfolio-quarter" aria-label="Portfolio">${options}</select></div>` : ''}
+    ${waiting ? `<form class="menus screen amount" id="amount-form"><label for="amount">Amount to invest, £</label><input type="number" id="amount" name="amount" data-f="amount" min="1000" max="1000000000" step="any" required value="${escapeHtml(state.amount || String(Math.round(p.amount || 100000)))}" /><button type="submit" data-f="amount-go">Work out shares</button></form>` : ''}
+    ${p.problem ? '' : `<div class="menus screen">${waiting && enabled ? `<button type="button" id="portfolio-save" data-f="portfolio-save"${saving ? ' disabled' : ''}>${saving ? 'Saving…' : 'Accept and save'}</button>` : ''}<button type="button" class="tool" id="portfolio-csv" data-f="portfolio-csv">Download CSV</button></div>`}`);
+  if (p.problem) { put('body', `<p class="note" role="alert">${escapeHtml(p.problem)}</p>`); return; }
+  const company = (c) => `<a ${navLink({ trust: c.lei })}><span class="nm">${escapeHtml(displayName(c.lei, c.name))}</span>${c.ticker ? ` <span class="tk">${escapeHtml(c.ticker)}</span>` : ''}</a>`;
+  const first = p.turnover === null;
+  const bySector = new Map();
+  for (const h of p.holdings) { const s = bySector.get(h.sector) || { n: 0, value: 0 }; bySector.set(h.sector, { n: s.n + 1, value: s.value + h.value }); }
+  const share = (v) => `${((v / p.amount) * 100).toFixed(1)}%`;
+  const used = waiting ? rules : p.rules;
+  const line = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+  put('body', `<div id="portfolio">
+    <dl class="kf">${line('Portfolio', inPounds(p.amount))}${line('To buy', inPounds(p.bought))}${first ? '' : line('To sell', inPounds(p.sold)) + line('Turnover', `${(p.turnover * 100).toFixed(0)}%`)}${line('Estimated costs', inPounds(p.cost))}${line('Left in cash', inPounds(p.cash))}</dl>
+    ${p.holdings.length < used.holdings ? `<p class="note" role="alert">Only ${p.holdings.length} companies could be held, so the rest stays in cash.</p>` : ''}
+    ${first ? '' : `<h2 class="sec">Trades</h2>${p.trades.length ? `<table class="rt" id="trades"><thead><tr><th scope="col">Company</th><th scope="col" class="lfc">Trade</th><th scope="col">Shares</th><th scope="col">Value</th></tr></thead><tbody>${p.trades.map((t) => `<tr><td>${company(t)}<span class="why">${escapeHtml(t.why)}</span></td><td class="lfc">${t.side === 'buy' ? 'Buy' : 'Sell'}</td><td>${t.shares.toLocaleString('en-GB')}</td><td>${inPounds(t.value)}</td></tr>`).join('')}</tbody></table>` : '<p class="note">None needed.</p>'}`}
+    <h2 class="sec">${p.holdings.length} holdings</h2>
+    <table class="rt" id="holdings"><thead><tr><th scope="col">Company</th><th scope="col" class="lg lfc">Sector</th><th scope="col" class="lg">Score</th><th scope="col">Price</th><th scope="col">Shares</th><th scope="col">Value</th><th scope="col" class="lg">Weight</th></tr></thead>
+    <tbody>${p.holdings.map((h) => `<tr class="go" data-lei="${escapeHtml(h.lei)}"><td>${company(h)}<span class="why">${escapeHtml(h.why)}</span></td><td class="lg lfc">${escapeHtml(h.sector)}</td><td class="lg">${h.score}</td><td>${pencePrice(h.price_gbp)}</td><td>${h.shares.toLocaleString('en-GB')}</td><td>${inPounds(h.value)}</td><td class="lg">${share(h.value)}</td></tr>`).join('')}</tbody></table>
+    ${p.passed.length ? `<p class="note">Passed over because their sector was full: ${escapeHtml(p.passed.map((c) => `${displayName(c.lei, c.name)} (number ${c.place})`).join(', '))}.</p>` : ''}
+    <h2 class="sec">Sectors</h2>
+    <table id="sectors"><thead><tr><th scope="col">Sector</th><th scope="col">Holdings</th><th scope="col">Weight</th></tr></thead><tbody>${[...bySector].sort((a, b) => b[1].value - a[1].value).map(([s, v]) => `<tr><th scope="row">${escapeHtml(s)}</th><td>${v.n}</td><td>${share(v.value)}</td></tr>`).join('')}</tbody></table>
+    <p class="note">Up to ${used.holdings} companies in equal parts, at most ${used.perSector} from one sector. A holding stays while it is in the top ${used.keepTo} of the <a class="gl" ${navLink({ view: 'screener' })}>Screener</a>. Prices are the latest closes up to ${escapeHtml(shortDate(p.price_date))}, in pounds. Costs assume ${used.stampDuty * 100}% stamp duty on purchases and ${used.spread * 100}% a trade for the spread; broker fees aren't included, and some shares are free of stamp duty.</p>
+    <p class="note">This is a model that follows fixed rules, not advice. The app never places trades.</p></div>`);
+}
+
+function exportPortfolio() {
+  const p = shownPortfolio();
+  const trades = new Map(p.trades.map((t) => [t.lei, t]));
+  const held = new Set(p.holdings.map((h) => h.lei));
+  const row = (c, shares) => { const t = trades.get(c.lei); return [displayName(c.lei, c.name), c.ticker, c.lei, c.sector, c.place, c.score, c.price_gbp, shares, shares ? c.value : 0, t ? t.side : '', t ? t.shares : '', t ? t.value : '', c.why]; };
+  const csv = [['Company', 'Ticker', 'LEI', 'Sector', 'Place', 'Score', 'Price (GBP)', 'Shares held', 'Value (GBP)', 'Trade', 'Shares traded', 'Trade value (GBP)', 'Why'],
+    ...p.holdings.map((h) => row(h, h.shares)), ...p.trades.filter((t) => !held.has(t.lei)).map((t) => row(t, 0))];
+  downloadBlob(csv.map((l) => l.map((v) => toCsvField(v ?? '')).join(',')).join('\n'), 'text/csv;charset=utf-8', `portfolio-${p.price_date}.csv`);
+}
+
 // ---- Indices --------------------------------------------------------------------------------
 
 let allBetas = false;
@@ -2441,7 +2542,7 @@ async function updateFeedLink() {
 
 // ---- Clicks and keys -------------------------------------------------------------------------
 
-const RETRIES = { feed: () => loadFeed(), history: () => loadHistory(state.trust), factors: () => loadFactors({ force: true }), index: loadIndexChart };
+const RETRIES = { feed: () => loadFeed(), history: () => loadHistory(state.trust), factors: () => loadFactors({ force: true }), index: loadIndexChart, portfolio: () => loadPortfolio() };
 
 function onAppClick(e) {
   if (e.defaultPrevented) return;
@@ -2477,6 +2578,8 @@ function onAppClick(e) {
     return;
   }
   if (hit('#more-columns')) { localStorage.setItem(MORE_KEY, moreColumns() ? '0' : '1'); renderAll(); return; }
+  if (hit('#portfolio-csv')) { exportPortfolio(); return; }
+  if (hit('#portfolio-save')) { savePortfolio(); return; }
   if (hit('#screen-csv')) { exportScreen(); return; }
   if (hit('#all-betas')) { allBetas = !allBetas; renderAll(); return; }
   if (hit('#feed-more')) { shownCount += RENDER_STEP; renderAll(); return; }
@@ -2505,6 +2608,11 @@ function initControls() {
       pickedStatement = target.value;
       renderAll();
     }
+  });
+  main.addEventListener('submit', (e) => {
+    if (e.target.id !== 'amount-form') return;
+    e.preventDefault();
+    navigate(pageHref({ view: 'portfolio', amount: e.target.elements.amount.value }));
   });
   // Which statements are open, kept when the filing changes. `toggle` doesn't bubble.
   main.addEventListener('toggle', (e) => {

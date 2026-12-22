@@ -86,6 +86,11 @@ h2.sec { font-size: 16px; font-weight: 650; margin: 0 0 8px; }
 .menus.screen { margin: 12px 0 0; flex-wrap: wrap; }
 .menus.screen .more { margin: 0; }
 #screen td:nth-child(2) { white-space: normal; }
+.why { display: block; font-size: 13px; color: var(--muted); white-space: normal; }
+.amount { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.amount input { width: 130px; height: 36px; border: 1px solid var(--rule); border-radius: 4px; background: var(--panel); padding: 0 8px; }
+#portfolio .sec { margin-top: 34px; }
+#portfolio .kf { max-width: 420px; }
 .note { color: var(--muted); font-size: 13px; margin: 8px 0 0; max-width: 70ch; }
 .sect { margin-bottom: 44px; }
 .day { font-size: 15px; font-weight: 650; margin: 26px 0 0; padding-bottom: 9px; border-bottom: 1px solid var(--rule); }
@@ -791,9 +796,9 @@ details.st .scroll { margin-bottom: 22px; }
 @media (max-width: 760px) {
   .top { flex-wrap: wrap; height: auto; gap: 0 20px; padding: 6px 16px 0; position: static; }
   .brand { flex: 1; }
-  .top nav { order: 3; width: 100%; height: 44px; }
+  .top nav { order: 3; width: 100%; height: 44px; gap: 12px; justify-content: space-between; max-width: 400px; }
   .search-wrap { order: 4; flex: 0 0 100%; max-width: none; margin: 8px 0 10px; }
-  .find { font-size: 16px; }
+  .find, .amount input { font-size: 16px; }
   .wrap { display: block; }
   .rail, .lg, .wide, .pl .dt { display: none; }
   .slim { display: inline; }
@@ -852,7 +857,7 @@ details.st .scroll { margin-bottom: 22px; }
 
 /* Touch screens and phones: every control is at least 44px to tap (review 2026-12-21). */
 @media (max-width: 760px), (pointer: coarse) {
-  button, select, .find, .menu-item, .pop summary, .fold summary, .pop-menu label, .routine, .yoy, .rail a, .search-results a, .tabs a, .menus select, .pick select { min-height: 44px; }
+  button, select, .find, .amount input, .menu-item, .pop summary, .fold summary, .pop-menu label, .routine, .yoy, .rail a, .search-results a, .tabs a, .menus select, .pick select { min-height: 44px; }
   .pop summary, .fold summary, .rail a, .search-results a, .tabs a, .mini { align-content: center; }
   .rail a, .search-results a { align-items: center; }
   .seg button, h1 .star, .remove-company, .history-company, .overlay-close { min-width: 44px; min-height: 44px; }

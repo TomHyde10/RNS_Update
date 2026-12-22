@@ -739,6 +739,51 @@ describe('frontend (browser)', () => {
     }
   });
 
+  it('proposes a portfolio, saves it only when accepted, and shows it by quarter (ADR-052)', async () => {
+    const { rebalance, RULES } = require('../lib/portfolio');
+    const rows = Array.from({ length: 60 }, (_, i) => ({ lei: i ? `L${i}` : TESCO, name: i === 1 ? '=Bad <b>' : `Company ${i}`, ticker: `C${i}`, sector: `Sector ${i % 9}`, place: i + 1, score: 100 - i, ranks: {}, issues: [], price_gbp: 2 + i }));
+    const old = rebalance({ rows, amount: 40000 });
+    const base = { enabled: true, rules: RULES, next: '2027-04' };
+    const proposed = (amount) => ({ id: `id${amount || ''}`, quarter: '2027-Q1', price_date: '2027-01-04', ...rebalance({ rows: rows.map((r) => ({ ...r, place: 61 - r.place })), held: old.holdings, cash: old.cash, amount }) });
+    const saved = [{ quarter: '2026-Q4', price_date: '2026-12-21', rules: RULES, ...old }];
+    const sent = [];
+    const { p, context } = await storedPage({ '/api/portfolio': (req) => {
+      if (req.method() === 'POST') { sent.push(req.postDataJSON()); return { ...base, saved: [{ rules: RULES, ...proposed(90000) }, ...saved], due: false, proposal: null }; }
+      const amount = Number(new URL(req.url()).searchParams.get('amount')) || undefined;
+      return { ...base, saved, due: true, proposal: proposed(amount) };
+    } });
+    try {
+      await p.goto(BASE);
+      await p.click('.top nav a[data-view="portfolio"]');
+      await p.waitForSelector('#holdings');
+      assert.match(await p.textContent('#head p'), /new rebalance is ready. Nothing is saved until you accept/);
+      assert.equal(await p.locator('#holdings tbody tr').count(), 25);
+      assert.match(await p.textContent('#trades'), /=Bad <b> C1Fell to number 59Sell/);
+      await p.fill('#amount', '90000');
+      await p.keyboard.press('Enter');
+      await p.waitForFunction(() => /£90,000/.test(document.querySelector('#portfolio .kf')?.textContent));
+      assert.match(p.url(), /view=portfolio&amount=90000/);
+      const [download] = await Promise.all([p.waitForEvent('download'), p.click('#portfolio-csv')]);
+      const csv = require('node:fs').readFileSync(await download.path(), 'utf8').split('\n');
+      assert.equal(csv.length, 1 + 25 + 10); // and the ten sold
+      assert.ok(csv.some((l) => l.startsWith("'=Bad <b>,C1,L1,")), 'no spreadsheet formula');
+
+      p.once('dialog', (d) => d.dismiss());
+      await p.click('#portfolio-save');
+      assert.deepEqual(sent, [], 'not without a yes');
+      p.once('dialog', (d) => d.accept());
+      await p.click('#portfolio-save');
+      await p.waitForFunction(() => /Saved for quarter 1 of 2027. The next rebalance is ready after the first trading day of/.test(document.querySelector('#head p').textContent));
+      assert.deepEqual(sent, [{ id: 'id90000', amount: 90000 }]);
+      assert.equal(await p.locator('#portfolio-save, #amount').count(), 0);
+      await p.selectOption('[data-f="portfolio-quarter"]', { label: 'Saved, quarter 4 of 2026' });
+      assert.match(await p.textContent('#portfolio .kf'), /£40,000/);
+      assert.equal(await p.locator('#trades').count(), 0, 'the first one bought everything');
+    } finally {
+      await context.close();
+    }
+  });
+
   it('charts a measure month by month and shows the tables as they stood in a picked month (ADR-046)', async () => {
     const months = Array.from({ length: 40 }, (_, i) => {
       const month = new Date(Date.UTC(2023, 7 + i + 1, 0)).toISOString().slice(0, 10);

@@ -130,21 +130,24 @@ their statements, match.
 
 Built 22 December 2026 (ADR-051). The top 25 has been read against the accounts; phone and keyboard checked.
 
-**Done when** (**the live check of the page is still to do**)**:** the page and `get_factors` give the same top 25, it works on a phone and by keyboard, and all 25 have been
+**Done when** (**passed on live data 22 December 2026, 18:21 UTC**)**:** the page and `get_factors` give the same top 25, it works on a phone and by keyboard, and all 25 have been
 checked by reading their figures, not just by tests.
 
 ### Phase 4: Portfolio
 
-- [ ] **4.1 Builder.** `lib/portfolio.js`, a pure function: ranked companies + current holdings + rules -> new holdings and
+- [x] **4.1 Builder.** `lib/portfolio.js`, a pure function: ranked companies + current holdings + rules -> new holdings and
       trades. Tests: sector limit, the top-50 rule, too few eligible companies, a holding that becomes ineligible, ties.
-- [ ] **4.2 Store it.** One table of dated rebalances with holdings, prices, scores and rules. Past ones are never changed.
-- [ ] **4.3 Portfolio page.** Holdings with the reason for each, sector split, trades since last time, turnover and
+- [x] **4.2 Store it.** One table of dated rebalances with holdings, prices, scores and rules. Past ones are never changed.
+- [x] **4.3 Portfolio page.** Holdings with the reason for each, sector split, trades since last time, turnover and
       estimated cost. Enter an amount in pounds to get whole share numbers. CSV download.
-- [ ] **4.4 Quarterly run.** A proposal on the first trading day of January, April, July and October. It is saved only when
+- [x] **4.4 Quarterly run.** A proposal on the first trading day of January, April, July and October. It is saved only when
       the owner accepts it on the page.
-- [ ] **4.5 Claude.** A read-only `get_portfolio` tool.
+- [x] **4.5 Claude.** A read-only `get_portfolio` tool.
 
-**Done when:** the same inputs always give the same portfolio, every rule in section 3 holds on live data, and the first
+Built 22 December 2026 (ADR-052). The quarterly run needs no scheduled job: a proposal appears once a new quarter has a
+closing price.
+
+**Done when** (**the live check and the first saved portfolio are still to do**)**:** the same inputs always give the same portfolio, every rule in section 3 holds on live data, and the first
 portfolio is saved.
 
 ### Phase 5: Track record

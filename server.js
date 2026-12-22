@@ -44,6 +44,7 @@ const prices = require('./lib/prices');
 const factorsLib = require('./lib/factors');
 const factorHistory = require('./lib/factorHistory');
 const delistedStore = require('./lib/delistedStore');
+const portfolioStore = require('./lib/portfolioStore');
 const shareCounts = require('./lib/shareCount');
 const market = require('./lib/market');
 const { BUILDER_VERSION, isEsefUrl } = require('./lib/esef');
@@ -484,6 +485,41 @@ async function handleRequest(req, res) {
     if (lookupCache.size >= 500) lookupCache.clear(); // bound memory; repeats are rare
     lookupCache.set(key, { at: Date.now(), result });
     sendJson(req, res, 200, result);
+    return;
+  }
+
+  // ADR-052: the saved portfolio and any rebalance waiting. ?amount= sizes the proposal.
+  if (parsed.pathname === '/api/portfolio' && req.method === 'GET') {
+    const asked = parsed.searchParams.get('amount');
+    const amount = asked ? mcpServer.portfolioAmount(asked) : undefined;
+    if (amount === null) { sendJson(req, res, 400, { error: 'Enter an amount from £1,000 to £1,000,000,000.' }); return; }
+    try {
+      sendJson(req, res, 200, await mcpServer.portfolioNow(amount));
+    } catch (err) {
+      console.error('Portfolio failed:', err.message || err);
+      sendJson(req, res, 503, { error: "The portfolio couldn't be worked out just now." });
+    }
+    return;
+  }
+  // { id, amount }: accepts the proposal with that id. Saved once a quarter and never changed.
+  if (parsed.pathname === '/api/portfolio' && req.method === 'POST') {
+    readJsonBody(req, res, async (body) => {
+      if (!portfolioStore.enabled) { sendJson(req, res, 503, { error: 'Saving a portfolio needs the database (DATABASE_URL).' }); return; }
+      const amount = body.amount === undefined ? undefined : mcpServer.portfolioAmount(body.amount);
+      if (amount === null || typeof body.id !== 'string') { sendJson(req, res, 400, { error: 'Send the id and amount of the proposal.' }); return; }
+      try {
+        const { proposal, rules } = await mcpServer.portfolioNow(amount);
+        if (!proposal) { sendJson(req, res, 409, { error: 'This quarter already has a portfolio.' }); return; }
+        if (proposal.problem) { sendJson(req, res, 400, { error: proposal.problem }); return; }
+        if (proposal.id !== body.id) { sendJson(req, res, 409, { error: 'Prices or ranks have changed since you opened this. Check the new version, then save it.' }); return; }
+        const { id, quarter, price_date, ...result } = proposal;
+        if (!await portfolioStore.save({ quarter, price_date, rules, result })) { sendJson(req, res, 409, { error: 'This quarter already has a portfolio.' }); return; }
+        sendJson(req, res, 200, await mcpServer.portfolioNow());
+      } catch (err) {
+        console.error('Saving the portfolio failed:', err.message || err);
+        sendJson(req, res, 502, { error: "Couldn't save the portfolio." });
+      }
+    });
     return;
   }
 
