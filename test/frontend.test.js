@@ -714,51 +714,77 @@ describe('frontend (browser)', () => {
     }
   });
 
-  it('proposes a portfolio, saves it only when accepted, and shows it by quarter (ADR-052)', async () => {
-    const { rebalance, RULES } = require('../lib/portfolio');
-    const rows = Array.from({ length: 60 }, (_, i) => ({ lei: i ? `L${i}` : TESCO, name: i === 1 ? '=Bad <b>' : `Company ${i}`, ticker: `C${i}`, sector: `Sector ${i % 9}`, place: i + 1, score: 100 - i, ranks: {}, issues: [], price_gbp: 2 + i }));
+  it('proposes a portfolio, saves it once every new company is checked, and shows it by month (ADR-052, ADR-058)', async () => {
+    const { rebalance, monthly, RULES, MONTHLY } = require('../lib/portfolio');
+    const rows = Array.from({ length: 60 }, (_, i) => ({ lei: i ? `L${i}` : TESCO, name: i === 1 ? '=Bad <b>' : `Company ${i}`, ticker: `C${i}`, sector: `Sector ${i % 9}`, place: i + 1, score: Math.round(100 - i * 1.7), ranks: {}, issues: [], price_gbp: 2 + i, market_value_gbp: 1e9 }));
     const old = rebalance({ rows, amount: 40000 });
-    const base = { enabled: true, rules: RULES, next: '2027-04' };
-    const proposed = (amount) => ({ id: `id${amount || ''}`, quarter: '2027-Q1', price_date: '2027-01-04', ...rebalance({ rows: rows.map((r) => ({ ...r, place: 61 - r.place })), held: old.holdings, cash: old.cash, amount }) });
+    const base = { enabled: true, rules: MONTHLY, next: '2027-02', old_rules: null, rejected: [] };
+    // Company 1 falls to a score of 40, and Companies 40 and 41 come in at the top.
+    const later = rows.map((r) => ({ ...r, ...({ L1: { place: 45, score: 40 }, L40: { place: 0.1, score: 100 }, L41: { place: 0.2, score: 99 } })[r.lei] }));
+    const decided = {};
+    const answer = (amount) => {
+      const rejected = Object.entries(decided).filter(([, d]) => d.verdict === 'reject').map(([lei, d]) => ({ lei, name: lei, reason: d.reason }));
+      const p = monthly({ rows: later, held: old.holdings.map((h) => ({ ...h, since: '2026-12-21' })), cash: old.cash, amount, today: '2027-01-04', rejected: new Set(rejected.map((r) => r.lei)) });
+      const checks = Object.fromEntries(p.new_companies.map((lei) => [lei, { flags: lei === 'L40' ? [{ text: 'Takeover: “Offer <for>”, 2026-12-01', url: 'https://data.fca.org.uk/artefacts/NSM/RNS/x.html' }] : [], best: [['cash_yield', 97]], worst: ['accrual_ratio', 3], verdict: null, reason: '', ...decided[lei] }]));
+      return { ...base, saved, track, due: true, rejected, proposal: { id: `id${amount || ''}${rejected.length}`, quarter: '2027-01', price_date: '2027-01-04', ...p, checks } };
+    };
     const saved = [{ quarter: '2026-Q4', price_date: '2026-12-21', rules: RULES, ...old }];
     const track = { from: '2026-12-21', to: '2027-01-04', value: 41000, gain: 1000, costs: 300, added: 0, dividends: 123.4, return: 0.026, index_return: -0.01, dates: ['2026-12-21', '2026-12-22', '2027-01-04'], levels: [100, 99.3, 102.6], index: [100, 100.5, 99],
       holdings: [{ lei: 'L1', name: '=Bad <b>', ticker: 'C1', sector: 'Sector 1', gain: 1500, held: false }, { lei: 'L2', name: 'Company 2', ticker: 'C2', sector: 'Sector 2', gain: -199.5, held: true }], sectors: [{ sector: 'Sector 1', gain: 1500 }, { sector: 'Sector 2', gain: -200.4 }] };
     const sent = [];
-    const { p, context } = await storedPage({ '/api/portfolio': (req) => {
-      if (req.method() === 'POST') { sent.push(req.postDataJSON()); return { ...base, saved: [{ rules: RULES, ...proposed(90000) }, ...saved], track, due: false, proposal: null }; }
-      const amount = Number(new URL(req.url()).searchParams.get('amount')) || undefined;
-      return { ...base, saved, track, due: true, proposal: proposed(amount) };
-    } });
+    const { p, context } = await storedPage({
+      '/api/portfolio': (req) => {
+        if (req.method() === 'POST') { sent.push(req.postDataJSON()); const { proposal } = answer(90000); return { ...base, saved: [{ rules: MONTHLY, ...proposal }, ...saved], track, old_rules: { value: 40500, return: 0.0125, costs: 400 }, due: false, proposal: null }; }
+        return answer(Number(new URL(req.url()).searchParams.get('amount')) || undefined);
+      },
+      '/api/portfolio/check': (req) => { const b = req.postDataJSON(); if (b.verdict) decided[b.lei] = { verdict: b.verdict, reason: b.reason }; else delete decided[b.lei]; return answer(b.amount); },
+    });
     try {
       await p.goto(BASE);
       await p.click('.top nav a[data-view="portfolio"]');
       await p.waitForSelector('#holdings');
-      assert.match(await p.textContent('#head p'), /new rebalance is ready. Nothing is saved until you accept/);
-      assert.equal(await p.locator('#holdings tbody tr').count(), 25);
-      assert.match(await p.textContent('#trades'), /=Bad <b> C1Fell to number 59Sell/);
+      assert.match(await p.textContent('#head'), /new rebalance is ready. Nothing is saved until you accept.*once every new company is checked. 2 to go/s);
+      assert.match(await p.textContent('#trades'), /=Bad <b> C1Score 40, below 50Sell/);
+      assert.match(await p.textContent('#sectors'), /Market.*11\.\d%/);
       await p.fill('#amount', '90000');
       await p.keyboard.press('Enter');
       await p.waitForFunction(() => /£90,000/.test(document.querySelector('#portfolio .kf')?.textContent));
       assert.match(p.url(), /view=portfolio&amount=90000/);
       const [download] = await Promise.all([p.waitForEvent('download'), p.click('#portfolio-csv')]);
       const csv = require('node:fs').readFileSync(await download.path(), 'utf8').split('\n');
-      assert.equal(csv.length, 1 + 25 + 10); // and the ten sold
       assert.ok(csv.some((l) => l.startsWith("'=Bad <b>,C1,L1,")), 'no spreadsheet formula');
+
+      // The checks: a reason typed for one company stays while another is decided.
+      const item = (lei) => p.locator('#checks > li').filter({ has: p.locator(`[data-lei="${lei}"]`) });
+      assert.match(await item('L40').textContent(), /Takeover: “Offer <for>”.*Lifted by Cash from operations to price \(97\)\. Held back by Profit not yet received as cash, to total assets \(3\)\./s);
+      assert.match(await item('L41').textContent(), /Nothing found by the automatic checks/);
+      assert.ok(await p.isDisabled('#portfolio-save'));
+      await item('L40').locator('[data-check="reject"]').click();
+      assert.match(await p.textContent('body'), /Say why you are rejecting it/);
+      await p.fill('[data-reason="L40"]', 'Bid <at> 250p');
+      await item('L41').locator('[data-check="pass"]').click();
+      await p.waitForFunction(() => /1 to go/.test(document.querySelector('#head').textContent));
+      assert.equal(await p.inputValue('[data-reason="L40"]'), 'Bid <at> 250p');
+      await item('L40').locator('[data-check="reject"]').click();
+      await p.waitForSelector('#rejected');
+      assert.match(await p.textContent('#rejected'), /Bid <at> 250p/);
+      assert.equal(await p.isDisabled('#portfolio-save'), false);
 
       p.once('dialog', (d) => d.dismiss());
       await p.click('#portfolio-save');
       assert.deepEqual(sent, [], 'not without a yes');
       p.once('dialog', (d) => d.accept());
       await p.click('#portfolio-save');
-      await p.waitForFunction(() => /Saved for quarter 1 of 2027. The next rebalance is ready after the first trading day of/.test(document.querySelector('#head p').textContent));
-      assert.deepEqual(sent, [{ id: 'id90000', amount: 90000 }]);
+      await p.waitForFunction(() => /Saved for January 2027. The next rebalance is ready after the first trading day of/.test(document.querySelector('#head p').textContent));
+      assert.deepEqual(sent, [{ id: 'id900001', amount: 90000 }]);
       const record = await p.textContent('#record');
-      for (const part of ['£41,000', '+£1,000', '+2.6%', '−1.0%', '£300', '£123']) assert.ok(record.includes(part), part);
+      for (const part of ['£41,000', '+£1,000', '+2.6%', '−1.0%', '£300', '£123', 'Return under the old rules+1.3%']) assert.ok(record.includes(part), part);
       assert.match(await p.textContent('#chart .leg'), /Portfolio \+3%.*FTSE All-Share fund −1%/s);
       assert.deepEqual(await p.locator('#holding-gains tbody tr').allTextContents(), ['=Bad <b> C1Sold+£1,500', 'Company 2 C2−£200']);
-      assert.equal(await p.locator('#portfolio-save, #amount').count(), 0);
+      assert.equal(await p.locator('#portfolio-save, #amount, #checks').count(), 0);
       await p.selectOption('[data-f="portfolio-quarter"]', { label: 'Saved, quarter 4 of 2026' });
       assert.match(await p.textContent('#portfolio .kf'), /£40,000/);
+      assert.match(await p.textContent('#portfolio'), /Up to 25 companies in equal parts/, 'the rules it was saved under');
       assert.equal(await p.locator('#trades, #record').count(), 0, 'the first one bought everything, and the record is with the latest');
     } finally {
       await context.close();

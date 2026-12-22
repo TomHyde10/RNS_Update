@@ -40,6 +40,7 @@ const factorsLib = require('./lib/factors');
 const factorHistory = require('./lib/factorHistory');
 const delistedStore = require('./lib/delistedStore');
 const portfolioStore = require('./lib/portfolioStore');
+const portfolioChecks = require('./lib/portfolioChecks');
 const shareCounts = require('./lib/shareCount');
 const directorDeals = require('./lib/directorDeals');
 const market = require('./lib/market');
@@ -457,7 +458,7 @@ async function handleRequest(req, res) {
     }
     return;
   }
-  // { id, amount }: accepts the proposal with that id. Saved once a quarter and never changed.
+  // { id, amount }: accepts the proposal with that id. Saved once a month and never changed.
   if (parsed.pathname === '/api/portfolio' && req.method === 'POST') {
     readJsonBody(req, res, async (body) => {
       if (!portfolioStore.enabled) { sendJson(req, res, 503, { error: 'Saving a portfolio needs the database (DATABASE_URL).' }); return; }
@@ -465,15 +466,40 @@ async function handleRequest(req, res) {
       if (amount === null || typeof body.id !== 'string') { sendJson(req, res, 400, { error: 'Send the id and amount of the proposal.' }); return; }
       try {
         const { proposal, rules } = await mcpServer.portfolioNow(amount);
-        if (!proposal) { sendJson(req, res, 409, { error: 'This quarter already has a portfolio.' }); return; }
+        if (!proposal) { sendJson(req, res, 409, { error: 'This month already has a portfolio.' }); return; }
         if (proposal.problem) { sendJson(req, res, 400, { error: proposal.problem }); return; }
         if (proposal.id !== body.id) { sendJson(req, res, 409, { error: 'Prices or ranks have changed since you opened this. Check the new version, then save it.' }); return; }
+        const left = proposal.new_companies.filter((lei) => proposal.checks[lei].verdict !== 'pass').length;
+        if (left) { sendJson(req, res, 409, { error: `${left} new ${left === 1 ? 'company is' : 'companies are'} still to be checked.` }); return; }
         const { id, quarter, price_date, ...result } = proposal;
-        if (!await portfolioStore.save({ quarter, price_date, rules, result })) { sendJson(req, res, 409, { error: 'This quarter already has a portfolio.' }); return; }
+        const old = await mcpServer.oldRulesNow(); // before this one is saved, at the same prices
+        if (!await portfolioStore.save({ quarter, price_date, rules, result })) { sendJson(req, res, 409, { error: 'This month already has a portfolio.' }); return; }
+        // Only a comparison: if it fails, the next one accepted this quarter saves it.
+        if (old) await portfolioStore.save(old).catch((err) => console.error('Saving the old rules’ portfolio failed:', err.message || err));
         sendJson(req, res, 200, await mcpServer.portfolioNow());
       } catch (err) {
         console.error('Saving the portfolio failed:', err.message || err);
         sendJson(req, res, 502, { error: "Couldn't save the portfolio." });
+      }
+    });
+    return;
+  }
+  // { lei, verdict: 'pass' | 'reject' | null, reason, amount }: the owner's decision on a new company (ADR-058). Null takes it back.
+  if (parsed.pathname === '/api/portfolio/check' && req.method === 'POST') {
+    readJsonBody(req, res, async (body) => {
+      if (!portfolioStore.enabled) { sendJson(req, res, 503, { error: 'Checking a purchase needs the database (DATABASE_URL).' }); return; }
+      const amount = body.amount === undefined ? undefined : mcpServer.portfolioAmount(body.amount);
+      const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : '';
+      if (amount === null || ![null, 'pass', 'reject'].includes(body.verdict)) { sendJson(req, res, 400, { error: 'Pass or reject the company.' }); return; }
+      if (body.verdict === 'reject' && !reason) { sendJson(req, res, 400, { error: 'Say why you are rejecting it.' }); return; }
+      try {
+        const { proposal, rejected } = await mcpServer.portfolioNow(amount);
+        if (!proposal || ![...(proposal.new_companies || []), ...rejected.map((r) => r.lei)].includes(body.lei)) { sendJson(req, res, 409, { error: 'That company is no longer in the proposal.' }); return; }
+        await portfolioChecks.decide({ month: proposal.quarter, lei: body.lei, verdict: body.verdict, reason });
+        sendJson(req, res, 200, await mcpServer.portfolioNow(amount));
+      } catch (err) {
+        console.error('Saving a check failed:', err.message || err);
+        sendJson(req, res, 502, { error: "Couldn't save the check." });
       }
     });
     return;

@@ -56,8 +56,8 @@ Defaults, so work doesn't stop to ask. The owner can change any of them here.
 | Factors | Growth, value, momentum, accruals: 25% each, ranked against every company (ADR-057) |
 | Value | Earnings, cash flow, dividends, book value and EBITDA (ADR-057) |
 | Loss-making companies | Stay in the ranking; a loss ranks low on returns and earnings yield |
-| Portfolio | Long only, 25 holdings, equal weight, at most 6 from one sector |
-| Rebalance | Quarterly. A holding stays until it falls out of the top 50, to limit trading |
+| Portfolio | Long only, bought at 90 or more, up to 40 holdings, 5% at most, sized by score and time held, sectors within 10 points of the market (ADR-058) |
+| Rebalance | Monthly. A holding stays until it scores below 50 |
 | Costs | 0.5% stamp duty on purchases, plus 0.25% per trade for the spread |
 | Trading | The app lists trades. It never places them |
 
@@ -232,13 +232,15 @@ changing forecasts. That is weaker, and the page must not call it estimate revis
 
 ### Stage 9: Portfolio by the SmartGARP rules
 
-- [ ] **9.1** Buy from the top tenth, sell below 50, check monthly. About 25 to 40 holdings.
-- [ ] **9.2** Size by score and how long it has lasted: start near 2%, 5% at most. Sectors within 10 points of the market's.
-- [ ] **9.3** A check on every purchase before it can be accepted: what drives the score, one-off profits, takeover bids, late
+- [x] **9.1** Buy from the top tenth, sell below 50, check monthly. About 25 to 40 holdings.
+- [x] **9.2** Size by score and how long it has lasted: start near 2%, 5% at most. Sectors within 10 points of the market's.
+- [x] **9.3** A check on every purchase before it can be accepted: what drives the score, one-off profits, takeover bids, late
       accounts, odd prices. The owner passes or rejects it, and the reason is kept.
-- [ ] **9.4** The current portfolio stays as a second record, so the new rules can be judged against the old ones.
+- [x] **9.4** The current portfolio stays as a second record, so the new rules can be judged against the old ones.
 
 **Done when:** every rule holds on live data and the trades from old to new, with their cost, were shown before accepting.
+
+**Built 22 December 2026 (ADR-058).** The first proposal by these rules appears after the first trading day of January 2027.
 
 ### Stage 10: Test it, then the top-down scores
 

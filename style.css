@@ -90,6 +90,15 @@ h2.sec { font-size: 16px; font-weight: 650; margin: 0 0 8px; }
 .amount input { width: 130px; height: 36px; border: 1px solid var(--rule); border-radius: 4px; background: var(--panel); padding: 0 8px; }
 #portfolio .sec { margin-top: 34px; }
 #portfolio .kf { max-width: 420px; }
+#checks, #rejected, .flags { list-style: none; margin: 0; padding: 0; }
+#checks { max-width: 800px; margin-bottom: 30px; }
+#checks > li, #rejected > li { padding: 14px 0; border-bottom: 1px solid var(--rule); }
+#checks h3 { margin: 0 0 4px; font-size: 16px; font-weight: 550; }
+#checks p { margin: 4px 0; }
+.flags li { padding: 2px 0; color: var(--claret); }
+.verdict { display: flex; gap: 14px; align-items: center; margin-top: 8px; }
+.verdict input { flex: 1; min-width: 0; height: 36px; border: 1px solid var(--rule); border-radius: 4px; background: var(--panel); padding: 0 8px; }
+#checks .nm { display: inline; max-width: none; }
 .note { color: var(--muted); font-size: 13px; margin: 8px 0 0; max-width: 70ch; }
 .sect { margin-bottom: 44px; }
 .day { font-size: 15px; font-weight: 650; margin: 26px 0 0; padding-bottom: 9px; border-bottom: 1px solid var(--rule); }
@@ -797,7 +806,7 @@ details.st .scroll { margin-bottom: 22px; }
   .brand { flex: 1; }
   .top nav { order: 3; width: 100%; height: 44px; gap: 12px; justify-content: space-between; max-width: 400px; }
   .search-wrap { order: 4; flex: 0 0 100%; max-width: none; margin: 8px 0 10px; }
-  .find, .amount input { font-size: 16px; }
+  .find, .amount input, .verdict input { font-size: 16px; }
   .wrap { display: block; }
   .rail, .lg, .wide, .pl .dt { display: none; }
   .slim { display: inline; }
@@ -859,7 +868,7 @@ details.st .scroll { margin-bottom: 22px; }
 
 /* Touch screens and phones: every control is at least 44px to tap (review 2026-12-21). */
 @media (max-width: 760px), (pointer: coarse) {
-  button, select, .find, .amount input, .menu-item, .pop summary, .fold summary, .pop-menu label, .routine, .yoy, .rail a, .search-results a, .tabs a, .menus select, .pick select { min-height: 44px; }
+  button, select, .find, .amount input, .verdict input, .menu-item, .pop summary, .fold summary, .pop-menu label, .routine, .yoy, .rail a, .search-results a, .tabs a, .menus select, .pick select { min-height: 44px; }
   .pop summary, .fold summary, .rail a, .search-results a, .tabs a, .mini { align-content: center; }
   .rail a, .search-results a { align-items: center; }
   .seg button, h1 .star, .remove-company, .history-company, .overlay-close { min-width: 44px; min-height: 44px; }

@@ -2,12 +2,12 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL; // before anything loads lib/db
-const { RULES, rebalance, quarterOf, nextQuarter, track, ineligible, dividendsOn } = require('../lib/portfolio');
+const { RULES, MONTHLY, monthly, nextMonth, rebalance, quarterOf, nextQuarter, track, ineligible, dividendsOn } = require('../lib/portfolio');
 
 const SECTORS = ['Energy', 'Materials', 'Industrials', 'Utilities', 'Real Estate', 'Health Care', 'Financials', 'Consumer Staples', 'Information Technology', 'Communication Services'];
 const lei = (n) => `L${String(n).padStart(3, '0')}`;
 // n companies, place 1 to n, spread over the sectors.
-const market = (n = 80, over = {}) => Array.from({ length: n }, (_, i) => ({ lei: lei(i + 1), name: `Company ${i + 1}`, ticker: `C${i + 1}`, kind: 'company', sector: SECTORS[i % 10], place: i + 1, score: 100 - i, ranks: {}, issues: [], price_gbp: 1 + (i % 7), as_of: { price: '2026-12-21' }, ...over[i + 1] }));
+const market = (n = 80, over = {}) => Array.from({ length: n }, (_, i) => ({ lei: lei(i + 1), name: `Company ${i + 1}`, ticker: `C${i + 1}`, kind: 'company', sector: SECTORS[i % 10], place: i + 1, score: 100 - i, ranks: {}, issues: [], price_gbp: 1 + (i % 7), market_value_gbp: 1e9, as_of: { price: '2026-12-21' }, ...over[i + 1] }));
 const leis = (p) => p.holdings.map((h) => h.lei);
 const why = (p, n) => p.trades.find((t) => t.lei === lei(n)).why;
 const held = (...ns) => ns.map((n) => ({ lei: lei(n), name: `Company ${n}`, ticker: `C${n}`, sector: SECTORS[(n - 1) % 10], shares: 1000, price_gbp: 1 + ((n - 1) % 7) }));
@@ -116,6 +116,76 @@ describe('lib/portfolio.js', () => {
   });
 });
 
+describe('lib/portfolio.js monthly (ADR-058)', () => {
+  // 200 companies: the top tenth is 1 to 20, and 50 is number 100. Ten sectors of a tenth each, so 0% to 20% of the portfolio.
+  const scored = (over = {}) => market(200, over).map((r) => ({ ...r, score: r.score === null ? null : over[r.place]?.score ?? Math.round((1 - (r.place - 1) / 199) * 100) }));
+  const own = (ns, since = '2026-12-21') => held(...ns).map((h) => ({ ...h, since, shares: Math.floor(4000 / h.price_gbp) }));
+  const part = (p, l) => { const h = p.holdings.find((x) => x.lei === l); return h ? h.value / p.amount : 0; };
+  const sector = (p, s) => p.sectors.find((x) => x.sector === s).weight;
+  const today = '2027-01-04';
+
+  it('buys the top tenth, keeps what scores 50, sells below, and says so', () => {
+    const p = monthly({ rows: scored(), held: own([5, 60, 100, 110]), today });
+    assert.ok(leis(p).includes(lei(100)) && !leis(p).includes(lei(110)));
+    assert.equal(why(p, 110), 'Score 45, below 50');
+    assert.deepEqual(p.new_companies, range(1, 21).filter((n) => n !== 5).map(lei), '21 rounds to a score of 90');
+    assert.equal(p.holdings.find((h) => h.lei === lei(1)).since, today);
+    assert.equal(p.holdings.find((h) => h.lei === lei(60)).since, '2026-12-21');
+    assert.ok(Math.abs(p.sold - p.bought - p.cost - p.cash) < 0.05 && p.cash >= 0, 'the money adds up');
+  });
+  it('sizes by score and by how long it has been held, never above 5%', () => {
+    const p = monthly({ rows: scored(), held: [...own(range(1, 30), '2025-01-10'), ...own(range(31, 38))], today, amount: 1e6 });
+    assert.ok(Math.abs(part(p, lei(2)) / part(p, lei(38)) - 2 * (0.99 / 0.81) / (13 / 12)) < 0.03, 'double after a year, times the scores');
+    assert.ok(monthly({ rows: scored(), today }).holdings.every((h) => h.value <= 5000));
+    const few = monthly({ rows: scored().filter((r) => r.place <= 8), today });
+    assert.ok(few.cash > 59000, 'eight at 5% each: the rest is cash');
+  });
+  it('keeps each sector within 10 points of the market, above and below', () => {
+    // Energy is 40% of the market and has nothing in the top tenth; Materials is small and fills it.
+    const rows = scored().map((r) => ({ ...r, sector: r.place <= 15 ? 'Materials' : r.place % 3 ? 'Industrials' : r.place > 40 ? 'Energy' : 'Industrials', market_value_gbp: 1e9 }));
+    const p = monthly({ rows, today });
+    for (const s of p.sectors) assert.ok(s.weight <= s.market + 0.1005 && s.weight >= s.market - 0.1005, `${s.sector} ${s.weight} ${s.market}`);
+    assert.ok(sector(p, 'Energy') > 0.1);
+    assert.match(p.holdings.find((h) => h.sector === 'Energy').why, /^New: score 79, the best left in Energy, to stay within 10 points/);
+    assert.deepEqual(p.passed.map((c) => c.sector), Array(7).fill('Materials'), 'eight at 2% fill 17.5%');
+  });
+  it('leaves holdings alone that are within half a point of their size, and holds 40 at most', () => {
+    const first = monthly({ rows: scored(), held: own(range(1, 40)), today });
+    assert.equal(first.holdings.length, 40);
+    const again = monthly({ rows: scored({ 7: { score: 99 } }), held: first.holdings, cash: first.cash, today: '2027-02-01' });
+    assert.deepEqual([again.trades, again.cost, again.cash], [[], 0, first.cash]);
+    const full = monthly({ rows: scored(), held: own(range(11, 60)), today });
+    assert.equal(full.holdings.length, 40);
+    assert.deepEqual([full.new_companies, full.passed.length, full.passed[0].full], [[], 10, true]);
+    // One leaves and one comes in: only those two trade.
+    const swap = monthly({ rows: scored({ 40: { score: 20 } }), held: first.holdings.filter((h) => h.lei !== lei(3)), cash: first.cash + first.holdings.find((h) => h.lei === lei(3)).value, today: '2027-02-01' });
+    assert.deepEqual(swap.trades.map((t) => [t.side, t.lei]), [['sell', lei(40)], ['buy', lei(3)]]);
+  });
+  it('takes the next company in place of one the owner rejected, and says when there is too little money', () => {
+    const p = monthly({ rows: scored(), today, rejected: new Set([lei(1)]) });
+    assert.ok(!leis(p).includes(lei(1)) && leis(p).includes(lei(2)));
+    assert.match(monthly({ rows: scored(), today, amount: 100 }).problem, /Enter at least £/);
+    assert.deepEqual(monthly({ rows: scored().reverse(), held: own(range(20, 44)).reverse(), today }), monthly({ rows: scored(), held: own(range(20, 44)), today }), 'whatever the order');
+  });
+  it('knows its months', () => assert.deepEqual(['2026-12-21', '2027-01-04'].map(nextMonth), ['2027-01', '2027-02']));
+});
+
+describe('lib/portfolioChecks.js', () => {
+  const { flagsOf, driversOf } = require('../lib/portfolioChecks');
+  const row = (metrics = {}, statement = '2026-09-30') => ({ metrics, as_of: { statement }, metric_ranks: { a: 90, b: 95, c: 10, d: 50 } });
+  const texts = (r, x = {}) => flagsOf(r, { today: '2027-01-04', ...x }).map((f) => f.text.split(':')[0]);
+  it('points out takeovers, one-off profits, late accounts and odd prices, and nothing else', () => {
+    assert.deepEqual(texts(row({ eps_growth: 0.2, earnings_yield: 0.05, market_value: 1000, enterprise_value: 1200, ev_ebit: 12 })), []);
+    assert.deepEqual(texts(row({ earnings_yield: 0.2, market_value: 1000, enterprise_value: 1200, ev_ebit: 12 })), ['One-off profit']);
+    assert.deepEqual(texts(row({ eps_growth: 1.5 }, '2026-02-28')), ['One-off profit', 'Old accounts']);
+    const filings = [{ item: { type: 'Trading Statement' } }, { item: { type: 'Rule 2.9 Announcement', headline: 'Rule 2.9', publication_date: '2026-12-01T07:00:00Z', download_link: 'NSM/RNS/x.html' } }];
+    assert.deepEqual(flagsOf(row(), { today: '2027-01-04', filings }), [{ text: 'Takeover: “Rule 2.9”, 1 December 2026', url: 'https://data.fca.org.uk/artefacts/NSM/RNS/x.html' }]);
+    const series = { dates: ['2026-08-01', '2026-08-03', '2026-12-01', '2026-12-02', '2026-12-03'], closes: [1, 9, 10, 5, 6.5] };
+    assert.deepEqual(flagsOf(row(), { today: '2027-01-04', series, splits: [{ date: '2026-12-02', ratio: 2 }] }).map((f) => f.text), ['Odd price: it rose 30% in a day, 3 December 2026'], 'not a split, nor long ago');
+  });
+  it('names what lifts and holds back the score', () => assert.deepEqual(driversOf(row()), { best: [['b', 95], ['a', 90], ['d', 50]], worst: ['c', 10] }));
+});
+
 describe('the saved portfolio (needs TEST_DATABASE_URL)', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, () => {
   const PORT = 48193;
   let rows;
@@ -148,34 +218,29 @@ describe('the saved portfolio (needs TEST_DATABASE_URL)', { skip: !process.env.T
   });
   after(async () => {
     await new Promise((r) => httpServer.close(r));
-    await pool.query('DELETE FROM portfolio_rebalances');
+    await pool.query('DELETE FROM portfolio_rebalances; DELETE FROM portfolio_checks');
     await pool.query('DELETE FROM price_closes WHERE code = ANY($1)', [codes]);
     await pool.query("DELETE FROM price_splits WHERE code IN ('C1', 'C1.LSE')");
     await pool.end();
   });
 
-  it('saves exactly what was shown, once a quarter, and proposes again in the next', async () => {
-    const first = await get('?amount=50000');
-    assert.deepEqual([first.due, first.saved, first.proposal.quarter, first.proposal.amount, first.next], [true, [], '2026-Q4', 50000, '2027-01']);
-    assert.equal((await post({ id: first.proposal.id })).status, 409, 'the id is for another amount');
-    assert.equal((await post({ id: first.proposal.id, amount: 5 })).status, 400);
-    assert.equal((await fetch(`http://localhost:${PORT}/api/portfolio?amount=x`)).status, 400);
-    rows = market(80, { 1: { price_gbp: 1.01 } });
-    await mcp.refreshFactors();
-    assert.match((await post({ id: first.proposal.id, amount: 50000 })).data.error, /changed since/);
-    const { id } = (await get('?amount=50000')).proposal;
-    rows[2].ranks = { growth: 71 }; // a rank that isn't shown moves
-    await mcp.refreshFactors();
-    const both = await Promise.all([post({ id, amount: 50000 }), post({ id, amount: 50000 })]);
-    assert.deepEqual(both.map((r) => r.status).sort(), [200, 409], 'two at once save one');
-    const now = await get();
-    assert.deepEqual([now.due, now.proposal, now.saved.length, now.saved[0].quarter, now.saved[0].holdings.length], [false, null, 1, '2026-Q4', 25]);
-    assert.deepEqual(now.saved[0].rules, RULES);
+  const check = async (body) => { const r = await fetch(`http://localhost:${PORT}/api/portfolio/check`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, data: await r.json() }; };
+  const on = (day, over = {}, n = 80) => market(n, over).map((r) => ({ ...r, as_of: { price: day, statement: '2026-09-30' } }));
 
-    assert.deepEqual([now.track.from, now.track.gain], ['2026-12-21', -now.saved[0].cost]);
+  it('goes on from the old rules’ portfolio: checks, saves exactly what was shown once a month, and keeps the old rules beside it', async () => {
+    const store = require('../lib/portfolioStore');
+    await require('../lib/portfolioChecks').decisions(); // makes the table
+    await pool.query('DELETE FROM portfolio_checks');
+    // Saved under the old rules, like the owner's first: numbers 1 to 25.
+    const first = rebalance({ rows: market(), amount: 50000 });
+    await store.save({ quarter: '2026-Q4', price_date: '2026-12-21', rules: RULES, result: first });
+    const before = await get();
+    assert.deepEqual([before.due, before.proposal, before.saved.length, before.old_rules, before.next, before.track.gain], [false, null, 1, null, '2027-01', -first.cost]);
+
     // The next day: Company 2 up 10% (stored in pence), Company 3 quoted in dollars, the index up 1%.
-    const day = (code, date, close, currency = 'GBX') => ({ code, date, close, volume: 1, currency });
-    const [two, three] = [2, 3].map((n) => now.saved[0].holdings.find((h) => h.lei === lei(n)));
+    const day = (c, date, close, currency = 'GBX') => ({ code: c, date, close, volume: 1, currency });
+    const three = first.holdings.find((h) => h.lei === lei(3));
+    const two = first.holdings.find((h) => h.lei === lei(2));
     await require('../lib/priceStore').saveCloses([
       day(code(2), '2026-12-21', 200), day(code(2), '2026-12-22', 220), day(code(3), '2026-12-22', 5, 'USD'),
       day('GBPUSD.FOREX', '2026-12-22', 1.25, ''), day('FTAL.INDX', '2026-12-21', 4000, ''), day('FTAL.INDX', '2026-12-22', 4040, '')]);
@@ -186,15 +251,57 @@ describe('the saved portfolio (needs TEST_DATABASE_URL)', { skip: !process.env.T
     await mcp.refreshFactors();
     assert.deepEqual((await mcp.digestHoldings()).filter((h) => h.problem), [{ lei: lei(5), name: 'Company 5', problem: 'No longer eligible: Thinly traded' }]);
 
-    // A new quarter: a 2-for-1 split has halved one price, so nothing about that holding has really changed.
-    rows = market(80, { 1: { price_gbp: 0.505 } }).map((r) => ({ ...r, as_of: { price: '2027-01-04' } }));
+    // January. Two companies outside the 25 now have scores in the top tenth, and a 2-for-1 split has halved the first price.
+    const january = { 1: { price_gbp: 0.5 }, 30: { place: 4.5, score: 97 }, 31: { place: 5.5, score: 96, metrics: { eps_growth: 3 } } };
+    rows = on('2027-01-04', january);
     await mcp.refreshFactors();
-    const { proposal } = await get();
-    assert.equal(proposal.quarter, '2027-Q1');
-    assert.ok(Math.abs(proposal.amount - (50000 - now.saved[0].cost)) < 1, `${proposal.amount}`);
-    // (The closes stored above are for the record; the proposal uses the factor table's prices.)
-    assert.ok(proposal.turnover < 0.01, 'the same 25 at the same value');
+    const { proposal, due, rules } = await get();
+    assert.deepEqual([due, proposal.quarter, proposal.new_companies, rules], [true, '2027-01', [lei(30), lei(31)], MONTHLY]);
+    assert.ok(Math.abs(proposal.amount - (50000 - first.cost)) < 1, `${proposal.amount}: the split changed nothing`);
+    assert.equal(proposal.holdings.find((h) => h.lei === lei(4)).since, '2026-12-21');
+    assert.match(proposal.checks[lei(31)].flags[0].text, /^One-off profit/);
+
+    assert.match((await post({ id: proposal.id })).data.error, /2 new companies are still to be checked/);
+    assert.equal((await check({ lei: lei(30), verdict: 'maybe' })).status, 400);
+    assert.match((await check({ lei: lei(31), verdict: 'reject', reason: ' ' })).data.error, /Say why/);
+    assert.equal((await check({ lei: lei(60), verdict: 'pass' })).status, 409, 'not in the proposal');
+    const passed = (await check({ lei: lei(30), verdict: 'pass', reason: 'Read the results' })).data;
+    assert.equal(passed.proposal.id, proposal.id, 'passing one changes nothing else');
+    const turned = (await check({ lei: lei(31), verdict: 'reject', reason: 'Sold a factory' })).data;
+    assert.deepEqual([turned.proposal.new_companies, turned.rejected], [[lei(30)], [{ lei: lei(31), name: 'Company 31', reason: 'Sold a factory' }]]);
+    assert.equal((await check({ lei: lei(31), verdict: null })).data.proposal.id, proposal.id, 'taken back');
+    const { id } = (await check({ lei: lei(31), verdict: 'reject', reason: 'Sold a factory' })).data.proposal;
+
+    assert.equal((await post({ id: proposal.id })).status, 409, 'the one with Company 31 in it');
+    assert.equal((await post({ id, amount: 5 })).status, 400);
+    assert.equal((await fetch(`http://localhost:${PORT}/api/portfolio?amount=x`)).status, 400);
+    rows = on('2027-01-04', { ...january, 2: { price_gbp: 2.5 } });
+    await mcp.refreshFactors();
+    assert.match((await post({ id })).data.error, /changed since/);
+    const { proposal: again } = await get();
+    rows[2].ranks = { growth: 71 }; // a rank that isn't shown moves
+    await mcp.refreshFactors();
+    const both = await Promise.all([post({ id: again.id }), post({ id: again.id })]);
+    assert.deepEqual(both.map((r) => r.status).sort(), [200, 409], 'two at once save one');
+    const now = await get();
+    assert.deepEqual([now.due, now.proposal, now.next, now.saved.map((p) => p.quarter)], [false, null, '2027-02', ['2027-01', '2026-Q4']]);
+    assert.deepEqual([now.saved[0].rules, now.saved[0].checks[lei(30)].reason], [MONTHLY, 'Read the results']);
+    assert.deepEqual((await store.list()).map((p) => p.quarter), ['2027-Q1', '2027-01', '2026-Q4'], 'the old rules went on beside it');
+    assert.equal((await store.list())[0].holdings.length, 25);
+    assert.ok(Number.isFinite(now.old_rules.return) && now.old_rules.value > 0);
+    assert.equal(now.track.costs, Math.round((first.cost + now.saved[0].cost) * 100) / 100, 'the old rules’ costs aren’t in it');
+
+    // February: nothing has changed, so nothing trades, and the rejection is remembered.
+    rows = on('2027-02-01', { ...january, 2: { price_gbp: 2.5 } });
+    await mcp.refreshFactors();
+    const { proposal: feb } = await get();
+    assert.deepEqual([feb.quarter, feb.new_companies, feb.checks[lei(31)].before.reason, feb.checks[lei(31)].verdict], ['2027-02', [lei(31)], 'Sold a factory', null]);
+    await check({ lei: lei(31), verdict: 'reject', reason: 'As before' });
+    const quiet = (await get()).proposal;
+    assert.deepEqual(quiet.trades, []);
+    assert.equal((await post({ id: quiet.id })).status, 200);
+    assert.deepEqual((await store.list()).map((p) => p.quarter), ['2027-Q1', '2027-02', '2027-01', '2026-Q4'], 'the old rules only once a quarter');
     const reply = await mcp.handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_portfolio', arguments: {} } });
-    assert.equal(JSON.parse(reply.result.content[0].text).proposal.id, proposal.id);
+    assert.equal(JSON.parse(reply.result.content[0].text).saved[0].quarter, '2027-02');
   });
 });

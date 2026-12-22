@@ -27,7 +27,7 @@ Everything the app does. If it isn't in this table, it isn't in the app.
 | **Companies** | Shortlist (starred), companies with new filings, and a table for each sector, trusts and your own groups | `app.js` |
 | **Company page** | Price chart with filings marked on it, filings, statements, valuation, factors, five years of history | `app.js`, `chart.js` |
 | **Screener** | Every eligible company by combined score; filters, factor weights, CSV | `app.js`, `score.js` |
-| **Portfolio** | 25 holdings built from the screener, a proposal each quarter, trades and costs, the track record. Never trades | `lib/portfolio.js`, `portfolioStore.js` |
+| **Portfolio** | Up to 40 holdings built from the screener, a proposal each month, a check on every new company, trades and costs, the track record. Never trades | `lib/portfolio.js`, `portfolioStore.js`, `portfolioChecks.js` |
 | **Filings** | Everything filed, by type, group and period; routine ones hidden unless ticked | `lib/fetchReports.js`, `cacheStore.js` |
 | **Indices** | A FTSE All-Share tracker fund, and every company's beta against it | `lib/market.js` |
 | **Email digests** | New filings on a schedule, results from companies held, and holdings that can't be kept | `lib/sendDigest.js`, `digestScheduler.js`, `subscriptionStore.js`, `emailLayout.js` |
@@ -84,10 +84,11 @@ being best. A factor is the average of its figures' ranks, ranked again (ADR-057
 - **Prices** are closes adjusted for splits. Returns in the ranks count dividends; the 1- and 5-year returns shown don't. A pence price EODHD gives in pounds is put right (ADR-055).
 - **Beta** is on weekly moves over up to two years; adjusted beta is 0.67 x beta + 0.33.
 
-**Portfolio** (ADR-052): 25 companies in equal parts, at most 6 from one sector. A holding stays while it is in the top 50.
-Costs are 0.5% stamp duty on purchases and 0.25% a trade. A proposal appears after the first trading day of January,
-April, July and October; nothing is saved until you accept it, and a saved quarter never changes. The record is after
-costs and counts dividends from the ex-date, spent at the next rebalance (ADR-053, ADR-054, ADR-057).
+**Portfolio** (ADR-058): bought at a score of 90 or more, sold below 50, at most 40 companies and 5% in one. Size follows the
+score and doubles over a year of holding. Each sector stays within 10 points of its part of the market. Costs are 0.5% stamp
+duty on purchases and 0.25% a trade. A proposal appears after the first trading day of each month. You pass or reject every
+new company, then accept; nothing is saved until you do, and a saved month never changes. The rules used until the end of
+2026 (25 equal parts, quarterly) carry on beside it on paper, to compare. The record is after costs and counts dividends from the ex-date, spent at the next rebalance (ADR-053, ADR-054, ADR-057).
 
 **Statement grades** (ADR-045): 1 passed every check, 2 needs checking, 3 couldn't be read. 1 doesn't mean it is right.
 
@@ -129,7 +130,7 @@ All optional. Each can also be a file of that name in `/etc/secrets` (or `SECRET
 |---|---|
 | `list_companies`, `find_company`, `add_company`* | The watchlist |
 | `search_reports`, `get_document` | Filings, and one filing as text (PDFs too; long ones in parts, or from a phrase with `find`) |
-| `get_factors`, `get_prices`, `get_portfolio` | Ranks and score, closes, and the portfolio. Claude can't accept a rebalance |
+| `get_factors`, `get_prices`, `get_portfolio` | Ranks and score, closes, and the portfolio. Claude can't check a purchase or accept a rebalance |
 | `get_statements`, `get_statement_grades`, `get_extraction_plan`, `get_build_log`, `build_statements`*, `save_statements`* | Statements as printed. The server reads tagged reports; Claude can read the rest |
 | `get_figures`, `save_figures`* | Key figures from trusts' reports (ADR-012, ADR-014) |
 
@@ -170,7 +171,7 @@ linked to the service, and the settings above. Tables are created by themselves.
 **Backups** are the Postgres addon's own: daily native dumps at 03:00 UTC kept 30 days, weekly on Sunday at 03:30 kept 90.
 Take one by hand before changing data by hand. Restore one into a new, temporary addon once, to prove it works.
 
-These can't be rebuilt, so check they are in the restored copy: **`portfolio_rebalances`**, `watchlist_companies`,
+These can't be rebuilt, so check they are in the restored copy: **`portfolio_rebalances`**, `portfolio_checks`, `watchlist_companies`,
 `delisted_companies`, `filing_figures`, `notification_subscriptions`, `seen_reports`. Everything else comes back from the
 FCA and EODHD, slowly. `push_subscriptions` and `eu_documents` belong to removed features and are no longer used.
 
