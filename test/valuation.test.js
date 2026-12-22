@@ -29,6 +29,16 @@ describe('lib/valuation.js', () => {
     assert.ok(multiples({ ...v, ebit: -500 }, 2260).ebitda_yield < 0, 'a loss ranks last, and has no multiple');
   });
 
+  it('leaves out costs before depreciation, and reads a dividend line shared with minorities (ADR-065)', () => {
+    const qq = [line('income', 'x:OtherOperatingCostsExcludingDepreciationAndAmortisation', -1662.8, 'Operating costs excluding depreciation and amortisation'), line('income', 'DepreciationExpense', -77.1), line('income', 'AmortisationExpense', -43)];
+    assert.equal(inputs(qq).da.toFixed(1), '120.1');
+    assert.equal(inputs([line('cashflow', 'x:AmortisationExcludingSoftware', 151.5, 'Amortisation excluding software'), line('cashflow', 'DepreciationExpense', 10)]).da, 161.5);
+    const hsbc = line('cashflow', 'DividendsPaidClassifiedAsFinancingActivities', -13482, 'Dividends paid to shareholders of the parent company and non-controlling interests');
+    assert.equal(inputs([hsbc]).dividends, 13482);
+    assert.equal(inputs([line('cashflow', 'x:DividendsPaidToShareholders', -9, 'Dividends paid to shareholders'), hsbc]).dividends, 9);
+    assert.equal(inputs([line('cashflow', 'DividendsPaidToNoncontrollingInterestsClassifiedAsFinancingActivities', -3, 'Dividends paid to non-controlling interests')]).dividends, undefined);
+  });
+
   it('works out returns, growth and accruals for Tesco (no total assets printed, liabilities negative), a bank and a property company (ADR-057)', () => {
     const v = { ...inputs([
       line('income', 'ProfitLossFromOperatingActivities', 2711, 'Operating profit', 'subtotal'),

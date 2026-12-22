@@ -177,6 +177,43 @@ describe('lib/factors.js helpers', () => {
     assert.deepEqual([columnFor(both, '2025', 'balance'), columnFor(both, '2025', 'income')], [1, 0]);
   });
 
+  // One report: `income` and `balance` as [concept, [this year, last year]], EPS as pounds.
+  const report = (end, { start, prevStart, income = [], balance = [], currency = 'GBP' }) => {
+    const prev = `${Number(end.slice(0, 4)) - 1}${end.slice(4)}`;
+    const row = (statement, starts) => ([concept, values]) => ({ filing_url: end, period_end: end, scale: 1, currency, statement,
+      columns: [end, prev].map((period_end, i) => ({ label: period_end, period_end, period_start: starts[i] })),
+      line: { concept: CONCEPTS[concept], values, ...(concept === 'eps' ? { values: values.map((v) => v * 100), per_share: { currency, values } } : {}) } });
+    return [...income.map(row('income', [start, prevStart])), ...balance.map(row('balance', []))];
+  };
+  const one = (lines, close = 100) => compute({ companies: [{ lei: 'X' }], lines: new Map([['X', lines]]), prices: new Map([['X', price(close)]]), fx: { GBP: 1, USD: 1.25 } })[0].metrics;
+
+  it('counts a 15- or 16-month period at its rate for a year, but not a wrong start date (ADR-065)', () => {
+    const income = [['revenue', [120, 160]], ['eps', [0.15, 0.1]]];
+    const ncc = one(report('2025-09-30', { start: '2024-10-01', prevStart: '2023-06-01', income }));
+    assert.equal(ncc.revenue_growth, 0, '120 in 12 months against 160 in 16');
+    assert.equal(one(report('2026-03-31', { start: '2025-01-01', prevStart: '2024-01-01', income })).eps, 0.12);
+    assert.equal(one(report('2025-12-31', { start: '2024-01-01', prevStart: '2024-01-01', income })).eps, 0.15, '24 months');
+    assert.equal(one(report('2025-12-31', { start: '2024-12-01', prevStart: '2024-01-01', income })).eps, 0.15, '13 months');
+  });
+
+  it('reads equity printed as a negative with the liabilities, but keeps a real deficit (ADR-065)', () => {
+    const with_ = (total) => one(report('2025-12-31', { income: [['profit', [10, 10]], ['eps', [0.1, 0.1]]], balance: [['equity', [-50, -40]], ['equityAndLiabilities', [total, total]]] }));
+    assert.equal(with_(-300).book_yield, 0.5);
+    assert.deepEqual([with_(300).pb, with_(300).book_yield], [null, undefined]);
+  });
+
+  it('has no market value from an average share count in a year of big share issues (ADR-065)', () => {
+    const with_ = (capital) => one(report('2025-12-31', { income: [['profit', [10, 10]], ['eps', [0.1, 0.1]]], balance: [['capital', capital]] })).market_value;
+    assert.deepEqual([with_([24, 7]), with_([11, 10])], [undefined, 100]);
+  });
+
+  it('compares no earnings or revenue across a change of currency (ADR-065)', () => {
+    const income = (v) => [['revenue', [v, v]], ['eps', [v, v]]];
+    const lines = (currency) => [...report('2025-12-31', { income: income(2), currency: 'USD' }), ...report('2022-12-31', { income: income(1), currency })];
+    assert.equal(one(lines('GBP')).eps_growth_3y, undefined);
+    assert.equal(one(lines('USD')).eps_growth_3y, 0.2599);
+  });
+
   it('returns null for a return with no earlier close', () => {
     assert.equal(adjustedReturn(null, { date: '2026-01-01', close: 1 }, []), null);
   });

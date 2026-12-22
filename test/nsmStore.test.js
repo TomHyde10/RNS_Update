@@ -44,6 +44,19 @@ it('a refresh writes only new or changed filings, and drops ones older than 8 ye
   assert.deepEqual(body.reports.map((r) => r.title), ['n0', 'amended', 'n2']);
 });
 
+it('takes the day results were announced, not a later annual report or an uploaded copy (ADR-065)', () => {
+  const { announcements } = require('../lib/cacheStore');
+  const f = (at, type, link = 'a.html') => ({ at, type, link });
+  assert.deepEqual(announcements([
+    f('2025-09-17', 'Final Results'), f('2025-10-06', 'Annual Financial Report', 'a.zip'), f('2025-10-06', 'Annual Financial Report'),
+    f('2026-02-11', 'Half-year Financial Report'), f('2026-02-17', 'Half-year Financial Report', 'a.pdf'),
+    f('2026-09-16', 'Preliminary Results'), f('2026-10-06', 'Annual Financial Report'),
+  ]), ['2025-09-17', '2026-02-11', '2026-09-16']);
+  // Glencore files its production report as a half-year report a week before the results.
+  assert.deepEqual(announcements([f('2026-07-29', 'Half-year Financial Report'), f('2026-08-05', 'Half-year Financial Report')]).pop(), '2026-08-05');
+  assert.deepEqual(announcements([f('2026-03-05', 'Annual Financial Report', 'a.zip')]), ['2026-03-05'], 'the only one');
+});
+
 it('load() finds a statement\'s publication date by its link, so a later split restates its EPS', { skip }, async () => {
   const LEI = 'SPLITTEST00000000001';
   const link = 'NSM/ESEF/split-test.zip';
@@ -52,6 +65,7 @@ it('load() finds a statement\'s publication date by its link, so a later split r
   const { load } = require('../lib/factors');
   await cacheStore.write(LEI, [{ key: 's1', filedAt: '2026-04-20T23:30:00.000Z', item: { lei: LEI, type: 'Annual Financial Report', download_link: link } }], { size: 1, oldest: new Date('2020-01-01') });
   try {
+    assert.deepEqual([...await cacheStore.resultsDates([LEI])], [[LEI, ['2026-04-20T23:30:00.000Z']]]);
     assert.deepEqual([...await cacheStore.filedDates([LEI])], [[link, '2026-04-21']], 'the UK date');
     await statementsStore.saveStatements(LEI, {
       filing_url: `https://data.fca.org.uk/artefacts/${link}`, period_end: '2025-12-31', period_type: 'annual', source: 'claude', currency: 'GBP', scale: 1,
@@ -59,7 +73,7 @@ it('load() finds a statement\'s publication date by its link, so a later split r
     });
     const pe = async (splitDate) => (await load([{ lei: LEI, kind: 'company', code: 'SPL' }], {
       statementsStore, tradingDay: () => null,
-      cacheStore: { latestResults: async () => new Map(), filedDates: cacheStore.filedDates, redemptions: async () => new Set() },
+      cacheStore: { resultsDates: async () => new Map(), filedDates: cacheStore.filedDates, redemptions: async () => new Set() },
       priceStore: {
         enabled: true, medianTraded: async () => new Map(), closesAround: async () => [], marketDaily: async () => new Map(),
         pointCloses: async (codes, dates) => (codes[0] === 'SPL' ? dates.map((asked) => ({ code: 'SPL', asked, date: '2026-12-18', close: 160, currency: 'GBX' })) : []),
