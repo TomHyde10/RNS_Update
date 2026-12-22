@@ -21,4 +21,11 @@ describe('watchlist saves keep companies added elsewhere', { skip: !TEST_DATABAS
     assert.deepEqual(rows.map((c) => c.lei).sort(), [A, C]);
     assert.equal(rows.find((c) => c.lei === A).name, 'A renamed');
   });
+
+  it('saves a star, off by default (ADR-038)', async () => {
+    await store.saveCompanies([{ lei: A, name: 'A', starred: true }, { lei: B, name: 'B' }], []);
+    const stars = Object.fromEntries((await store.listCompanies()).map((c) => [c.lei, c.starred]));
+    assert.equal(stars[A], true);
+    assert.equal(stars[B], false);
+  });
 });

@@ -43,3 +43,8 @@ it('reads a weekend filing against the next trading day, moved from the close be
   assert.deepEqual(found.get(`${CODE}|2001-01-13`), { date: '2001-01-16', close: 360, change_p: 2.27, currency: 'GBX' });
   assert.deepEqual((await store.latest([CODE])).get(CODE).date, '2001-01-16');
 });
+
+it('reads a code\'s closes as one series, oldest first', { skip }, async () => {
+  const s = (await store.series([CODE], '2001-01-09')).get(CODE);
+  assert.deepEqual(s, { dates: ['2001-01-09', '2001-01-10', '2001-01-12', '2001-01-16'], closes: [345, 350, 352, 360] });
+});

@@ -41,6 +41,7 @@ const cacheStore = require('./lib/cacheStore');
 const priceStore = require('./lib/priceStore');
 const prices = require('./lib/prices');
 const factorsLib = require('./lib/factors');
+const market = require('./lib/market');
 const { BUILDER_VERSION, isEsefUrl } = require('./lib/esef');
 
 const PORT = process.env.PORT || 3000;
@@ -468,6 +469,40 @@ async function handleRequest(req, res) {
     return;
   }
 
+  // ADR-038: five years of closes for the chart, on the latest share count, with the FTSE All-Share and the group's
+  // average on the same dates. Without `lei`, the index itself.
+  if (parsed.pathname === '/api/chart' && req.method === 'GET') {
+    const company = parsed.searchParams.has('lei') ? await watchedCompany(req, res, parsed) : {};
+    if (!company) return;
+    if (!priceStore.enabled) { sendJson(req, res, 200, { enabled: false, dates: [], closes: [] }); return; }
+    try {
+      sendJson(req, res, 200, { enabled: true, ...(await chartFor(company)) });
+    } catch (err) {
+      console.error('Loading the chart failed:', err.message || err);
+      sendJson(req, res, 500, { error: "Couldn't load the chart." });
+    }
+    return;
+  }
+
+  // ADR-038: the five-year table on a company's Financials tab.
+  if (parsed.pathname === '/api/years' && req.method === 'GET') {
+    const company = await watchedCompany(req, res, parsed);
+    if (!company) return;
+    if (!statementsStore.enabled) { sendJson(req, res, 200, { enabled: false, years: [] }); return; }
+    try {
+      const rows = await statementsStore.listStatements([company.lei]);
+      const code = company.ticker && prices.eodhdCode(company.ticker);
+      const splits = code ? await priceStore.splitsFor([code]) : [];
+      const filed = splits.length ? await cacheStore.filedDates([company.lei]) : new Map();
+      for (const r of rows) r.filed = filed.get(r.filing_url.split('/artefacts/')[1]);
+      sendJson(req, res, 200, { enabled: true, years: factorsLib.yearTable(rows, splits) });
+    } catch (err) {
+      console.error('Loading the five-year table failed:', err.message || err);
+      sendJson(req, res, 500, { error: "Couldn't load the five-year table." });
+    }
+    return;
+  }
+
   if (parsed.pathname === '/api/watchlist') {
     sendJson(req, res, 200, { companies: watchlist, tickers: defaultTickers, sectors: sectors.DEFAULTS, sectorList: sectors.SECTORS });
     return;
@@ -523,6 +558,7 @@ async function handleRequest(req, res) {
           ticker: normaliseTicker(c.ticker),
           kind: c.kind === 'company' ? 'company' : 'trust', // ADR-011
           sector: sectors.SECTORS.includes(c.sector) ? c.sector : '', // ADR-037; blank falls back to config/sectors.js
+          starred: c.starred === true, // the shortlist (ADR-038)
         }));
       try {
         // Upsert these, delete only `removed` (the page's own deletions), so a company added since the page loaded survives.
@@ -912,6 +948,33 @@ function codesByLei() {
     map.catch(() => { if (codesCache && codesCache.map === map) codesCache = null; });
   }
   return codesCache.map;
+}
+
+// The watched company `?lei=` names, or null once refused: 400 for a malformed LEI, 404 for one not on the watchlist.
+async function watchedCompany(req, res, parsed) {
+  const lei = (parsed.searchParams.get('lei') || '').trim().toUpperCase();
+  if (!LEI_RE.test(lei)) { sendJson(req, res, 400, { error: 'lei must be a 20-character LEI.' }); return null; }
+  const company = (await mcpServer.listCompanies()).find((c) => c.lei === lei);
+  if (!company) sendJson(req, res, 404, { error: 'That company is not on the watchlist.' });
+  return company || null;
+}
+
+async function chartFor(company) {
+  const code = company.lei ? company.ticker && prices.eodhdCode(company.ticker) : prices.INDEX_CODE;
+  if (!code) return { dates: [], closes: [] };
+  const from = market.yearsBefore(new Date().toISOString().slice(0, 10), 5);
+  const [closes, splits] = await Promise.all([priceStore.series([code, prices.INDEX_CODE], from), priceStore.splitsFor([code])]);
+  if (!closes.has(code)) return { dates: [], closes: [] };
+  const own = market.splitAdjusted(closes.get(code), splits);
+  const round = (list) => list.map((v) => (v === null ? null : Math.round(v * 10000) / 10000));
+  const out = { dates: own.dates, closes: round(own.closes) };
+  if (!company.lei) return out;
+  if (closes.has(prices.INDEX_CODE)) out.index = market.align(closes.get(prices.INDEX_CODE), own.dates);
+  const group = market.groupOf(company);
+  // The averages come with the factor table; the chart does without one that couldn't be worked out.
+  const { averages } = await mcpServer.factorTable().catch(() => ({ averages: new Map() }));
+  if (averages.has(group)) out.average = { name: group, closes: market.align(averages.get(group), own.dates) };
+  return out;
 }
 
 // Each report gets `price`: the close and move on its trading day (ADR-034), when stored.
