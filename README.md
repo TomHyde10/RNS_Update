@@ -25,7 +25,7 @@ Everything the app does. If it isn't in this table, it isn't in the app.
 | Feature | What it is for | Files |
 |---|---|---|
 | **Companies** | Shortlist (starred), companies with new filings, and a table for each sector, trusts and your own groups | `app.js` |
-| **Company page** | Price chart with filings marked on it, filings, statements, valuation, factors, five years of history | `app.js`, `chart.js` |
+| **Company page** | Price chart with filings marked on it, the latest day's trading against its 5, 30 and 90 day averages, filings, statements, valuation, factors, five years of history | `app.js`, `chart.js` |
 | **Screener** | Every eligible company by combined score; filters, factor weights, CSV | `app.js`, `score.js` |
 | **Portfolio** | Up to 40 holdings built from the screener, a proposal each month, a check on every new company, trades and costs, the track record, dividends that don't match their announcement. Never trades | `lib/portfolio.js`, `portfolioStore.js`, `portfolioChecks.js`, `dividendCheck.js` |
 | **Filings** | Everything filed, by type, group and period; routine ones hidden unless ticked | `lib/fetchReports.js`, `cacheStore.js` |
