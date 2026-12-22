@@ -1,6 +1,6 @@
 # Project status
 
-**Phase:** Data integrity window (`data-integrity`): ADR-040, built and tested; not pushed.
+**Phase:** Data integrity window (`data-integrity`): ADR-040, built, tested and pushed; deploy to be confirmed.
 **Last updated:** 2026-12-22
 
 All decisions under `decisions/` are tagged `[DISCOVERED]`: reverse-engineered
@@ -23,7 +23,8 @@ Remove the tag once the user confirms or corrects each one.
 ## Data integrity (2026-12-22, ADR-040)
 - [x] Settings, Data integrity: live checks, price and filing coverage, Request missing data
 - [x] Gaps in one company's prices are now found (only wholly empty days were before)
-- [ ] Push (needs the user's go-ahead); user opens the window to see how many gaps there really are
+- [x] Pushed 2026-12-22
+- [ ] User opens the window to see how many gaps there really are
 
 ## ESEF accuracy fixes (2026-12-22, ADR-039)
 - [x] Size check between a company's reports; reader v4 (decimal points, split brackets, fullest table, no changes in equity)
