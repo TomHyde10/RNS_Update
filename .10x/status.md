@@ -23,8 +23,10 @@ Remove the tag once the user confirms or corrects each one.
 ## ESEF accuracy fixes (2026-12-22, ADR-039)
 - [x] Size check between a company's reports; reader v4 (decimal points, split brackets, fullest table, no changes in equity)
 - [x] Tests: 270 pass with the database, 2 skipped
-- [ ] Run `node scripts/esef-answers.js` and `esef-eval.js --compare` on the real filings (the FCA was out of reach)
-- [ ] Review and merge `esef-accuracy-fixes`, deploy, then Rebuild with v4
+- [x] v4 run on the real filings: 7 of 9 right (HSX, DIA wrong)
+- [x] Reader v5 (ADR-040): split roles, more role names, clip boxes, "looks incomplete" warning; 8 of 9 right (HSX wrong)
+- [ ] Merge, deploy, then rebuild with v5 (saved statements checked 2026-12-22 were all v2)
+- [ ] Next: the 60 MB zip limit (37 filings), rows split by a hair's difference in baseline (SThree, Unite, GPE), footnotes read as lines, HSX's hidden tags
 
 ## UI redesign (2026-12-22)
 - [x] Mockup reviewed over several rounds; spec: `specs/2026-12-22-ui-redesign-design.md`

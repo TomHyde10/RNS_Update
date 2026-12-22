@@ -777,6 +777,8 @@ saving needs `MCP_ALLOW_WRITES=1` like key figures.
   the calculation linkbase marks totals and what they add up. Reports that are
   converted PDFs (positioned text instead of tables, e.g. Tesco 2022 and 2023)
   are read by grouping text on each page by its printed line.
+  A statement with under 8 lines, or without its key totals, gets a "looks
+  incomplete" warning (ADR-040): check it against the report.
 - **Everything else** (PDF annual reports before ESEF, half-years): Claude
   reads the document with `get_document` and sends the statements with
   `save_statements`: title, columns, and lines in printed order, each a
