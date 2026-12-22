@@ -297,6 +297,68 @@ describe('lib/esef.js buildStatements (faults found against printed reports)', (
     assert.equal(s.columns.length, 1);
     assert.deepEqual(s.lines.map((l) => l.label), ['Inventories', 'Total assets', 'Total liabilities', 'Total equity']);
   });
+
+  // ADR-059: faults found by reading 1,547 printed reports.
+  const on = (id, date, member) => `<xbrli:context id="${id}"><xbrli:entity><xbrli:segment>${member ? `<xbrldi:explicitMember dimension="ifrs-full:ComponentsOfEquityAxis">ifrs-full:${member}</xbrldi:explicitMember>` : ''}</xbrli:segment></xbrli:entity><xbrli:period><xbrli:instant>${date}</xbrli:instant></xbrli:period></xbrli:context>`;
+  const both = (name, a, b, one = 'c1', two = 'c2') => [tagged(name, one, a), tagged(name, two, b)];
+  const withRole = (role, names) => ({ pre: [incomeLinks.pre[0], `<link:presentationLink xlink:role="http://x/${role}">${names.map(loc).join('')}</link:presentationLink>`], cal: [], lab: [] });
+  const income = table([['Revenue', ...both('Revenue', '100', '90')], ['Gross profit', ...both('GrossProfit', '40', '36')], ['Profit', ...both('ProfitLoss', '5', '4')]]);
+  const cashNames = ['CashFlowsFromUsedInOperatingActivities', 'CashFlowsFromUsedInInvestingActivities', 'CashFlowsFromUsedInFinancingActivities', 'IncreaseDecreaseInCashAndCashEquivalents', 'CashAndCashEquivalents'];
+
+  it('reads opening cash tagged with the wrong dates by where it is printed (AML 2022: 418.9 was under 2021)', () => {
+    const cash = table([
+      ['Operating', ...both(cashNames[0], '127', '178')], ['Investing', ...both(cashNames[1], '5', '1')], ['Financing', ...both(cashNames[2], '31', '7')],
+      ['Movement', ...both(cashNames[3], '157.4', '71.7')],
+      ['Cash at the beginning of the year', ...both(cashNames[4], '418.9', '489.4', 'y0', 'y00')],
+      ['Cash at the end of the year', ...both(cashNames[4], '583.3', '418.9', 'y2', 'y1')],
+    ]);
+    const s = build(income + cash, withRole('StatementOfCashFlows', cashNames), header + on('y2', '2025-12-31') + on('y1', '2024-12-31') + on('y0', '2023-12-31') + on('y00', '2022-12-31')).statements.cashflow;
+    assert.deepEqual(values(s, 'Cash at the beginning of the year'), [418.9, 489.4]);
+    assert.deepEqual(values(s, 'Cash at the end of the year'), [583.3, 418.9]);
+    assert.equal(s.columns.length, 2);
+  });
+
+  it('goes on past a small table of something else (GLEN: no financing section)', () => {
+    const names = [...cashNames, 'InterestPaid', 'DividendsPaid', 'ProceedsFromBorrowings'];
+    const one = table([['Operating', ...both(cashNames[0], '127', '178')], ['Investing', ...both(cashNames[1], '5', '1')], ['Interest', ...both('InterestPaid', '3', '2')], ['Movement before', ...both(cashNames[3], '1', '2')]]);
+    const aside = table([['Other items', ...both('SomethingElse', '7', '8')]]);
+    const two = table([['Borrowings', ...both('ProceedsFromBorrowings', '9', '6')], ['Dividends', ...both('DividendsPaid', '4', '3')], ['Financing', ...both(cashNames[2], '31', '7')]]);
+    const labels = build(income + one + aside + two, withRole('StatementOfCashFlows', names)).statements.cashflow.lines.map((l) => l.label);
+    assert.deepEqual(labels, ['Operating', 'Investing', 'Interest', 'Movement before', 'Borrowings', 'Dividends', 'Financing']);
+  });
+
+  it('reads the end of a balance sheet from a page it shares with the changes in equity (SDY 2022)', () => {
+    const names = ['Assets', 'Liabilities', 'Inventories', 'IssuedCapital', 'RetainedEarnings', 'SharePremium', 'Equity'];
+    const t = (n, v) => tagged(n, 'y2', v);
+    const one = table([['Inventories', t('Inventories', '53')], ['Total assets', t('Assets', '144')], ['Total liabilities', t('Liabilities', '75')]]);
+    const moves = Array.from({ length: 8 }, (_, i) => [`Movement ${i}`, tagged('Moved', 'share', '1'), tagged('Moved', 'kept', '2'), t('Moved', '3')]);
+    const two = table([['Share capital', t('IssuedCapital', '20')], ['Share premium', t('SharePremium', '9')], ['Retained earnings', t('RetainedEarnings', '40')], ['Total equity', t('Equity', '69')], ...moves]);
+    const s = build(income + one + two, withRole('StatementOfFinancialPosition', names), header + on('y2', '2025-12-31') + on('share', '2025-12-31', 'IssuedCapitalMember') + on('kept', '2025-12-31', 'RetainedEarningsMember')).statements.balance;
+    assert.deepEqual(s.lines.map((l) => l.label), ['Inventories', 'Total assets', 'Total liabilities', 'Share capital', 'Share premium', 'Retained earnings', 'Total equity']);
+  });
+
+  it('reads a table printed in two halves side by side, left then right (ASAI 2022: no liabilities)', () => {
+    const s = build(table([
+      ['Revenue', ...both('Revenue', '100', '90'), '', 'Tax', ...both('IncomeTax', '3', '2')],
+      ['Cost of sales', ...both('CostOfSales', '60', '54'), '', 'Profit for the year', ...both('ProfitLoss', '5', '4')],
+      ['Gross profit', ...both('GrossProfit', '40', '36'), '', 'Total income', ...both('ComprehensiveIncome', '6', '7')],
+    ])).statements.income;
+    assert.deepEqual(s.lines.map((l) => [l.label, l.values]), [['Revenue', [100, 90]], ['Cost of sales', [60, 54]], ['Gross profit', [40, 36]], ['Tax', [3, 2]], ['Profit for the year', [5, 4]], ['Total income', [6, 7]]]);
+  });
+
+  it('takes earnings per share from the table after, without its comprehensive income (PSN 2025)', () => {
+    const oci = table([['Pensions', ...both('Remeasured', '6', '1')], ['Tax', ...both('RemeasuredTax', '2', '3')], ['Basic', ...both('BasicEarningsLossPerShare', '89.3', '83.6')], ['Diluted', ...both('DilutedEarningsLossPerShare', '88.2', '82.7')]]);
+    const s = build(income + oci).statements.income;
+    assert.deepEqual(s.lines.map((l) => l.label), ['Revenue', 'Gross profit', 'Profit', 'Basic', 'Diluted']);
+    assert.deepEqual(values(s, 'Basic'), [89.3, 83.6]);
+  });
+
+  it('does not take a nominal value tagged in the label for the earnings per share (AZN: 0.25 for 6.60)', () => {
+    const par = `<ix:nonFraction name="ifrs-full:ParValuePerShare" contextRef="c1" unitRef="u1"><ix:nonFraction name="ifrs-full:ParValuePerShare" contextRef="c2" unitRef="u1">0.25</ix:nonFraction></ix:nonFraction>`;
+    const s = build(table([['Revenue', ...both('Revenue', '100', '90')], ['Gross profit', ...both('GrossProfit', '40', '36')], ['Profit', ...both('ProfitLoss', '5', '4')],
+      [`Basic earnings per $${par} Ordinary Share`, ...both('BasicEarningsLossPerShare', '6.60', '4.54')]])).statements.income;
+    assert.deepEqual(values(s, 'Basic earnings per $0.25 Ordinary Share'), [6.6, 4.54]);
+  });
 });
 
 // A layout the reader has no parser for (absolutely placed boxes, as Barclays' and Goodwin's converters write) is read
