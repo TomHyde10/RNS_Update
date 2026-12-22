@@ -23,29 +23,18 @@ describe('lib/buildLogStore.js', { skip: !TEST_DATABASE_URL }, () => {
     await pool.query('DELETE FROM reported_statements WHERE lei = $1', [LEI]);
   });
 
-  it('keeps failures (counting attempts), replaces needs_claude per plan, clears plan failures', async () => {
+  it('replaces a company\'s rows with each plan, a plan failure too', async () => {
     await log.recordPlanFailure(LEI, 'NSM 503');
     assert.equal((await log.listLog({ leis: [LEI] }))[0].status, 'plan_failed');
     await log.recordPlan(LEI, [
       { url: 'a.pdf', status: 'claude_must_read', kind: 'annual', filed: '2021-06-01' },
       { url: 'h.html', status: 'claude_must_read', kind: 'half-year', filed: '2024-10-01' },
-      { url: 'z.zip', status: 'server_can_build' },
+      { url: 'z.zip', status: 'done' },
     ]);
-    await log.recordFailure(LEI, { url: 'z.zip', kind: 'annual', period_end: '2025-02-22', filed: '2025-05-01' }, 'unreadable');
-    await log.recordFailure(LEI, { url: 'z.zip', kind: 'annual', period_end: '2025-02-22', filed: '2025-05-01' }, 'still unreadable');
-    let rows = await log.listLog({ leis: [LEI] });
-    assert.deepEqual(rows.map((r) => [r.filing_url, r.status]), [['z.zip', 'failed'], ['h.html', 'needs_claude'], ['a.pdf', 'needs_claude']]);
-    assert.equal(rows[0].attempts, 2);
-    assert.equal(rows[0].error, 'still unreadable');
-    assert.ok((await log.failedUrls()).has('z.zip'));
-    assert.ok(!(await log.failedUrls(2)).has('z.zip'), 'a failure by an older (unrecorded) builder is tried again');
-    await log.recordFailure(LEI, { url: 'z.zip', kind: 'annual', period_end: '2025-02-22', filed: '2025-05-01' }, 'still unreadable', 2);
-    assert.ok((await log.failedUrls(2)).has('z.zip'), 'but not once the current builder has failed it');
-    // Next plan: the half-year is gone (say, now listed under another URL); failures stay.
-    await log.recordPlan(LEI, [{ url: 'a.pdf', status: 'claude_must_read', kind: 'annual' }]);
-    rows = await log.listLog({ leis: [LEI] });
-    assert.deepEqual(rows.map((r) => r.filing_url).sort(), ['a.pdf', 'z.zip']);
-    assert.deepEqual((await log.listLog({ leis: [LEI], status: 'failed' })).map((r) => r.filing_url), ['z.zip']);
+    assert.deepEqual((await log.listLog({ leis: [LEI] })).map((r) => [r.filing_url, r.status]), [['h.html', 'needs_claude'], ['a.pdf', 'needs_claude']]);
+    // Next plan: the half-year is gone (say, now listed under another URL).
+    await log.recordPlan(LEI, [{ url: 'a.pdf', status: 'claude_must_read', kind: 'annual' }, { url: 'z.zip', status: 'claude_must_read', kind: 'annual', filed: '2025-05-01' }]);
+    assert.deepEqual((await log.listLog({ leis: [LEI] })).map((r) => r.filing_url).sort(), ['a.pdf', 'z.zip']);
   });
 
   it('leaves out a filing once its statements are saved, whoever saved them', async () => {
@@ -56,15 +45,16 @@ describe('lib/buildLogStore.js', { skip: !TEST_DATABASE_URL }, () => {
     assert.deepEqual((await log.listLog({ leis: [LEI] })).map((r) => r.filing_url), ['z.zip']);
   });
 
-  it('clears failures for a retry: only the URLs asked for, or all', async () => {
-    await log.recordFailure(LEI, { url: 'v1.zip' }, 'bad', 1);
-    await log.recordFailure(LEI, { url: 'v2.zip' }, 'bad', 2);
-    const some = await log.clearFailed({ urls: ['v1.zip'] });
-    assert.deepEqual(some.map((r) => r.filing_url), ['v1.zip']);
-    const all = await log.clearFailed();
-    assert.ok(all.some((r) => r.filing_url === 'v2.zip'));
-    assert.deepEqual(await log.listLog({ leis: [LEI], status: 'failed' }), []);
+  it('get_build_log gives the newest few, by kind, and counts them all', async () => {
+    const { handleMessage } = require('../lib/mcpServer');
+    const ask = async (args) => (await handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_build_log', arguments: { leis: [LEI], ...args } } })).result.structuredContent;
+    await log.recordPlan(LEI, [['n1.pdf', 'annual', '2021-06-01'], ['n2.pdf', 'annual', '2026-03-17'], ['n3.html', 'half-year', '2026-08-01']]
+      .map(([url, kind, filed]) => ({ url, kind, filed, status: 'claude_must_read' })));
+    const got = await ask({ kind: 'annual', limit: 1 });
+    assert.deepEqual([got.needs_claude, got.shown, got.companies[0].items.map((i) => i.filing_url)], [2, 1, ['n2.pdf']]);
+    assert.equal((await ask({})).shown, 3);
   });
+
   it('keeps the pause across restarts', async () => {
     await log.setPaused(true);
     assert.equal(await log.getPaused(), true);

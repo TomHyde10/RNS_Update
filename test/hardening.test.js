@@ -143,7 +143,7 @@ describe('server hardening', () => {
   it('ADR-028: /api/jobs is behind the login; pause/resume needs the database', async () => {
     assert.equal(json(await get('/api/jobs')).enabled, false);
     assert.equal((await get('/api/jobs', { authorization: '' })).status, 401);
-    const res = await fetchReal(`${BASE}/api/jobs/esef`, { method: 'POST', headers: { authorization: AUTH, 'content-type': 'application/json' }, body: JSON.stringify({ action: 'pause' }) });
+    const res = await fetchReal(`${BASE}/api/jobs/pause`, { method: 'POST', headers: { authorization: AUTH, 'content-type': 'application/json' }, body: JSON.stringify({ action: 'pause' }) });
     assert.equal(res.status, 503);
   });
 
