@@ -28,4 +28,17 @@ describe('watchlist saves keep companies added elsewhere', { skip: !TEST_DATABAS
     assert.equal(stars[A], true);
     assert.equal(stars[B], false);
   });
+
+  it('hides French and Dutch companies added before ADR-056, but never deletes them', async () => {
+    const pool = require('../lib/db').getPool();
+    const FR = 'FRFRFRFRFRFRFRFRFR04';
+    await pool.query("INSERT INTO watchlist_companies (lei, name, kind, country) VALUES ($1, 'FR', 'company', 'FR')", [FR]);
+    try {
+      await store.replaceCompanies([{ lei: A, name: 'A' }]);
+      assert.deepEqual((await store.listCompanies()).map((c) => c.lei), [A]);
+      assert.equal((await pool.query('SELECT 1 FROM watchlist_companies WHERE lei = $1', [FR])).rowCount, 1);
+    } finally {
+      await pool.query('DELETE FROM watchlist_companies WHERE lei = $1', [FR]);
+    }
+  });
 });

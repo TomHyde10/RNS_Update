@@ -17,7 +17,6 @@ const DAY_OPTIONS = [1, 7, 14, 30, 90, 180, 365, 730, 1825];
 const DEFAULT_DAYS = 30;
 const DEFAULT_COMPANY_DAYS = 365;
 // EU filings are annual and half-year reports only, so a shorter period is mostly empty.
-const DEFAULT_EU_DAYS = 365;
 // A company's own page loads all five years at once: its chart marks filings across them.
 const COMPANY_DAYS = 1825;
 // Rows drawn at a time; five years of filings is tens of thousands.
@@ -138,12 +137,6 @@ function saveWatchlist(list, { quiet = false } = {}) {
   } else {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
   }
-  // Keeps an active push subscription's server-side prefs (see
-  // maybeSyncPushSubscription() further down) matching whichever companies
-  // are actually watched - not awaited, since neither this function nor any
-  // of its many callers (add/rename/toggle/remove/bulk-add/import) should
-  // ever block on a push re-sync.
-  maybeSyncPushSubscription();
   return watchlistBackend === 'server' ? watchlistSaving : Promise.resolve('');
 }
 
@@ -221,10 +214,6 @@ function loadSettings() {
 
 function saveSettings(settings) {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-  // Same reasoning as saveWatchlist()'s own call - a push subscription's
-  // stored categories/keyword travel with it, not just the companies
-  // watched.
-  maybeSyncPushSubscription();
 }
 
 // Tracks which reports have already been shown, so a later load can flag
@@ -483,7 +472,7 @@ function renderEditCompanyList() {
       </select>
       <span class="lei">${escapeHtml(company.lei)}</span>
       <button type="button" class="history-company" data-lei="${escapeHtml(company.lei)}" data-name="${escapeHtml(displayName(company.lei, company.name))}" aria-label="Filing history" title="Filing history">&#128337;</button>
-      ${delisted && kindOf(company) === 'company' && (company.country || 'GB') === 'GB' ? `<button type="button" class="delist-company" data-lei="${escapeHtml(company.lei)}" aria-label="Move ${escapeHtml(displayName(company.lei, company.name))} to de-listed" title="Move to de-listed">&#8615;</button>` : ''}
+      ${delisted && kindOf(company) === 'company' ? `<button type="button" class="delist-company" data-lei="${escapeHtml(company.lei)}" aria-label="Move ${escapeHtml(displayName(company.lei, company.name))} to de-listed" title="Move to de-listed">&#8615;</button>` : ''}
       <button type="button" class="remove-company" data-lei="${escapeHtml(company.lei)}" aria-label="Remove ${escapeHtml(displayName(company.lei, company.name))}" title="Remove">&times;</button>
     `;
     listEl.appendChild(li);
@@ -728,208 +717,6 @@ function bulkAddCompanies(text, kind) {
   return added;
 }
 
-// Real Web Push notifications (lib/webPush.js, lib/pushStore.js,
-// lib/sendPush.js, sw.js): this keeps working with the tab or even the whole browser closed, since
-// delivery goes through the browser vendor's own push service and a
-// service worker rather than this page's own JS. One subscription per
-// browser, mirroring whatever companies (loadWatchlist()'s enabled
-// entries) and categories/keyword (loadSettings()) are currently active -
-// kept in sync via maybeSyncPushSubscription(), called from saveWatchlist()
-// and saveSettings() above, rather than offering its own separate
-// company/category picker.
-//
-// Deliberately no separate "is push on" flag in localStorage: whether this
-// browser has push on is always re-derived from
-// registration.pushManager.getSubscription() (a cheap local call, not a
-// network round trip), so there's nothing here that can go stale relative
-// to the browser's own real subscription state.
-
-// Web Push's applicationServerKey wants the VAPID public key as a raw
-// Uint8Array, not the base64url string /api/push/public-key returns -
-// standard conversion snippet for this (there's no built-in browser API for
-// it).
-function urlBase64ToUint8Array(base64String) {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const raw = atob(base64);
-  const bytes = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-  return bytes;
-}
-
-function pushSupported() {
-  return 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined';
-}
-
-// Whether *this deployment* offers push at all (DATABASE_URL + VAPID keys
-// configured - see server.js's GET /api/push/public-key), fetched once by
-// initPushControl() at startup and cached here so maybeSyncPushSubscription()
-// (fired on every watchlist/settings edit) can skip registering a service
-// worker at all on a deployment that never offers push, instead of
-// re-fetching this on every single edit.
-let pushDeploymentEnabled = false;
-
-let swRegistrationPromise = null;
-function registerServiceWorker() {
-  if (!pushSupported()) return Promise.resolve(null);
-  if (!swRegistrationPromise) {
-    swRegistrationPromise = navigator.serviceWorker.register('/sw.js').catch((err) => {
-      console.error('Service worker registration failed:', err);
-      return null;
-    });
-  }
-  return swRegistrationPromise;
-}
-
-// { enabled, publicKey } - `enabled` reflects both halves this deployment
-// needs (DATABASE_URL for storage, VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY for
-// sending - see server.js's GET /api/push/public-key).
-async function fetchPushConfig() {
-  try {
-    const res = await fetch('/api/push/public-key');
-    const { ok, data } = await parseJsonResponse(res);
-    return ok ? { enabled: Boolean(data.enabled), publicKey: data.publicKey || null } : { enabled: false, publicKey: null };
-  } catch {
-    return { enabled: false, publicKey: null };
-  }
-}
-
-// The prefs a push subscription is created/updated with - the current
-// enabled watchlist's LEIs plus the stored categories/keyword. Those two are
-// no longer editable since the feed redesign (ADR-008), so they keep
-// whatever a browser last saved, else DEFAULT_CATEGORIES and no keyword.
-function currentPushPrefs() {
-  const leis = loadWatchlist().filter(isCompanyEnabled).map((c) => c.lei);
-  const settings = loadSettings();
-  return { leis, categories: settings.categories, keyword: settings.keyword };
-}
-
-// Guards against re-POSTing identical prefs on every call - compared
-// against the last prefs snapshot actually sent (not persisted anywhere),
-// so it's just a cheap short-circuit, never a second source of truth about
-// whether push is on. `force` (used when a subscription is first created,
-// in togglePush()) always sends, since there's nothing to compare against
-// the very first time.
-let lastSyncedPushPrefs = null;
-
-async function syncPushSubscription(subscription, { force = false } = {}) {
-  const prefs = currentPushPrefs();
-  const serialized = JSON.stringify(prefs);
-  if (!force && serialized === lastSyncedPushPrefs) return;
-  try {
-    await fetch('/api/push/subscribe', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subscription: subscription.toJSON(), ...prefs }),
-    });
-    lastSyncedPushPrefs = serialized;
-  } catch (err) {
-    console.error('Failed to sync push subscription:', err);
-  }
-}
-
-// Called after every watchlist/settings change (see saveWatchlist()/
-// saveSettings() above) - debounced so a burst of edits (e.g. toggling
-// several companies in a row in Edit companies, each of which calls
-// saveWatchlist() separately) coalesces into one sync of the end state,
-// not one network round trip per edit. A no-op unless this browser
-// actually has a live subscription (re-checked fresh each time - see the
-// note above on why there's no separate "is push on" flag to go stale).
-let pushSyncTimer = null;
-function maybeSyncPushSubscription() {
-  if (!pushSupported() || !pushDeploymentEnabled) return;
-  clearTimeout(pushSyncTimer);
-  pushSyncTimer = setTimeout(async () => {
-    const registration = await registerServiceWorker();
-    if (!registration) return;
-    const subscription = await registration.pushManager.getSubscription();
-    updatePushToggleButton(Boolean(subscription)); // reflects a subscription that vanished browser-side (permission revoked, site data cleared) since this button was last updated
-    if (subscription) syncPushSubscription(subscription);
-  }, 500);
-}
-
-function updatePushToggleButton(enabled) {
-  const btn = document.getElementById('push-toggle');
-  btn.textContent = enabled ? 'Push notifications: on' : 'Push notifications: off';
-  btn.classList.toggle('is-active', enabled);
-  btn.title = enabled
-    ? 'Push notifications are on for this browser - notifies for whatever the main list currently shows, even with this tab/browser closed. Click to turn off.'
-    : 'Get a browser notification for new matching reports even when this tab (or browser) is closed.';
-}
-
-async function togglePush() {
-  const btn = document.getElementById('push-toggle');
-  btn.disabled = true;
-  try {
-    const registration = await registerServiceWorker();
-    if (!registration) throw new Error('Service worker registration failed.');
-
-    const existing = await registration.pushManager.getSubscription();
-    if (existing) {
-      await fetch('/api/push/subscribe', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ endpoint: existing.endpoint }),
-      }).catch(() => {});
-      await existing.unsubscribe();
-      lastSyncedPushPrefs = null;
-      updatePushToggleButton(false);
-      return;
-    }
-
-    if (Notification.permission === 'denied') {
-      alert('Notifications are blocked for this site in your browser settings - allow them to enable push.');
-      return;
-    }
-
-    const { enabled, publicKey } = await fetchPushConfig();
-    if (!enabled || !publicKey) {
-      alert("Push notifications aren't configured on this deployment yet.");
-      return;
-    }
-    pushDeploymentEnabled = true;
-
-    const permission = await Notification.requestPermission();
-    if (permission !== 'granted') return;
-
-    const subscription = await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(publicKey),
-    });
-    await syncPushSubscription(subscription, { force: true });
-    updatePushToggleButton(true);
-  } catch (err) {
-    console.error('Failed to toggle push notifications:', err);
-    alert(`Couldn't change push notification settings: ${err.message || err}`);
-  } finally {
-    btn.disabled = false;
-  }
-}
-
-// Shows/hides the header button based on both browser support and this
-// deployment actually offering push (see fetchPushConfig()), and reflects
-// whatever this browser's real subscription state already is - re-derived
-// fresh from the browser itself (registration.pushManager.getSubscription()),
-// not a locally-stored flag that could drift from it.
-async function initPushControl() {
-  const btn = document.getElementById('push-toggle');
-  if (!pushSupported()) return;
-
-  const { enabled } = await fetchPushConfig();
-  if (!enabled) return;
-  pushDeploymentEnabled = true;
-
-  btn.hidden = false;
-  btn.addEventListener('click', togglePush);
-
-  const registration = await registerServiceWorker();
-  if (!registration) return;
-  const subscription = await registration.pushManager.getSubscription();
-  updatePushToggleButton(Boolean(subscription));
-  if (subscription) syncPushSubscription(subscription); // picks up any watchlist/settings changes made since this browser's last visit
-}
-
-
 function toCsvField(value) {
   let s = String(value == null ? '' : value);
   // Text that a spreadsheet would run as a formula (headlines, extra names) gets a leading quote; numbers stay numbers.
@@ -1027,32 +814,12 @@ function parseLeisFromParam(param) {
   return [...new Set((param || '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => LEI_RE.test(s)))];
 }
 
-let urlViewError = null;
-
 async function adoptUrlParams() {
   const params = new URLSearchParams(window.location.search);
-  let leisValue = params.get('leis');
-  let daysValue = params.get('days');
-  let categoriesValue = params.get('categories');
-  // Never part of the `v` token's payload (see withKeyword()/resolveReportQuery()),
-  // so unlike the three above it's read once here and never overwritten by
-  // the token branch below.
+  const leisValue = params.get('leis');
+  const daysValue = params.get('days');
+  const categoriesValue = params.get('categories');
   const keywordValue = params.get('keyword');
-
-  const token = params.get('v');
-  if (token) {
-    try {
-      const res = await fetch(`/api/view?${new URLSearchParams({ v: token })}`);
-      const { ok, status, data } = await parseJsonResponse(res);
-      if (!ok) throw new Error(data.error || status);
-      leisValue = data.leis.join(',');
-      daysValue = String(data.days);
-      categoriesValue = data.categories.join(',');
-    } catch (err) {
-      urlViewError = `Couldn't open this link (${err.message || err}) - showing your saved view instead.`;
-      return;
-    }
-  }
 
   const urlLeis = parseLeisFromParam(leisValue);
   // A company page's period is its own, not the default for Filings.
@@ -1278,7 +1045,7 @@ const NO_SECTOR = 'No sector';
 const OWN_GROUP = 'my:'; // a group of the user's own, so one named "Energy" isn't taken for the sector
 const TABS = { overview: 'Overview', filings: 'Filings', financials: 'Financials', valuation: 'Valuation', factors: 'Factors' };
 
-const state = { view: 'companies', trust: null, tab: 'overview', market: '', group: '', type: 'all', days: DEFAULT_DAYS, q: '', screen: {}, amount: '', quarter: '' };
+const state = { view: 'companies', trust: null, tab: 'overview', group: '', type: 'all', days: DEFAULT_DAYS, q: '', screen: {}, amount: '', quarter: '' };
 const feedData = { filings: [], meta: null, days: 0, loaded: false, error: null, loading: false };
 const historyData = { lei: null, filings: [], meta: null, loaded: false, error: null, loading: false };
 
@@ -1331,21 +1098,19 @@ function readStateFromUrl() {
   state.tab = !state.trust ? '' : TABS[params.get('tab')] ? params.get('tab') : type !== 'all' ? 'filings' : 'overview';
   state.type = state.view === 'filings' || state.tab === 'filings' ? type : 'all';
   state.group = state.view === 'companies' || state.view === 'filings' ? params.get('group') || '' : '';
-  state.market = state.view === 'filings' && params.get('market') === 'eu' ? 'eu' : '';
   state.screen = readScreen(params);
   state.amount = state.view === 'portfolio' && Number(params.get('amount')) > 0 ? String(Number(params.get('amount'))) : '';
   state.quarter = state.view === 'portfolio' ? params.get('quarter') || '' : '';
-  state.days = parseDays(params.get('days'), state.trust ? DEFAULT_COMPANY_DAYS : state.market ? DEFAULT_EU_DAYS : loadSettings().days);
+  state.days = parseDays(params.get('days'), state.trust ? DEFAULT_COMPANY_DAYS : loadSettings().days);
 }
 
-function pageHref({ trust, tab, view, market, group, type, days, q, screen, amount, quarter }) {
+function pageHref({ trust, tab, view, group, type, days, q, screen, amount, quarter }) {
   const params = new URLSearchParams();
   if (trust) params.set('trust', trust);
   else if (view && view !== 'companies') params.set('view', view);
   if (amount) params.set('amount', amount);
   if (quarter) params.set('quarter', quarter);
   if (screen) for (const [k, v] of Object.entries(screenParams(screen))) params.set(k, v);
-  if (market && view === 'filings') params.set('market', market);
   if (trust && tab && tab !== 'overview') params.set('tab', tab);
   if (group && !trust) params.set('group', group);
   if (type && type !== 'all') params.set('type', type);
@@ -1397,17 +1162,13 @@ function groupCounts() {
   return ids.map((id) => [id, companies.filter((c) => inGroup(c, id)).length]).filter(([, n]) => n);
 }
 
-// Routine types the RSS feed should leave out to match the screen.
 function hiddenRoutineTypes() {
   return showRoutine() ? [] : ROUTINE;
 }
 
-function feedQuery({ leis, days, rss = false }) {
+function feedQuery({ leis, days }) {
   const params = new URLSearchParams({ leis: leis.join(','), days: String(days) });
-  const chip = TYPES.find((t) => t.id === state.type);
-  // RSS can't filter "Other" by category, so All and Other both get every type.
-  if (rss && chip && chip.categories) params.set('categories', chip.categories.join(','));
-  else params.set('all', '1');
+  params.set('all', '1');
   // Hidden routine types aren't sent at all (most of a big company's filings); the toggle reloads.
   if (hiddenRoutineTypes().length) params.set('exclude', hiddenRoutineTypes().join(','));
   return params.toString();
@@ -1629,15 +1390,12 @@ function filingMatches(f, q) {
     || lower(f.title).includes(q) || lower(f.category).includes(q) || lower(typeLabel(f.category)).includes(q);
 }
 
-const marketOf = (f) => (f.country && f.country !== 'GB' ? 'eu' : '');
 // The filings in the current view, for the page itself, the CSV and "Mark all as seen". `type` false: every type.
-// The Filings page shows UK or EU filings, never both.
 function visibleFilings({ type = true } = {}) {
   const since = Date.now() - state.days * 86400000;
   const q = lower(state.q.trim());
   const members = state.group ? new Set(loadWatchlist().filter((c) => inGroup(c, state.group)).map((c) => c.lei)) : null;
   return (state.trust ? historyData : feedData).filings.filter((f) => (!type || state.type === 'all' || typeOf(f.category) === state.type)
-    && (state.view !== 'filings' || marketOf(f) === state.market)
     && (state.view === 'companies' || !f.publishedAt || Date.parse(f.publishedAt) >= since)
     && (!members || members.has(f.lei))
     && (!q || filingMatches(f, q)));
@@ -1735,7 +1493,6 @@ function renderAll() {
   ({ companies: renderCompanies, filings: renderFilings, company: renderCompany, indices: renderIndices, screener: renderScreener, portfolio: renderPortfolio })[state.view]();
   const title = { companies: groupLabel(state.group) || 'Companies', filings: 'Filings', indices: ALL_SHARE, screener: 'Screener', portfolio: 'Portfolio', company: state.trust && displayName(state.trust) }[state.view];
   document.title = `${title} – RNS Update`;
-  updateFeedLink();
 }
 
 // The left list, and the same choices as a menu for phones. items: [label, href, current, count] or { heading }.
@@ -1933,8 +1690,8 @@ const routineBox = (f) => `<label class="routine"><input type="checkbox" data-ro
 const filingCount = (n) => `${n.toLocaleString()} filing${n === 1 ? '' : 's'}`;
 
 function renderFilings() {
-  const { market, group, type, days, q } = state;
-  const here = { view: 'filings', market, group, type, days, q };
+  const { group, type, days, q } = state;
+  const here = { view: 'filings', group, type, days, q };
   const visible = visibleFilings();
   const counts = {};
   const anyType = visibleFilings({ type: false });
@@ -1944,13 +1701,12 @@ function renderFilings() {
   const groups = [['', 'All groups'], [SHORTLIST, SHORTLIST], ...groupCounts().map(([id]) => [id, groupLabel(id)])];
   put('head', `<h1>Filings</h1><p id="status" aria-live="polite">${!feedData.loaded ? (feedData.error ? '' : 'Loading…') : `${filingCount(visible.length)}${unseen ? `, ${unseen} new` : ''}`}</p>${
     unseen ? '<button type="button" class="link" id="mark-seen">Mark all as seen</button>' : ''}
-    <div class="menus"><select data-go data-f="market" aria-label="Market">${[['', 'UK filings'], ['eu', 'EU filings']].map(([id, label]) => `<option value="${escapeHtml(pageHref(id === market ? here : { view: 'filings', market: id, q }))}"${id === market ? ' selected' : ''}>${label}</option>`).join('')}</select>${periodSelect(here)}<select data-go data-f="group" aria-label="Group">${groups.map(([id, label]) => `<option value="${escapeHtml(pageHref({ ...here, group: id }))}"${id === group ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>
+    <div class="menus">${periodSelect(here)}<select data-go data-f="group" aria-label="Group">${groups.map(([id, label]) => `<option value="${escapeHtml(pageHref({ ...here, group: id }))}"${id === group ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>
     <span class="phone">${routineBox('routine-phone')}</span></div>`);
-  const other = market ? '' : 'eu';
-  const matching = q ? `<p class="note">Matching “${escapeHtml(q)}”. <a class="more" ${navLink({ view: 'filings', market: other, q })}>Search ${other ? 'EU' : 'UK'} filings</a> <a class="more" ${navLink({ ...here, q: '' }, 'id="clear-search"')}>Clear search</a></p>` : '';
+  const matching = q ? `<p class="note">Matching “${escapeHtml(q)}”. <a class="more" ${navLink({ ...here, q: '' }, 'id="clear-search"')}>Clear search</a></p>` : '';
   if (feedData.error) put('body', retry('filings', feedData.error, 'feed'));
   else if (!feedData.loaded || (feedData.loading && feedData.days < feedDays())) put('body', '<p class="note">Loading filings…</p>');
-  else if (!visible.length) put('body', `${matching}<p class="note">No filings match in the ${escapeHtml(periodLabel(days))}. Choose another type or a longer period.${market ? ' To add a French or Dutch company, ask Claude.' : ''}</p>`);
+  else if (!visible.length) put('body', `${matching}<p class="note">No filings match in the ${escapeHtml(periodLabel(days))}. Choose another type or a longer period.</p>`);
   else put('body', matching + filingList(visible, false) + failedNote());
 }
 
@@ -2532,37 +2288,6 @@ function initSearch() {
   });
 }
 
-// With VIEW_TOKEN_SECRET set, the RSS link carries one encrypted `v` token
-// (lib/viewToken.js) instead of readable LEIs; `all` stays a plain param.
-// A null token means no secret is configured, so stop asking.
-let viewTokensAvailable = true;
-const viewTokenCache = new Map();
-async function updateFeedLink() {
-  const link = document.getElementById('feed-link');
-  const leis = state.trust ? [state.trust] : activeLeis().filter((lei) => inGroup(watched(lei), state.group));
-  if (leis.length === 0) { link.removeAttribute('href'); return; }
-  const readable = new URLSearchParams(feedQuery({ leis, days: state.days, rss: true }));
-  link.href = `/api/feed?${readable}`;
-  if (!viewTokensAvailable) return;
-  const view = JSON.stringify({ leis: readable.get('leis'), days: readable.get('days'), categories: readable.get('categories') || '' });
-  try {
-    if (!viewTokenCache.has(view)) {
-      const res = await fetch('/api/view', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: view });
-      const { ok, data } = await parseJsonResponse(res);
-      if (!ok) return; // the readable link still works
-      if (!data.token) { viewTokensAvailable = false; return; }
-      viewTokenCache.set(view, data.token);
-    }
-    const sealed = new URLSearchParams({ v: viewTokenCache.get(view) });
-    if (readable.get('all')) sealed.set('all', '1');
-    if (readable.get('exclude')) sealed.set('exclude', readable.get('exclude'));
-    // A later call may have moved the view on while this one waited.
-    if (link.href.endsWith(`/api/feed?${readable}`)) link.href = `/api/feed?${sealed}`;
-  } catch (err) {
-    // Network trouble: keep the readable link.
-  }
-}
-
 // ---- Clicks and keys -------------------------------------------------------------------------
 
 const RETRIES = { feed: () => loadFeed(), history: () => loadHistory(state.trust), factors: () => loadFactors({ force: true }), index: loadIndexChart, portfolio: () => loadPortfolio() };
@@ -2619,7 +2344,7 @@ function initControls() {
   main.addEventListener('change', (e) => {
     const { target } = e;
     if (target.matches('[data-go]')) {
-      if (state.view === 'filings' && !state.market && target.dataset.f === 'period') saveSettings({ ...loadSettings(), days: Number(new URLSearchParams(target.value.split('?')[1]).get('days')) });
+      if (state.view === 'filings' && target.dataset.f === 'period') saveSettings({ ...loadSettings(), days: Number(new URLSearchParams(target.value.split('?')[1]).get('days')) });
       navigate(target.value);
     } else if (target.matches('[data-routine]')) {
       localStorage.setItem(ROUTINE_KEY, target.checked ? '1' : '0');
@@ -3689,7 +3414,6 @@ setInterval(async () => {
   // so the watchlist must be loaded first.
   await Promise.all([initWatchlist(), initSeenBackend()]);
   await adoptUrlParams();
-  if (urlViewError) console.warn(urlViewError);
   readStateFromUrl();
   const days = new URLSearchParams(window.location.search).has('days') ? state.days : 0;
   window.history.replaceState(null, '', pageHref({ ...state, days }) + window.location.hash); // drops leis, v and categories from an old link
@@ -3697,7 +3421,6 @@ setInterval(async () => {
   initSearch();
   showPage();
   loadFeed();
-  initPushControl(); // not awaited - a background enhancement
   if (!state.trust) fetchFigures([]).catch(() => {}); // shows the CSV menu item when figures are stored
 
   // A digest email's "Manage notification preferences" link lands here.

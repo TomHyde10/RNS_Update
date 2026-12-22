@@ -18,13 +18,11 @@ const { fetchReports, lookupCompanies, refreshCompany, LEI_RE } = require('./lib
 const LOOKUP_TTL_MS = 10 * 60 * 1000;
 const lookupCache = new Map();
 const integrity = require('./lib/integrity');
-const { buildRssFeed } = require('./lib/buildFeed');
 const watchlist = require('./config/watchlist');
 const defaultTickers = require('./config/tickers');
 const sectors = require('./config/sectors');
 const { normaliseTicker } = require('./lib/ticker');
 const { checkBasicAuth, REALM, clientKey, retryAfterSeconds, recordFailure, recordSuccess } = require('./lib/basicAuth');
-const { sealView, openView, resolveReportQuery } = require('./lib/viewToken');
 const subscriptionStore = require('./lib/subscriptionStore');
 const { digestSendAllowed, sendDigestForSubscription, sendTestDigest } = require('./lib/sendDigest');
 const digestScheduler = require('./lib/digestScheduler');
@@ -32,9 +30,6 @@ const watchlistStore = require('./lib/watchlistStore');
 const figuresStore = require('./lib/figuresStore');
 const statementsStore = require('./lib/statementsStore');
 const seenStore = require('./lib/seenStore');
-const pushStore = require('./lib/pushStore');
-const webPush = require('./lib/webPush');
-const { sendPushForSubscription } = require('./lib/sendPush');
 const mcpServer = require('./lib/mcpServer');
 const backgroundJobs = require('./lib/backgroundJobs');
 const buildLogStore = require('./lib/buildLogStore');
@@ -95,9 +90,6 @@ const STATIC_FILES = {
   '/score.js': { file: 'score.js', type: 'text/javascript' },
   '/chart.js': { file: 'chart.js', type: 'text/javascript' },
   '/archivo.woff2': { file: 'archivo.woff2', type: 'font/woff2' },
-  // Must be served from the root (not e.g. /js/sw.js) for its default scope
-  // to cover the whole site - see app.js's registerServiceWorker().
-  '/sw.js': { file: 'sw.js', type: 'text/javascript' },
 };
 
 // Read, hashed and gzipped once at startup: the files only change with a
@@ -162,15 +154,6 @@ function handleFailure(res, err) {
   }
   console.error('Request failed:', err);
   sendError(res, 500, 'Internal error.');
-}
-
-// Public URL for links inside feeds: APP_URL when set, otherwise the scheme
-// Northflank's proxy reports (the app itself only ever sees plain http).
-function publicBaseUrl(req) {
-  const configured = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
-  if (configured) return configured;
-  const proto = (req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' ? 'https' : 'http';
-  return `${proto}://${req.headers.host}`;
 }
 
 // Reads a POST's JSON body and passes it to onBody, or responds with an error
@@ -281,10 +264,7 @@ async function handleRequest(req, res) {
   if (parsed.pathname === '/api/reports') {
     const answer = async (get) => {
       // ADR-031: served from the cache, which only the scheduled refresh brings up to date.
-      const resolved = resolveReportQuery(get);
-      const { status, body } = resolved.error
-        ? { status: resolved.status, body: { error: resolved.error } }
-        : await fetchReports(resolved.query);
+      const { status, body } = await fetchReports({ leis: get('leis'), days: get('days'), categories: get('categories'), keyword: get('keyword') || '', allTypes: get('all') === '1', exclude: get('exclude') || '' });
       // The main list passes scanned=0: scannedItems (every filing in the
       // window, ~93% of the payload) is only needed by Diagnostics and the
       // per-company history, which ask for it.
@@ -302,31 +282,6 @@ async function handleRequest(req, res) {
     } else {
       await answer((key) => parsed.searchParams.get(key));
     }
-    return;
-  }
-
-  if (parsed.pathname === '/api/feed') {
-    const resolved = resolveReportQuery((key) => parsed.searchParams.get(key));
-    const { status, body } = resolved.error
-      ? { status: resolved.status, body: { error: resolved.error } }
-      : await fetchReports(resolved.query);
-
-    if (status !== 200) {
-      res.writeHead(status, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(body));
-      return;
-    }
-
-    const siteUrl = `${publicBaseUrl(req)}/`;
-    const feedUrl = `${publicBaseUrl(req)}${req.url}`;
-    const xml = buildRssFeed({
-      reports: body.reports,
-      feedUrl,
-      siteUrl,
-      title: 'RNS Update',
-      description: `Report disclosures for ${body.leis.length} compan${body.leis.length === 1 ? 'y' : 'ies'}, matching: ${body.allTypes ? 'all report types' : body.categories.join(', ')}`,
-    });
-    sendCompressible(req, res, 200, 'application/rss+xml; charset=utf-8', xml);
     return;
   }
 
@@ -745,103 +700,6 @@ async function handleRequest(req, res) {
     return;
   }
 
-  // Whether Web Push is usable at all on this deployment (both a database
-  // to store subscriptions in and a VAPID key pair configured - see
-  // lib/pushStore.js/lib/webPush.js) and, if so, the public key the browser
-  // needs to create a subscription (PushManager.subscribe's
-  // applicationServerKey - see app.js's subscribeToPush()). The private key
-  // never leaves the server.
-  if (parsed.pathname === '/api/push/public-key' && req.method === 'GET') {
-    sendJson(req, res, 200, { enabled: pushStore.enabled && webPush.configured, publicKey: webPush.publicKey });
-    return;
-  }
-
-  // Creates or updates this browser's push subscription - an upsert keyed
-  // by the endpoint URL itself (see lib/pushStore.js), so re-subscribing
-  // after the watchlist/search settings change (app.js's
-  // syncPushSubscription()) just replaces its prefs rather than piling up
-  // duplicate rows for the same browser.
-  if (parsed.pathname === '/api/push/subscribe' && req.method === 'POST') {
-    readJsonBody(req, res, async (body) => {
-      if (!pushStore.enabled || !webPush.configured) {
-        sendJson(req, res, 503, { error: 'Push notifications need a database (DATABASE_URL) and VAPID keys (VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY) configured on this deployment.' });
-        return;
-      }
-      const sub = body.subscription;
-      if (!sub || typeof sub.endpoint !== 'string' || !sub.keys || typeof sub.keys.p256dh !== 'string' || typeof sub.keys.auth !== 'string') {
-        sendJson(req, res, 400, { error: 'Invalid push subscription.' });
-        return;
-      }
-      // The server later POSTs to this address, so it must be a real https
-      // push service URL, never an internal or plain-http one (S6).
-      let endpointUrl;
-      try {
-        endpointUrl = new URL(sub.endpoint);
-      } catch {
-        endpointUrl = null;
-      }
-      if (!endpointUrl || endpointUrl.protocol !== 'https:') {
-        sendJson(req, res, 400, { error: 'Invalid push subscription.' });
-        return;
-      }
-      const leis = Array.isArray(body.leis) ? body.leis.map((l) => String(l).trim().toUpperCase()).filter((l) => LEI_RE.test(l)) : [];
-      const categories = Array.isArray(body.categories) ? body.categories.map((c) => String(c).trim()).filter(Boolean).slice(0, 20) : [];
-      const keyword = normalizeKeyword(body.keyword);
-      try {
-        const subscription = await pushStore.upsertPushSubscription({ endpoint: sub.endpoint, keys: sub.keys, leis, categories, keyword });
-        sendJson(req, res, 200, { subscription });
-      } catch (err) {
-        res.writeHead(502, { 'Content-Type': 'application/json' });
-        console.error('Failed to save push subscription:', err);
-        res.end(JSON.stringify({ error: 'Failed to save push subscription.' }));
-      }
-    });
-    return;
-  }
-
-  // Turning push off in a browser (or the subscription having gone stale
-  // client-side) removes its row entirely - unlike email subscriptions
-  // there's no "paused" state to fall back to, since there's no address to
-  // keep around for later; re-enabling just creates a fresh subscription.
-  if (parsed.pathname === '/api/push/subscribe' && req.method === 'DELETE') {
-    readJsonBody(req, res, async (body) => {
-      if (!pushStore.enabled) {
-        sendJson(req, res, 200, { ok: true });
-        return;
-      }
-      const endpoint = typeof body.endpoint === 'string' ? body.endpoint : '';
-      if (!endpoint) {
-        sendJson(req, res, 400, { error: 'Missing endpoint.' });
-        return;
-      }
-      try {
-        await pushStore.deletePushSubscription(endpoint);
-        sendJson(req, res, 200, { ok: true });
-      } catch (err) {
-        res.writeHead(502, { 'Content-Type': 'application/json' });
-        console.error('Failed to remove push subscription:', err);
-        res.end(JSON.stringify({ error: 'Failed to remove push subscription.' }));
-      }
-    });
-    return;
-  }
-
-  if (parsed.pathname === '/api/view' && req.method === 'GET') {
-    const { view, status, error } = openView(parsed.searchParams.get('v'));
-    res.writeHead(error ? status : 200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(error ? { error } : view));
-    return;
-  }
-
-  if (parsed.pathname === '/api/view' && req.method === 'POST') {
-    readJsonBody(req, res, (body) => {
-      const { token, status, error } = sealView(body);
-      res.writeHead(error ? status : 200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(error ? { error } : { token }));
-    });
-    return;
-  }
-
   if (parsed.pathname === '/api/subscriptions' && req.method === 'GET') {
     if (!subscriptionStore.enabled) {
       sendJson(req, res, 200, { enabled: false, subscriptions: [] });
@@ -1000,13 +858,7 @@ function runDueDigests(opts) {
   return digestScheduler.runDueDigests({ subscriptionStore, sendDigestForSubscription: async (s) => sendDigestForSubscription(s, await mcpServer.digestHoldings()), ...opts });
 }
 
-// Web Push (lib/pushStore.js/lib/sendPush.js): every push subscription is
-// checked, since there's no per-subscription schedule to be "due" against.
-function runDuePush() {
-  return digestScheduler.runDuePush({ pushStore, sendPushForSubscription });
-}
-
-// ADR-032: new filings only arrive with a refresh, so push and "as they occur" digests run once at the end of
+// ADR-032: new filings only arrive with a refresh, so "as they occur" digests run once at the end of
 // each one (refreshFilings). This timer only sends the daily and monthly digests at their times.
 const DIGEST_CHECK_MS = 5 * 60 * 1000;
 function startDigestTimer() {
@@ -1040,10 +892,9 @@ async function refreshFilings(trigger) {
   const r = await backgroundJobs.refreshAll({ leis, refreshCompany, trigger });
   if (!r) return;
   console.log(`FCA refresh (${trigger}): ${r.companies} companies, ${r.failed} failed, ${Math.round((Date.now() - t) / 1000)}s`);
-  // Not awaited: the splash still covers it (refreshState), but digests, push and the startup builds don't wait on EODHD.
+  // Not awaited: the splash still covers it (refreshState), but digests and the startup builds don't wait on EODHD.
   updatePrices(trigger, codes);
   await runDueDigests({ immediate: true });
-  await runDuePush();
 }
 
 // ADR-034: fills every empty price date; costs nothing when they're all filled. Never throws.
@@ -1235,7 +1086,7 @@ function startBackgroundJobs() {
   // failed with this one. Each built filing is saved before the next starts (by filing link). A Rebuild cut short by
   // a restart finishes here too.
   buildNight = async (trigger = 'nightly') => {
-    const watched = (await enabledCompanies()).filter((c) => c.kind === 'company' && (c.country || 'GB') === 'GB'); // ADR-041
+    const watched = (await enabledCompanies()).filter((c) => c.kind === 'company');
     const have = new Set(watched.map((c) => c.lei));
     const companies = [...watched, ...(await delistedStore.list()).companies.filter((c) => c.included && !have.has(c.lei))]; // ADR-049
     const names = Object.fromEntries(companies.map((c) => [c.lei, c.name || c.lei]));

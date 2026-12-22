@@ -23,10 +23,9 @@ This file is the only plan. Tick a box when its check passes. `.10x/status.md` i
 | Run | Nightly jobs, build log, data integrity | `lib/backgroundJobs.js`, `buildLogStore.js`, `integrity.js` | Core |
 | Access | Claude connection (MCP) | `lib/mcpServer.js` | Core |
 | Side | Investment trust pages and key figures saved by Claude | `lib/figures.js`, `figuresStore.js` | Frozen |
-| Side | Email digests, push, RSS, encrypted links (about 1,080 lines) | `lib/sendDigest.js`, `digestScheduler.js`, `sendPush.js`, `buildFeed.js`, `viewToken.js` and others | Frozen |
-| Side | French and Dutch filings (about 350 lines) | `lib/euFilings.js`, `filingsFR.js`, `filingsNL.js` | Frozen |
+| Side | Email digests, with the portfolio alerts | `lib/sendDigest.js`, `digestScheduler.js`, `subscriptionStore.js` | Kept |
 
-**Frozen** means it keeps working and its tests keep passing, but it gets no new work until Phase 5 is done. Nothing is
+**Kept** and **Frozen** features keep working and tested, but get no new work. Nothing is
 deleted without the owner's say.
 
 ## 2. Starting point (live data, 22 December 2026)
@@ -173,14 +172,11 @@ figures or the money sums are wrong.
 
 The first request was about the app's size, and Phases 1 to 5 only added to it.
 
-- [ ] **6.1** Remove what the owner no longer uses. Candidates: push notifications, RSS, encrypted view links, French and
-      Dutch filings (one company each). Stored tables stay. **Needs the owner's yes, feature by feature.**
-      Email digests stay: they carry the portfolio alerts. Trust pages stay: Claude's trust reviews use them.
-- [ ] **6.2** One features page in the README: each feature, what it is for, its files. Cut the README (1,130 lines) to
-      setup, use and known limits; reasons are already in the ADRs.
-- [ ] **6.3** `portfolio_rebalances` and `delisted_companies` join the README's list of tables worth backing up. The owner
-      restores one backup once, to prove it works.
-- [ ] **6.4** Ships with it: closes in pounds (ADR-055), already merged.
+- [x] **6.1** Push notifications, RSS, encrypted view links and French and Dutch filings removed (the owner's choice, ADR-056).
+      Stored tables stay. Email digests stay for the portfolio alerts, trust pages for Claude's trust reviews.
+- [x] **6.2** One features table in the README, which went from 1,130 lines to under 200.
+- [x] **6.3** The tables that can't be rebuilt are listed under Backups. **The owner restores one backup once, to prove it works.**
+- [x] **6.4** Ships with it: closes in pounds (ADR-055).
 
 **Done when:** every feature left is on that one page, all tests pass, and Living REIT's July and August closes read 75p to 80p.
 **Live by 4 January 2027**, the first trading day of the quarter. From 8 January the bad closes would reach six-month returns.

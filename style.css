@@ -53,7 +53,6 @@ main:focus { outline: none; }
 .menu { position: absolute; right: 0; top: calc(100% + 5px); z-index: 50; min-width: 250px; padding: 6px; background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; box-shadow: 0 6px 18px rgba(10, 25, 32, 0.14); }
 .menu-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; text-align: left; }
 .menu-item:hover { background: var(--soft); }
-#push-toggle.is-active { color: var(--claret); font-weight: 600; }
 .search-results { left: 0; right: auto; width: 100%; }
 .search-results a { display: flex; justify-content: space-between; gap: 12px; padding: 7px 10px; border-radius: 4px; }
 .search-results a:hover, .search-results a:focus { background: var(--soft); }

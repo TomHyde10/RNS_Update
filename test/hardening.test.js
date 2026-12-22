@@ -39,15 +39,6 @@ describe('server hardening', () => {
       const p = require.resolve(rel);
       require.cache[p] = { id: p, filename: p, loaded: true, exports };
     };
-    fake('../lib/pushStore', {
-      enabled: true,
-      upsertPushSubscription: async () => ({ ok: true }),
-      deletePushSubscription: async () => {},
-      hasSubscriptions: async () => false,
-      listPushSubscriptions: async () => [],
-    });
-    fake('../lib/webPush', { configured: true, publicKey: 'test-key', sendNotification: async () => {} });
-
     httpServer = require('../server.js').server;
     if (!httpServer.listening) await new Promise((r) => httpServer.once('listening', r));
   });
@@ -101,23 +92,6 @@ describe('server hardening', () => {
       assert.equal(res.headers['referrer-policy'], 'same-origin');
       assert.match(res.headers['strict-transport-security'], /max-age=/);
     }
-  });
-
-  it('S6: push endpoints must be https', async () => {
-    const post = (endpoint) => fetchReal(`${BASE}/api/push/subscribe`, {
-      method: 'POST',
-      headers: { authorization: AUTH, 'content-type': 'application/json' },
-      body: JSON.stringify({ subscription: { endpoint, keys: { p256dh: 'a', auth: 'b' } } }),
-    });
-    assert.equal((await post('http://169.254.169.254/latest')).status, 400);
-    assert.equal((await post('not a url')).status, 400);
-    assert.equal((await post('https://fcm.googleapis.com/fcm/send/abc')).status, 200);
-  });
-
-  it('S7: feed links follow the proxy scheme', async () => {
-    const res = await get(`/api/feed?leis=${LEI}`, { 'x-forwarded-proto': 'https', host: 'rns.example.com' });
-    assert.equal(res.status, 200);
-    assert.match(res.body.toString('utf8'), /<link>https:\/\/rns\.example\.com\/<\/link>/);
   });
 
   it('O2: large JSON responses are gzipped when accepted', async () => {
@@ -196,6 +170,7 @@ describe('server hardening', () => {
   it('ADR-008: removed routes are gone; all=1 returns every type', async () => {
     assert.equal((await get('/api/due-dates')).status, 404);
     assert.equal((await get('/api/calendar.ics')).status, 404);
+    for (const path of ['/api/feed', '/api/view?v=x', '/api/push/public-key', '/sw.js']) assert.equal((await get(path)).status, 404, path); // ADR-056
     const notify = await fetchReal(`${BASE}/api/notify`, { method: 'POST', headers: { authorization: AUTH, 'content-type': 'application/json' }, body: '{}' });
     assert.equal(notify.status, 404);
     const res = await get('/api/reports?days=7&all=1');
