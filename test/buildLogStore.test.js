@@ -55,6 +55,43 @@ describe('lib/buildLogStore.js', { skip: !TEST_DATABASE_URL }, () => {
     assert.equal((await ask({})).shown, 3);
   });
 
+  it('sends a saved report that fails a check back to be read, until a second reading confirms it (ADR-067)', async () => {
+    const url = 'https://data.fca.org.uk/artefacts/again.zip';
+    // A real report that passes, and with its total assets changed.
+    const readings = JSON.parse(require('zlib').gunzipSync(require('fs').readFileSync(require('path').join(__dirname, '..', 'data', 'statements.json.gz'))));
+    const tesco = readings.find((r) => r.lei === '2138002P5RNKC5W2JZ46' && r.period_end === '2025-02-22');
+    const row = (wrong) => {
+      const r = { ...structuredClone(tesco), filing_url: url, source: 'claude' };
+      const line = r.statements.income.lines.filter((l) => l.kind === 'total' || l.kind === 'subtotal').pop();
+      line.values[0] += wrong;
+      return r;
+    };
+    const again = async () => { const changed = await log.recordChecks(LEI); return [changed, (await log.listLog({ leis: [LEI], status: 'read_again' })).map((r) => [r.filing_url, r.kind, r.period_end, r.error])]; };
+    await log.recordChecks(LEI); // what the tests above saved
+    const others = (await again())[1];
+    const added = async () => { const [changed, rows] = await again(); return [changed, rows.filter((r) => !others.some((o) => o[0] === r[0]))]; };
+
+    // The first reading can't vouch for itself.
+    const first = await statementsStore.saveStatements(LEI, row(5), { confirm: true });
+    assert.deepEqual([first.unconfirmed, first.failed.length], [true, 1]);
+    const [changed, [[link, kind, end, error]]] = await added();
+    assert.deepEqual([changed, link, kind, end], [true, url, 'annual', '2025-02-22']);
+    assert.match(error, /^Income statement: line \d+ .* but its sum_of/);
+    await log.recordPlan(LEI, []);
+    assert.deepEqual((await added())[1].length, 1, 'a new plan keeps it');
+
+    // Read again and printed so: settled, until something else is wrong.
+    const second = await statementsStore.saveStatements(LEI, row(5), { confirm: true });
+    assert.deepEqual([second.unconfirmed, second.failed], [false, []]);
+    assert.deepEqual(await added(), [true, []]);
+    assert.deepEqual(await added(), [false, []]);
+    assert.equal((await statementsStore.listStatements([LEI])).find((r) => r.filing_url === url).grades.income.grade, 1);
+    await statementsStore.saveStatements(LEI, row(7));
+    assert.equal((await added())[1].length, 1, 'a save without it asks again');
+    await statementsStore.saveStatements(LEI, row(0));
+    assert.deepEqual((await added())[1], [], 'put right');
+  });
+
   it('keeps the pause across restarts', async () => {
     await log.setPaused(true);
     assert.equal(await log.getPaused(), true);

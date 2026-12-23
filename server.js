@@ -1026,23 +1026,25 @@ function refreshState() {
     || (p && { step: 'prices', trigger: p.trigger, started: p.started, companies: p.total, done: p.done, failed: p.errors.length });
   return { ...backgroundJobs.refreshStatus, running, next: refreshSchedule ? refreshSchedule.next : null };
 }
-// The reports Claude hasn't read yet: { annual: [{ lei, name, period_end, filed, url }] newest first, halfYears: how many }.
+// The reports Claude hasn't read yet: { annual: [{ lei, name, period_end, filed, url }] newest first, halfYears: how many,
+// again: how many saved ones fail a check and have to be read again }.
 // De-listed companies' count too. The panel polls every 3 seconds, so kept for 30.
 let waitingCache = { at: 0, value: null };
 function reportsWaiting() {
   if (Date.now() - waitingCache.at < 30 * 1000) return waitingCache.value;
   const value = (async () => {
-    if (!statementsStore.enabled) return { annual: [], halfYears: 0 };
+    if (!statementsStore.enabled) return { annual: [], halfYears: 0, again: 0 };
     try {
       const companies = [...(await delistedStore.list()).companies.filter((c) => c.included), ...await enabledCompanies()];
       const names = new Map(companies.map((c) => [c.lei, c.name || c.lei]));
       const rows = (await buildLogStore.listLog({ status: 'needs_claude' })).filter((r) => names.has(r.lei));
       const annual = rows.filter((r) => r.kind === 'annual').sort((a, b) => String(b.filed).localeCompare(String(a.filed)))
         .map((r) => ({ lei: r.lei, name: names.get(r.lei), period_end: r.period_end, filed: r.filed, url: r.filing_url }));
-      return { annual, halfYears: rows.length - annual.length };
+      const again = (await buildLogStore.listLog({ status: 'read_again' })).filter((r) => names.has(r.lei)).length;
+      return { annual, halfYears: rows.length - annual.length, again };
     } catch (err) {
       console.error('Loading the reports to read failed:', err.message || err);
-      return { annual: [], halfYears: 0 };
+      return { annual: [], halfYears: 0, again: 0 };
     }
   })();
   waitingCache = { at: Date.now(), value };
@@ -1080,6 +1082,10 @@ function startBackgroundJobs() {
       unplanned: plannedAt ? await buildLogStore.unplannedLeis(all) : new Set(),
       failed: plannedAt ? new Set((await buildLogStore.listLog({ status: 'plan_failed' })).map((r) => r.lei)) : new Set(),
     });
+    // ADR-067: the saved reports that fail a check, to be read again.
+    let changed = false;
+    for (const lei of all) changed = await buildLogStore.recordChecks(lei).catch((err) => { console.error(`Couldn't check the statements of ${lei}:`, err.message || err); return false; }) || changed;
+    if (changed) mcpServer.refreshFactors();
     const names = Object.fromEntries(companies.map((c) => [c.lei, c.name || c.lei]));
     const planned = await backgroundJobs.planReports({ leis: plan.leis, plan: mcpServer.extractionPlan, log: buildLogStore, names, trigger });
     if (planned) {

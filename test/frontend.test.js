@@ -407,7 +407,7 @@ describe('frontend (browser)', () => {
         running: idle ? null : { trigger: 'nightly', started: '2026-12-22T02:30:00Z', companies: 300, done: 112, failed: 2, current: { lei: 'X', name: 'TESCO PLC' } },
         last: { trigger: 'startup', started: '2026-12-21T09:14:00Z', finished: '2026-12-21T09:20:00Z', companies: 300, failed: 1 },
         next: '2026-12-23T02:30:00Z',
-        waiting: { halfYears: 1200, annual: [{ lei: 'Y', name: 'SHELL <b>PLC</b>', url: 'https://data.fca.org.uk/artefacts/x.zip', period_end: '2025-12-31' }, { lei: 'Z', name: 'IWG', url: 'https://data.fca.org.uk/artefacts/x.pdf', period_end: null, filed: '2026-03-17' }] },
+        waiting: { halfYears: 1200, again: 3, annual: [{ lei: 'Y', name: 'SHELL <b>PLC</b>', url: 'https://data.fca.org.uk/artefacts/x.zip', period_end: '2025-12-31' }, { lei: 'Z', name: 'IWG', url: 'https://data.fca.org.uk/artefacts/x.pdf', period_end: null, filed: '2026-03-17' }] },
       } }) });
     });
     try {
@@ -422,7 +422,7 @@ describe('frontend (browser)', () => {
       assert.match(text, /Why 93 companies failed/);
       assert.match(text, /90 companies: NSM search API returned 403/);
       assert.match(text, /3 companies: NSM search API returned 404/);
-      assert.match(text, /2 annual, 1,200 half-year\. Ask Claude to read themSHELL <b>PLC<\/b>, annual to Dec 31, 2025 · FilingIWG, annual, filed Mar 17, 2026 · Filing/);
+      assert.match(text, /2 annual, 1,200 half-year, 3 to read again after a failed check\. Ask Claude to read themSHELL <b>PLC<\/b>, annual to Dec 31, 2025 · FilingIWG, annual, filed Mar 17, 2026 · Filing/);
       assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("jobs")).overflowY), "auto", "the panel body scrolls inside its card");
       await page.click('#jobs-waiting summary');
       // Pause posts the action; the panel then shows the paused state from /api/jobs.
@@ -439,7 +439,7 @@ describe('frontend (browser)', () => {
       assert.equal(await page.evaluate(() => document.getElementById('jobs-waiting').open), true, 'an opened list stays open when the panel is redrawn');
       idle = true;
       paused = false;
-      await page.waitForFunction(() => /1,202 to read/.test(document.getElementById('jobs').textContent));
+      await page.waitForFunction(() => /1,205 to read/.test(document.getElementById('jobs').textContent));
       assert.equal(await page.locator('#jobs button').count(), 0);
       await page.unroute('**/api/jobs/pause');
       await page.keyboard.press('Escape');

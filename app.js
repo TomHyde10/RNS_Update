@@ -2576,8 +2576,8 @@ function reportsCard({ enabled, reports }) {
   const { running: r, last, next, paused, waiting } = reports;
   const button = (action, label, cls = '') => `<button type="button" id="jobs-pause"${cls} data-action="${action}">${label}</button>`;
   const name = r && r.current ? ` · ${escapeHtml(r.current.name)}` : '';
-  const { annual, halfYears } = waiting;
-  const count = annual.length + halfYears;
+  const { annual, halfYears, again = 0 } = waiting;
+  const count = annual.length + halfYears + again;
   let state = count ? stateMark('warn', `${count.toLocaleString('en-GB')} to read`) : stateMark('ok', 'All read');
   if (paused) state = stateMark('warn', 'Paused');
   else if (r) state = stateMark('busy', 'Checking');
@@ -2585,7 +2585,7 @@ function reportsCard({ enabled, reports }) {
   return jobCard(title, state, line, {
     bar: r ? progressBar(r.done, r.companies, 'Companies checked') : '',
     button: paused ? button('resume', 'Resume', ' class="primary"') : r ? button('pause', 'Pause') : '',
-    list: count ? fold('jobs-waiting', `${annual.length} annual, ${halfYears.toLocaleString('en-GB')} half-year. Ask Claude to read them`, `<ul class="jobs-failed">${annual.map((f) => {
+    list: count ? fold('jobs-waiting', `${annual.length} annual, ${halfYears.toLocaleString('en-GB')} half-year${again ? `, ${again.toLocaleString('en-GB')} to read again after a failed check` : ''}. Ask Claude to read them`, `<ul class="jobs-failed">${annual.map((f) => {
       const href = safeHref(f.url);
       return `<li>${escapeHtml(f.name)}${f.period_end ? `, annual to ${escapeHtml(shortDate(f.period_end))}` : f.filed ? `, annual, filed ${escapeHtml(shortDate(f.filed))}` : ''}${href ? ` · <a class="link" href="${escapeHtml(href)}" target="_blank" rel="noopener">Filing</a>` : ''}</li>`;
     }).join('')}</ul>`) : '',

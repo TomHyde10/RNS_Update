@@ -137,7 +137,7 @@ describe('share counts in the database', { skip: process.env.TEST_DATABASE_URL ?
       statements: { income: { title: 'Income statement', columns, lines: [line('ifrs-full:ProfitLoss', 'Profit', 5210), line(CONCEPTS.eps, 'Basic (pence)', 539.4, true)] } } });
     const [saved] = await statementsStore.listStatements([LEI]);
     assert.equal(saved.statements.income.lines[1].per_share.values[0], 5.394);
-    assert.match(saved.warnings.join(), /^Income statement: check the size: "Basic \(pence\)" is 100 times too large for the 1,017m shares/);
+    assert.match(saved.warnings.join(), /(^|,)Income statement: check the size: "Basic \(pence\)" is 100 times too large for the 1,017m shares/);
     assert.notEqual(saved.grade && (saved.grade.grade ?? saved.grade), 1);
   });
 

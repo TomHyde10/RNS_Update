@@ -160,7 +160,7 @@ describe('checkContent', () => {
   it('spots footnotes read as lines, and leaves real lines alone', () => {
     const found = (label) => checkContent('cashflow', sheet([label, 5])).length;
     for (const l of ['Includes £', 'The loss before tax for non-benchmark items of US$', '2. Interest paid includes the interest element of lease payments of £', '** Included within cash and cash equivalents are cash balances', 'The notes on pages 115 to 153 form part of these']) assert.equal(found(l), 1, l);
-    for (const l of ['* Lease liabilities', 'Basic earnings per $', 'Revenue..............', 'Purchase of shares (£m)', 'Proceeds from the issue of notes', 'Tax on items included in equity']) assert.equal(found(l), 0, l);
+    for (const l of ['* Lease liabilities', 'Basic earnings per $', 'Revenue..............', 'Purchase of shares (£m)', 'Basic earnings per share (€ cents)', 'Proceeds from the issue of notes', 'Tax on items included in equity']) assert.equal(found(l), 0, l);
   });
 });
 

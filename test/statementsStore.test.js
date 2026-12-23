@@ -43,7 +43,7 @@ if (!TEST_DATABASE_URL) {
       const list = await store.listStatements([LEI]);
       assert.equal(list.length, 1);
       assert.deepEqual(list[0].statements.income.lines[0].values, [120]);
-      assert.deepEqual(list[0].warnings, ['w']);
+      assert.match(list[0].warnings[0], /^Income statement: looks incomplete/, 'checked when read, whatever was saved with it');
       const { rows } = await pool.query("SELECT count(*)::int AS n FROM information_schema.tables WHERE table_name IN ('filing_statements', 'adjustment_rules')");
       assert.equal(rows[0].n, 0);
     });
@@ -58,10 +58,10 @@ if (!TEST_DATABASE_URL) {
       const callTool = async (name, args) => (await handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })).result.structuredContent;
       await store.saveStatements(LEI, { ...row(1), filing_url: 'https://data.fca.org.uk/artefacts/v1.zip', warnings: ['Income statement: looks incomplete (only 1 line); check it against the report.'] });
       const all = await callTool('get_statement_grades', { leis: [LEI] });
-      assert.deepEqual(all.counts, { 1: 1, 2: 1, 3: 4 }); // income only in both
-      assert.deepEqual(all.reasons, { 'not read': 4, incomplete: 1 });
+      assert.deepEqual(all.counts, { 1: 0, 2: 2, 3: 4 }); // one line of income only in both
+      assert.deepEqual(all.reasons, { 'not read': 4, incomplete: 2 });
       const two = await callTool('get_statement_grades', { leis: [LEI], grade: 2 });
-      assert.deepEqual(two.statements.map((s) => [s.statement, s.reasons]), [['income', ['incomplete']]]);
+      assert.deepEqual(two.statements.map((s) => [s.statement, s.reasons]), [['income', ['incomplete']], ['income', ['incomplete']]]);
     });
 
     it('loads the readings once, removes what the old reader made, keeps a copy, and leaves Claude\'s own rows alone (ADR-062)', async () => {

@@ -27,6 +27,6 @@ that should agree with it.
 
 ## Consequences
 - On the code before ADR-065 these find the faults in its points 2 to 6; 1 (results day) and 7 (currency) have no check here, only their own tests.
-- Barclays is new: its dividend line includes coupons on other equity, so its dividend yield is about twice the shareholders'. Not put right.
+- Barclays is new: its dividend line includes coupons on other equity, so its dividend yield is about twice the shareholders'. Put right by ADR-067.
 - Growth, returns and directors' dealings have no check against another source.
 - Past months are worked out again once (history version 9). They have no cautions.

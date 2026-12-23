@@ -156,8 +156,11 @@ describe('de-listed companies with a database', { skip: !process.env.TEST_DATABA
     const live = { lei: LIVE, kind: 'company', sector: 'Energy', code: 'DLIVE' };
     const rankAt = async (month) => ((await history.history(LIVE)).find((m) => m.month === month) || { ranks: {} }).ranks.momentum;
     await history.update([live, ...await store.forHistory()], stores);
-    // The changes above started the server's own run; this one then waits its turn.
-    for (let i = 0; i < 100 && !(await history.history(LIVE)).some((m) => m.month === '2026-11-30'); i++) await new Promise((r) => setTimeout(r, 100));
+    // The changes above started the server's own run, which can also take this one's place in the queue: ask until it's done.
+    for (let i = 0; i < 100 && !(await history.history(LIVE)).some((m) => m.month === '2026-11-30'); i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      await history.update([live, ...await store.forHistory()], stores);
+    }
     const months = (await history.history(GONE)).map((m) => m.month);
     assert.equal(months[months.length - 1], '2026-03-31');
     const [during, later] = [await rankAt('2026-03-31'), await rankAt('2026-05-31')];
