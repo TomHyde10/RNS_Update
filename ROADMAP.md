@@ -6,7 +6,8 @@ and builds a portfolio from the best of them.
 **How:** extend this app, don't start again. Filings, statements, prices and three of the four factors are already here.
 Still missing: figures safe to buy on, a quality factor, one combined score, a screener page, and the portfolio.
 
-This file is the only plan. Tick a box when its check passes. `.10x/status.md` is history.
+This file is the only plan. Tick a box when its check passes. Earlier plans and reviews (`.10x/`, but for the ADRs) were deleted
+on 22 December 2026; they are in the git history up to `506c39c`.
 
 ## 1. What the app does today
 
@@ -301,3 +302,9 @@ Otherwise it takes the simplest option, notes it in the commit and carries on.
 
 **The owner's part:** merge and deploy each phase (or let Claude merge once tests pass), look over the first top 25 in
 Phase 3, and accept the first portfolio in Phase 4.
+
+## For the owner, from the deleted notes
+
+- [ ] **Murray International** is on the watchlist under an LEI the FCA has no filings for (213800GCWBY7VAU5ZI70). They are under
+      549300BP77JO5Y8LM553: add that one, then remove the old one.
+- [ ] Check the sectors set with least certainty: FVA, FOUR, ATG, COA, CAPD, MTLN, RM, SWC, MKS, GRG.

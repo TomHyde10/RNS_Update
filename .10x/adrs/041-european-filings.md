@@ -6,8 +6,7 @@
 
 ## Context
 The user wants annual and half-year reports for watchlist companies listed in France and the Netherlands. ESAP should replace this by July 2027,
-so it must be small and easy to delete. Norway is left out: Oslo Bors' terms bar copying except for private use. Source tests:
-`../reviews/2026-12-22-eu-filings-phase0.md`.
+so it must be small and easy to delete. Norway is left out: Oslo Bors' terms bar copying except for private use.
 
 ## Decision
 - `lib/filingsFR.js` and `lib/filingsNL.js` each export `fetchFilings(company, from, to)` returning common records. `lib/euFilings.js` picks one by

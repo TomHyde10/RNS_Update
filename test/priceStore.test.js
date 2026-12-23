@@ -102,6 +102,12 @@ it('reads a code\'s closes as one series, oldest first', { skip }, async () => {
   assert.deepEqual(s, { dates: ['2001-01-09', '2001-01-10', '2001-01-12', '2001-01-16'], closes: [345, 350, 352, 360] });
 });
 
+it('reads volumes newest first, on the latest share count, with the value as traded', { skip }, async () => {
+  const rows = (await store.volumes(CODE, 10)).map((r) => [r.date, Math.round(r.shares), r.value]);
+  assert.deepEqual([rows[0], rows.at(-2), rows.at(-1)], [['2001-01-16', 1000, 360000], ['2001-01-09', 1000, 345000], ['2001-01-08', 2000, 680000]]);
+  assert.equal((await store.volumes(CODE, 2)).length, 2);
+});
+
 it('finds the dates single codes lack, from their first close, on days the market traded (ADR-040)', { skip }, async () => {
   const save = async (code, dates) => {
     await store.saveCloses(dates.map((date) => ({ code, date, close: 10, currency: 'GBX' })));

@@ -25,7 +25,7 @@ Everything the app does. If it isn't in this table, it isn't in the app.
 | Feature | What it is for | Files |
 |---|---|---|
 | **Companies** | Shortlist (starred), companies with new filings, and a table for each sector, trusts and your own groups | `app.js` |
-| **Company page** | Price chart with filings marked on it, filings, statements, valuation, factors, five years of history | `app.js`, `chart.js` |
+| **Company page** | Price chart with filings marked on it, the latest day's trading against its 5, 30 and 90 day averages, filings, statements, valuation, factors, five years of history | `app.js`, `chart.js` |
 | **Screener** | Every eligible company by combined score; filters, factor weights, CSV | `app.js`, `score.js` |
 | **Portfolio** | Up to 40 holdings built from the screener, a proposal each month, a check on every new company, trades and costs, the track record, dividends that don't match their announcement. Never trades | `lib/portfolio.js`, `portfolioStore.js`, `portfolioChecks.js`, `dividendCheck.js` |
 | **Filings** | Everything filed, by type, group and period; routine ones hidden unless ticked | `lib/fetchReports.js`, `cacheStore.js` |
@@ -177,7 +177,8 @@ Take one by hand before changing data by hand. Restore one into a new, temporary
 
 These can't be rebuilt, so check they are in the restored copy: **`portfolio_rebalances`**, `portfolio_checks`, `watchlist_companies`,
 `delisted_companies`, `filing_figures`, `notification_subscriptions`, `seen_reports`. Everything else comes back from the
-FCA and EODHD, slowly. `push_subscriptions` and `eu_documents` belong to removed features and are no longer used.
+FCA and EODHD, slowly. `push_subscriptions`, `eu_documents`, `gilt_plans` and `nsm_cache` belong to removed features and are
+no longer used.
 
 ## Testing
 

@@ -5,7 +5,6 @@
 **Date:** 2026-12-22
 **Feature:** ui-redesign
 **Author:** 10x-Team (Architect + Staff Engineer)
-**Spec:** .10x/specs/2026-12-22-ui-redesign-design.md
 
 ## Context
 The app grew around a filings feed split into trusts and companies, with prices, factors and statements added later.

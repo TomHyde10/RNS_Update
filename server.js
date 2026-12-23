@@ -502,7 +502,7 @@ async function handleRequest(req, res) {
   }
 
   // ADR-038: five years of closes for the chart, on the latest share count, with the FTSE All-Share and the group's
-  // average on the same dates. Without `lei`, the index itself.
+  // average on the same dates, and its trading volume. Without `lei`, the index itself.
   if (parsed.pathname === '/api/chart' && req.method === 'GET') {
     const company = parsed.searchParams.has('lei') ? await watchedCompany(req, res, parsed) : {};
     if (!company) return;
@@ -991,12 +991,16 @@ async function chartFor(company) {
   const code = company.lei ? company.ticker && prices.eodhdCode(company.ticker) : prices.INDEX_CODE;
   if (!code) return { dates: [], closes: [] };
   const from = market.yearsBefore(new Date().toISOString().slice(0, 10), 5);
-  const [closes, splits] = await Promise.all([priceStore.series([code, prices.INDEX_CODE], from), priceStore.splitsFor([code])]);
+  const [closes, splits, volumes] = await Promise.all([
+    priceStore.series([code, prices.INDEX_CODE], from), priceStore.splitsFor([code]),
+    company.lei ? priceStore.volumes(code, Math.max(...market.VOLUME_DAYS) + 1) : [],
+  ]);
   if (!closes.has(code)) return { dates: [], closes: [] };
   const own = market.splitAdjusted(closes.get(code), splits);
   const round = (list) => list.map((v) => (v === null ? null : Math.round(v * 10000) / 10000));
   const out = { dates: own.dates, closes: round(own.closes) };
   if (!company.lei) return out;
+  out.volume = market.volumeTable(volumes);
   if (closes.has(prices.INDEX_CODE)) out.index = market.align(closes.get(prices.INDEX_CODE), own.dates);
   const group = market.groupOf(company);
   // The averages come with the factor table; the chart does without one that couldn't be worked out.
