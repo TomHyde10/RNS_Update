@@ -980,8 +980,8 @@ const decimalsOf = (v) => Math.min(2, (String(Math.abs(v)).split('.')[1] || '').
 const SCALE_WORDS = { 1: '', 1000: 'thousands', 1000000: 'millions', 1000000000: 'billions' };
 const CURRENCY_SIGNS = { GBP: '£', USD: '$', EUR: '€' };
 
-// ADR-045.
-const GRADE_WORDS = { 1: ' <span class="st-grade">Checks passed</span>', 2: ' <span class="st-grade st-check">Needs checking</span>' };
+// ADR-045, ADR-069: a figure that disagrees with the company's other reports, else how many readings agree.
+const gradeWords = (row, key) => (row.grades?.[key]?.grade === 2 ? ' <span class="st-grade st-check">Needs checking</span>' : row.readings === 2 ? ' <span class="st-grade">Read twice</span>' : row.readings === 1 ? ' <span class="st-grade">Read once</span>' : '');
 // One filing's three statements exactly as printed (ADR-024), with a picker for the filing.
 function statementsTable(stmts, pick) {
   const row = stmts.find((r) => r.filing_url === pick) || stmts[0];
@@ -1005,7 +1005,7 @@ function statementsTable(stmts, pick) {
       const dp = Math.max(0, ...l.values.filter((v) => v !== null && v !== undefined).map(decimalsOf));
       return `<tr${cls}><th scope="row">${escapeHtml(l.label)}</th>${l.values.map((v) => `<td>${escapeHtml(printed(v, dp))}</td>`).join('')}${grows ? `<td class="none"><span class="yg">${growthText(l.values[0], l.values[1])}</span></td>` : ''}</tr>`;
     }).join('');
-    return `<details class="st" data-statement="${key}"${openStatements.has(key) ? ' open' : ''}><summary>${escapeHtml(st.title || '')}${GRADE_WORDS[row.grades?.[key]?.grade] || ''}</summary>
+    return `<details class="st" data-statement="${key}"${openStatements.has(key) ? ' open' : ''}><summary>${escapeHtml(st.title || '')}${gradeWords(row, key)}</summary>
       <div class="scroll"><table class="figures-table stmt-table"><caption class="visually-hidden">${escapeHtml(st.title || '')}</caption><thead><tr><th scope="col"><span class="visually-hidden">Line</span></th>${head}</tr></thead><tbody>${body}</tbody></table></div></details>`;
   };
   const warnings = (row.warnings || []).length ? `<ul class="stmt-warnings">${row.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>` : '';
@@ -2569,6 +2569,25 @@ function refreshCard({ running: r, last, next }) {
   });
 }
 
+// The reports whose three readings differ (ADR-069): the owner looks in the filing and picks, or has it read afresh.
+const settlePicks = new Map(); // `${url} ${row id}` -> reading; the panel is redrawn every 3 seconds
+const STATEMENT_WORDS = { income: 'Income statement', balance: 'Balance sheet', cashflow: 'Cash flow statement' };
+function settleList(reports) {
+  if (!reports.length) return '';
+  const pick = (url, id, label, options) => {
+    const chosen = settlePicks.get(`${url} ${id}`);
+    return `<label>${label} <select id="settle-${escapeHtml(`${url} ${id}`)}" data-pick="${escapeHtml(String(id))}"><option value="">Pick a reading</option>${options.map((o, i) => `<option value="${i + 1}"${chosen === i + 1 ? ' selected' : ''}>${escapeHtml(o)}</option>`).join('')}</select></label>`;
+  };
+  const figures = (r, tags) => (r.values.every((v) => !v) ? 'No such row' : r.values.map((v) => (v === null ? 'blank' : v.toLocaleString('en-GB', { maximumFractionDigits: 6 }))).join(' | ')) + (tags ? ` (${r.concept || 'no tag'})` : '');
+  return fold('jobs-settle', `${reports.length} to settle: three readings differ`, reports.map((r) => {
+    const href = safeHref(r.filing_url);
+    return `<div class="settle" data-lei="${escapeHtml(r.lei)}" data-url="${escapeHtml(r.filing_url)}"><p>${escapeHtml(r.name)}, to ${escapeHtml(shortDate(r.period_end))}${href ? ` · <a class="link" href="${escapeHtml(href)}" target="_blank" rel="noopener">Filing</a>` : ''}</p>
+      ${r.rows.length ? r.rows.map((row) => pick(r.filing_url, row.id, `${STATEMENT_WORDS[row.statement]}: ${escapeHtml(row.label || 'a row without a label')} (${escapeHtml(row.columns.join(' | '))})`, row.readings.map((x) => figures(x, row.tags)))).join('')
+    : pick(r.filing_url, 'whole', `The readings differ as a whole${r.differ.length ? ` (${escapeHtml(r.differ.join(', '))})` : ''}`, ['First reading', 'Second reading', 'Third reading'])}
+      <p><button type="button" class="primary" data-settle="save">Save</button> <button type="button" data-settle="again">Read it afresh</button></p></div>`;
+  }).join(''));
+}
+
 // The reports waiting for Claude to read them (ADR-062), and the nightly check that finds them.
 function reportsCard({ enabled, reports }) {
   const title = 'Reports for Claude to read';
@@ -2576,8 +2595,8 @@ function reportsCard({ enabled, reports }) {
   const { running: r, last, next, paused, waiting } = reports;
   const button = (action, label, cls = '') => `<button type="button" id="jobs-pause"${cls} data-action="${action}">${label}</button>`;
   const name = r && r.current ? ` · ${escapeHtml(r.current.name)}` : '';
-  const { annual, halfYears, again = 0 } = waiting;
-  const count = annual.length + halfYears + again;
+  const { annual, halfYears, again = 0, settle = [] } = waiting;
+  const count = annual.length + halfYears + again + settle.length;
   let state = count ? stateMark('warn', `${count.toLocaleString('en-GB')} to read`) : stateMark('ok', 'All read');
   if (paused) state = stateMark('warn', 'Paused');
   else if (r) state = stateMark('busy', 'Checking');
@@ -2585,10 +2604,10 @@ function reportsCard({ enabled, reports }) {
   return jobCard(title, state, line, {
     bar: r ? progressBar(r.done, r.companies, 'Companies checked') : '',
     button: paused ? button('resume', 'Resume', ' class="primary"') : r ? button('pause', 'Pause') : '',
-    list: count ? fold('jobs-waiting', `${annual.length} annual, ${halfYears.toLocaleString('en-GB')} half-year${again ? `, ${again.toLocaleString('en-GB')} to read again after a failed check` : ''}. Ask Claude to read them`, `<ul class="jobs-failed">${annual.map((f) => {
+    list: settleList(settle) + (count > settle.length ? fold('jobs-waiting', `${annual.length} annual, ${halfYears.toLocaleString('en-GB')} half-year${again ? `, ${again.toLocaleString('en-GB')} for another reading` : ''}. Ask Claude to read them`, `<ul class="jobs-failed">${annual.map((f) => {
       const href = safeHref(f.url);
       return `<li>${escapeHtml(f.name)}${f.period_end ? `, annual to ${escapeHtml(shortDate(f.period_end))}` : f.filed ? `, annual, filed ${escapeHtml(shortDate(f.filed))}` : ''}${href ? ` · <a class="link" href="${escapeHtml(href)}" target="_blank" rel="noopener">Filing</a>` : ''}</li>`;
-    }).join('')}</ul>`) : '',
+    }).join('')}</ul>`) : ''),
   });
 }
 
@@ -2746,7 +2765,28 @@ document.getElementById('jobs-button').addEventListener('click', () => {
   jobsTimer = setInterval(loadJobs, 3000); // only while the panel is open
 });
 
+document.getElementById('jobs').addEventListener('change', (e) => {
+  const select = e.target.closest('[data-pick]');
+  if (select) settlePicks.set(`${select.closest('.settle').dataset.url} ${select.dataset.pick}`, Number(select.value) || null);
+});
+
 document.getElementById('jobs').addEventListener('click', async (e) => {
+  const settle = e.target.closest('[data-settle]');
+  if (settle) {
+    const report = settle.closest('.settle');
+    const picks = settle.dataset.settle === 'again' ? null : Object.fromEntries([...report.querySelectorAll('[data-pick]')].map((s) => [s.dataset.pick, Number(s.value)]));
+    if (picks && Object.values(picks).includes(0)) { window.alert('Pick a reading for every row first.'); return; }
+    settle.disabled = true;
+    try {
+      const { ok, data } = await parseJsonResponse(await fetch('/api/jobs/settle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lei: report.dataset.lei, url: report.dataset.url, picks }) }));
+      if (!ok) throw new Error(data.error || "Couldn't save that.");
+      for (const key of settlePicks.keys()) if (key.startsWith(`${report.dataset.url} `)) settlePicks.delete(key);
+    } catch (err) {
+      window.alert(err.message || String(err));
+    }
+    loadJobs(true);
+    return;
+  }
   const button = e.target.closest('#jobs-pause');
   if (!button) return;
   button.disabled = true;

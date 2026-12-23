@@ -388,6 +388,25 @@ async function handleRequest(req, res) {
     return;
   }
 
+  // ADR-069: the owner's word where three readings of a report differ: { lei, url, picks: { row id: 1, 2 or 3 } }, or picks null to read it again.
+  if (parsed.pathname === '/api/jobs/settle' && req.method === 'POST') {
+    readJsonBody(req, res, async (body) => {
+      if (!statementsStore.enabled) { sendJson(req, res, 503, { error: 'This needs the database (DATABASE_URL).' }); return; }
+      if (typeof body.lei !== 'string' || typeof body.url !== 'string' || typeof body.picks !== 'object') { sendJson(req, res, 400, { error: 'lei, url and picks are needed.' }); return; }
+      try {
+        const done = await statementsStore.settleByOwner(body.lei, body.url, body.picks);
+        waitingCache.at = 0;
+        if (!done) { sendJson(req, res, 409, { error: 'Pick a reading for every row. If you did, this report has changed since: open the panel again.' }); return; }
+        if (body.picks) await mcpServer.statementsSaved(body.lei);
+        sendJson(req, res, 200, { ok: true });
+      } catch (err) {
+        console.error('Settling a report failed:', err);
+        sendJson(req, res, 500, { error: "Couldn't save that. Try again." });
+      }
+    });
+    return;
+  }
+
   if (parsed.pathname === '/api/lookup' && req.method === 'GET') {
     const q = (parsed.searchParams.get('q') || '').trim();
     if (q.length < 3 || q.length > 60) {
@@ -1027,24 +1046,26 @@ function refreshState() {
   return { ...backgroundJobs.refreshStatus, running, next: refreshSchedule ? refreshSchedule.next : null };
 }
 // The reports Claude hasn't read yet: { annual: [{ lei, name, period_end, filed, url }] newest first, halfYears: how many,
-// again: how many saved ones fail a check and have to be read again }.
+// again: how many need a second or third reading, settle: those whose three readings differ (statementsStore.toSettle) }.
 // De-listed companies' count too. The panel polls every 3 seconds, so kept for 30.
 let waitingCache = { at: 0, value: null };
 function reportsWaiting() {
   if (Date.now() - waitingCache.at < 30 * 1000) return waitingCache.value;
   const value = (async () => {
-    if (!statementsStore.enabled) return { annual: [], halfYears: 0, again: 0 };
+    if (!statementsStore.enabled) return { annual: [], halfYears: 0, again: 0, settle: [] };
     try {
       const companies = [...(await delistedStore.list()).companies.filter((c) => c.included), ...await enabledCompanies()];
       const names = new Map(companies.map((c) => [c.lei, c.name || c.lei]));
-      const rows = (await buildLogStore.listLog({ status: 'needs_claude' })).filter((r) => names.has(r.lei));
+      const all = (await buildLogStore.listLog()).filter((r) => names.has(r.lei));
+      const rows = all.filter((r) => r.status === 'needs_claude');
       const annual = rows.filter((r) => r.kind === 'annual').sort((a, b) => String(b.filed).localeCompare(String(a.filed)))
         .map((r) => ({ lei: r.lei, name: names.get(r.lei), period_end: r.period_end, filed: r.filed, url: r.filing_url }));
-      const again = (await buildLogStore.listLog({ status: 'read_again' })).filter((r) => names.has(r.lei)).length;
-      return { annual, halfYears: rows.length - annual.length, again };
+      const again = all.filter((r) => r.status === 'needs_second_reading' || r.status === 'needs_third_reading').length;
+      const settle = all.some((r) => r.status === 'needs_owner') ? (await statementsStore.toSettle()).map((r) => ({ ...r, name: names.get(r.lei) || r.lei })) : [];
+      return { annual, halfYears: rows.length - annual.length, again, settle };
     } catch (err) {
       console.error('Loading the reports to read failed:', err.message || err);
-      return { annual: [], halfYears: 0, again: 0 };
+      return { annual: [], halfYears: 0, again: 0, settle: [] };
     }
   })();
   waitingCache = { at: Date.now(), value };
@@ -1082,9 +1103,9 @@ function startBackgroundJobs() {
       unplanned: plannedAt ? await buildLogStore.unplannedLeis(all) : new Set(),
       failed: plannedAt ? new Set((await buildLogStore.listLog({ status: 'plan_failed' })).map((r) => r.lei)) : new Set(),
     });
-    // ADR-067: the saved reports that fail a check, to be read again.
+    // ADR-069: which saved reports disagree with the company's others, for the scores' "check" marks.
     let changed = false;
-    for (const lei of all) changed = await buildLogStore.recordChecks(lei).catch((err) => { console.error(`Couldn't check the statements of ${lei}:`, err.message || err); return false; }) || changed;
+    for (const lei of all) changed = await statementsStore.recordChecks(lei).catch((err) => { console.error(`Couldn't check the statements of ${lei}:`, err.message || err); return false; }) || changed;
     if (changed) mcpServer.refreshFactors();
     const names = Object.fromEntries(companies.map((c) => [c.lei, c.name || c.lei]));
     const planned = await backgroundJobs.planReports({ leis: plan.leis, plan: mcpServer.extractionPlan, log: buildLogStore, names, trigger });

@@ -366,7 +366,7 @@ describe('frontend (browser)', () => {
         cashflow: st('Group cash flow statement', [{ label: 'Cash generated from operations', kind: 'line', values: [2000, 1800] }]),
       },
     };
-    const annual = { ...half, filing_url: 'https://data.fca.org.uk/artefacts/NSM/Portal/NI-1/NI-1_X-2026-02-28.zip', period_end: '2026-02-28', period_type: 'annual',
+    const annual = { ...half, filing_url: 'https://data.fca.org.uk/artefacts/NSM/Portal/NI-1/NI-1_X-2026-02-28.zip', period_end: '2026-02-28', period_type: 'annual', readings: 2,
       warnings: ['Balance sheet: something to check.'], grades: { income: { grade: 1 }, balance: { grade: 2 }, cashflow: { grade: null } }, statements: { ...half.statements, income: st('Income statement', [{ label: 'Revenue', kind: 'line', values: [70000, 69000] }]) } };
     await page.route('**/api/statements?*', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, statements: [half, annual] }) }));
     const rowsText = (n) => page.locator('.stmt-table').nth(n).locator('tbody tr')
@@ -389,7 +389,7 @@ describe('frontend (browser)', () => {
       assert.deepEqual(await rowsText(0), ['Revenue | 70,000 | 69,000']);
       assert.equal(await page.isVisible('.stmt-table >> nth=0'), true, 'an opened statement stays open for the next filing');
       assert.equal(await page.textContent('.stmt-warnings'), 'Balance sheet: something to check.');
-      assert.deepEqual(await page.locator('details.st summary').allTextContents(), ['Income statement Checks passed', 'Group balance sheet Needs checking', 'Group cash flow statement']);
+      assert.deepEqual(await page.locator('details.st summary').allTextContents(), ['Income statement Read twice', 'Group balance sheet Needs checking', 'Group cash flow statement Read twice']);
       assert.match(await page.textContent('#statement-filing option:checked'), /^Annual to [^·]*$/);
     } finally {
       await page.unroute('**/api/statements?*');
@@ -422,7 +422,7 @@ describe('frontend (browser)', () => {
       assert.match(text, /Why 93 companies failed/);
       assert.match(text, /90 companies: NSM search API returned 403/);
       assert.match(text, /3 companies: NSM search API returned 404/);
-      assert.match(text, /2 annual, 1,200 half-year, 3 to read again after a failed check\. Ask Claude to read themSHELL <b>PLC<\/b>, annual to Dec 31, 2025 · FilingIWG, annual, filed Mar 17, 2026 · Filing/);
+      assert.match(text, /2 annual, 1,200 half-year, 3 for another reading\. Ask Claude to read themSHELL <b>PLC<\/b>, annual to Dec 31, 2025 · FilingIWG, annual, filed Mar 17, 2026 · Filing/);
       assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("jobs")).overflowY), "auto", "the panel body scrolls inside its card");
       await page.click('#jobs-waiting summary');
       // Pause posts the action; the panel then shows the paused state from /api/jobs.
@@ -450,6 +450,33 @@ describe('frontend (browser)', () => {
       assert.equal(calls, after, 'no polling once hidden');
     } finally {
       await page.unroute('**/api/jobs');
+    }
+  });
+
+  it('ADR-069: a report whose three readings differ is settled in Background jobs, and a pick outlives the redraw', async () => {
+    const url = 'https://data.fca.org.uk/artefacts/x.zip';
+    let settled = false;
+    let posted;
+    await page.route('**/api/jobs', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, refresh: { running: null, next: null, last: null }, reports: { running: null, last: null, next: null, paused: false,
+      waiting: { halfYears: 0, annual: [], again: 0, settle: settled ? [] : [{ lei: 'Y', name: 'SHELL <b>PLC</b>', filing_url: url, period_end: '2025-12-31', differ: [], rows: [{ id: 4, statement: 'income', label: 'Revenue', columns: ['2025', '2024'], tags: false, readings: [{ values: [1200.5, 9] }, { values: [-1200.5, 9] }, { values: [null, null] }] }] }] } } }) }));
+    await page.route('**/api/jobs/settle', (route) => { posted = route.request().postDataJSON(); settled = true; route.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
+    try {
+      await page.goto(`${BASE}/`);
+      await page.click('#settings-button');
+      await page.click('#jobs-button');
+      await page.click('#jobs-settle summary');
+      assert.match(await page.textContent('#jobs-settle'), /SHELL <b>PLC<\/b>.*Income statement: Revenue \(2025 \| 2024\)/s);
+      assert.deepEqual(await page.locator('.settle option').allTextContents(), ['Pick a reading', '1,200.5 | 9', '-1,200.5 | 9', 'No such row']);
+      await page.selectOption('.settle select', '2');
+      await page.waitForTimeout(3500);
+      assert.equal(await page.inputValue('.settle select'), '2');
+      await page.click('[data-settle="save"]');
+      await page.waitForSelector('#jobs-settle', { state: 'detached' });
+      assert.deepEqual(posted, { lei: 'Y', url, picks: { 4: 2 } });
+    } finally {
+      await page.unroute('**/api/jobs');
+      await page.unroute('**/api/jobs/settle');
+      await page.keyboard.press('Escape');
     }
   });
 

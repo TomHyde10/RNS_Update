@@ -133,7 +133,7 @@ describe('share counts in the database', { skip: process.env.TEST_DATABASE_URL ?
   it('corrects the saved statement, with a warning that lowers its grade', async () => {
     const columns = [{ label: '12 months to 2026-03-31', period_end: '2026-03-31' }];
     const line = (concept, label, v, per) => ({ concept, label, values: [v], ...(per && { per_share: { currency: 'GBP', values: [v] } }) });
-    await statementsStore.saveStatements(LEI, { filing_url: `${NSM}III.zip`, period_end: '2026-03-31', period_type: 'annual', source: 'claude', currency: 'GBP', scale: 1e6, warnings: [],
+    await require('./saveStatements')(statementsStore, LEI, { filing_url: `${NSM}III.zip`, period_end: '2026-03-31', period_type: 'annual', source: 'claude', currency: 'GBP', scale: 1e6, warnings: [],
       statements: { income: { title: 'Income statement', columns, lines: [line('ifrs-full:ProfitLoss', 'Profit', 5210), line(CONCEPTS.eps, 'Basic (pence)', 539.4, true)] } } });
     const [saved] = await statementsStore.listStatements([LEI]);
     assert.equal(saved.statements.income.lines[1].per_share.values[0], 5.394);

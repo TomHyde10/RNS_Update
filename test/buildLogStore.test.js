@@ -37,11 +37,11 @@ describe('lib/buildLogStore.js', { skip: !TEST_DATABASE_URL }, () => {
     assert.deepEqual((await log.listLog({ leis: [LEI] })).map((r) => r.filing_url).sort(), ['a.pdf', 'z.zip']);
   });
 
-  it('leaves out a filing once its statements are saved, whoever saved them', async () => {
-    await statementsStore.saveStatements(LEI, {
-      filing_url: 'a.pdf', period_end: '2021-02-27', period_type: 'annual', source: 'claude', currency: 'GBP', scale: 1000000,
-      statements: { income: { title: 'Income statement', columns: [], lines: [] } }, warnings: [],
-    });
+  it('leaves out a filing once two readings of it agree', async () => {
+    await pool.query(`INSERT INTO reported_statements (lei, filing_url, period_end, period_type, source, currency, scale, statements, readings)
+      VALUES ($1, 'a.pdf', '2021-02-27', 'annual', 'claude', 'GBP', 1000000, '{}', 1)`, [LEI]);
+    assert.deepEqual((await log.listLog({ leis: [LEI] })).map((r) => [r.filing_url, r.status]).sort(), [['a.pdf', 'needs_second_reading'], ['z.zip', 'needs_claude']]);
+    await pool.query('UPDATE reported_statements SET readings = 2 WHERE lei = $1', [LEI]);
     assert.deepEqual((await log.listLog({ leis: [LEI] })).map((r) => r.filing_url), ['z.zip']);
   });
 
@@ -55,54 +55,34 @@ describe('lib/buildLogStore.js', { skip: !TEST_DATABASE_URL }, () => {
     assert.equal((await ask({})).shown, 3);
   });
 
-  it('sends a saved report that fails a check back to be read, until the filing itself bears it out (ADR-067, ADR-068)', async () => {
+  it('save_statements: a first reading waits, a second that differs is told where, a third settles it (ADR-069)', async () => {
     const { handleMessage } = require('../lib/mcpServer');
     const watchlistStore = require('../lib/watchlistStore');
     const TESCO = '2138002P5RNKC5W2JZ46';
-    const url = 'https://data.fca.org.uk/artefacts/NSM/RNS/again-test.html';
-    const readings = JSON.parse(require('zlib').gunzipSync(require('fs').readFileSync(require('path').join(__dirname, '..', 'data', 'statements.json.gz'))));
-    const tesco = readings.find((r) => r.lei === TESCO && r.period_end === '2025-02-22');
-    // Its last total is misprinted by 7 in the filing: saved as printed, the sum can't add up.
-    const { income } = structuredClone(tesco.statements);
-    const at = income.lines.findLastIndex((l) => l.sum_of && l.values[0]);
-    income.lines[at].values[0] += 7;
-    const printed = (l) => `${l.label} ${l.values.map((v) => (v === null ? '' : v < 0 ? `(${Math.abs(v).toLocaleString('en-GB')})` : v === 0 ? '–' : v.toLocaleString('en-GB'))).join(' ')}`.replace(/\s+/g, ' ').trim();
-    const rows = [income.lines[at], ...[...income.lines[at].sum_of, ...(income.lines[at].minus || [])].map((i) => income.lines[i])].map(printed);
-    const args = { lei: TESCO, filing_url: url, period_end: tesco.period_end, period_type: 'annual', currency: 'GBP', scale: 1000000, eps_scale: 0.01, ...structuredClone(tesco.statements), income };
-    const save = async (over = {}) => { const r = (await handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'save_statements', arguments: { ...args, ...over } } })).result; return r.isError ? r.content[0].text : r.structuredContent; };
-    const again = async () => (await log.listLog({ leis: [TESCO], status: 'read_again' })).filter((r) => r.filing_url === url);
-
+    const url = 'https://data.fca.org.uk/artefacts/NSM/RNS/blind-test.html';
+    const tesco = JSON.parse(require('zlib').gunzipSync(require('fs').readFileSync(require('path').join(__dirname, '..', 'data', 'statements.json.gz')))).find((r) => r.lei === TESCO && r.period_end === '2025-02-22');
+    const save = async (over) => { const r = (await handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'save_statements', arguments: { lei: TESCO, filing_url: url, ...over } } })).result; return r.isError ? r.content[0].text : r.structuredContent; };
+    const whole = { period_end: tesco.period_end, period_type: 'annual', currency: 'GBP', scale: 1000000, eps_scale: 0.01, ...tesco.statements };
+    const wrong = structuredClone(whole);
+    const revenue = (r) => r.income.lines.find((l) => l.concept === 'ifrs-full:Revenue');
+    revenue(wrong).values[0] += 1000;
+    const status = async () => (await log.listLog({ leis: [TESCO] })).filter((r) => r.filing_url === url).map((r) => r.status);
     const before = await watchlistStore.listCompanies();
-    const realFetch = global.fetch;
-    let up = true;
-    global.fetch = async () => { if (!up) throw new Error('down'); return { ok: true, status: 200, headers: new Map([['content-type', 'text/plain']]), arrayBuffer: async () => Uint8Array.from(Buffer.from(`Group income statement\n${rows.join('\n')}\n`)).buffer }; };
     process.env.MCP_ALLOW_WRITES = '1';
     try {
       await watchlistStore.replaceCompanies([...before.filter((c) => c.lei !== TESCO), { lei: TESCO, name: 'Tesco', ticker: 'TSCO', kind: 'company' }]);
-      assert.match(await save(), /doesn't add up.*No quote found in the filing bears out: "/s);
-      assert.match(await save({ printed: rows.map((r) => r.replace(/\d$/, (d) => (Number(d) + 1) % 10)) }), /doesn't add up/, 'not what the filing says');
-      up = false;
-      assert.match(await save({ filing_url: `${url}?2`, printed: rows }), /doesn't add up.*couldn't be checked: .*down/s);
-      up = true;
-      const ok = await save({ printed: rows });
-      assert.deepEqual([ok.failed, ok.confirmed.length > 0, ok.saved.period_end], [[], true, '2025-02-22']);
-      assert.deepEqual(await again(), []);
-      assert.equal((await statementsStore.listStatements([TESCO])).find((r) => r.filing_url === url).grades.income.grade, 1);
-
-      // Saved without the quotes (as the first readings were): back on the list, whatever a plan does, and said what to quote.
-      const { row } = require('../lib/reportedStatements').validateStatements({ ...args, income: tesco.statements.income });
-      const saved = await statementsStore.saveStatements(TESCO, { ...row, statements: { ...row.statements, income } });
-      assert.ok(saved.failed.length && saved.to_quote.includes(income.lines[at].label));
-      assert.equal(await log.recordChecks(TESCO), true);
-      assert.equal(await log.recordChecks(TESCO), false);
-      await log.recordPlan(TESCO, []);
-      assert.match((await again())[0].error, /^Income statement: line \d+ .* but its sum_of/);
+      assert.match(await save(whole), /reading must be 1, 2 or 3/);
+      assert.equal((await save({ ...wrong, reading: 1 })).status, 'needs_second_reading');
+      assert.deepEqual(await status(), ['needs_second_reading']);
+      const { ask, next } = await save({ ...whole, reading: 2 });
+      assert.match(next, /third fresh session/);
+      assert.deepEqual([ask.rows.length, ask.rows[0].statement, await status()], [1, 'income', ['needs_third_reading']]);
+      const done = await save({ reading: 3, rows: [{ id: 1, values: revenue(whole).values }] });
+      assert.deepEqual([done.status, done.saved.period_end, await status()], ['saved', '2025-02-22', []]);
     } finally {
-      global.fetch = realFetch;
       delete process.env.MCP_ALLOW_WRITES;
       await watchlistStore.replaceCompanies(before);
-      await pool.query('DELETE FROM reported_statements WHERE lei = $1', [TESCO]);
-      await pool.query('DELETE FROM build_log WHERE lei = $1', [TESCO]);
+      for (const t of ['reported_statements', 'statement_readings', 'build_log']) await pool.query(`DELETE FROM ${t} WHERE lei = $1`, [TESCO]);
     }
   });
 

@@ -179,7 +179,7 @@ describe('lib/factorHistory.js', { skip: !process.env.TEST_DATABASE_URL && 'TEST
       { key: 'p', filedAt: '2024-08-04T06:00:00Z', item: item('NSM/RNS/x.pdf', 'Half-year Financial Report') },
     ], { size: 1, oldest: new Date('2020-01-01'), replace: true });
     const a = annual('2025-12-31', '2024-12-31', FY25);
-    await statementsStore.saveStatements(LEI, { ...a, filing_url: 'https://data.fca.org.uk/artefacts/2025-12-31.zip', period_type: 'annual', source: 'claude', warnings: [] });
+    await require('./saveStatements')(statementsStore, LEI, { ...a, filing_url: 'https://data.fca.org.uk/artefacts/2025-12-31.zip', period_type: 'annual', source: 'claude', warnings: [] });
     const closes = [];
     for (let d = Date.parse('2024-12-02'); d <= now; d += 7 * 86400000) closes.push({ code: 'FHTEST', date: new Date(d).toISOString().slice(0, 10), close: 340, volume: 1, currency: 'GBX' });
     await priceStore.saveCloses(closes);
@@ -243,7 +243,7 @@ describe('lib/factorHistory.js', { skip: !process.env.TEST_DATABASE_URL && 'TEST
     assert.equal(await h.update(companies, stores), 0);
     const s = savedHalf();
     s.statements.income.lines[0].values[2] = 130;
-    await stores.statementsStore.saveStatements(LEI, { ...s, filing_url: `https://data.fca.org.uk/artefacts/${LINK}`, period_type: 'half-year', source: 'claude', warnings: [] });
+    await require('./saveStatements')(stores.statementsStore, LEI, { ...s, filing_url: `https://data.fca.org.uk/artefacts/${LINK}`, period_type: 'half-year', source: 'claude', warnings: [] });
     assert.deepEqual((await h.halfYearFigures([LEI])).map((r) => [r.filed, r.now.revenue]), [['2026-08-04', 130e6]]);
     assert.equal((await h.reportCounts([LEI])).get(LEI), 3, 'one report read both ways counts once');
     assert.equal(await h.update(companies, stores), 60);

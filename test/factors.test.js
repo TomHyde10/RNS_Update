@@ -254,7 +254,7 @@ describe('lib/factors.js yearTable (ADR-038)', () => {
 describe('lib/factors.js cautions (ADR-066)', () => {
   const columns = [{ period_end: '2025-12-31', period_start: '2025-01-01' }, { period_end: '2024-12-31', period_start: '2024-01-01' }];
   // Ten million profit, 10p EPS: 100m shares at £1.
-  const company = ({ equity = 60, liabilities = 40, da = 5, dividends = -5, start = '2025-01-01', close = 100, paid = [['2024-06-01', 5], ['2025-06-01', 5]], first = '2022-06-01', splits = [], count, again, row = false } = {}) => {
+  const company = ({ equity = 60, liabilities = 40, da = 5, dividends = -5, start = '2025-01-01', close = 100, paid = [['2024-06-01', 5], ['2025-06-01', 5]], first = '2022-06-01', splits = [], count, doubtful, row = false } = {}) => {
     const cols = [{ ...columns[0], period_start: start }, columns[1]];
     const of = (statement, concept, v, extra) => ({ lei: 'X', filing_url: 'u', period_end: '2025-12-31', scale: 1e6, currency: 'GBP', statement, columns: statement === 'balance' ? columns.map(({ period_end }) => ({ period_end })) : cols, line: { kind: 'line', concept, label: '', values: [v, v], ...extra } });
     const lines = [of('income', CONCEPTS.revenue, 80), of('income', CONCEPTS.profit, 10), of('income', CONCEPTS.eps, 10, { per_share: { currency: 'GBP', values: [0.1, 0.1] } }), of('balance', CONCEPTS.equity, equity)];
@@ -262,7 +262,7 @@ describe('lib/factors.js cautions (ADR-066)', () => {
     const [r] = compute({
       companies: [{ lei: 'X', sector: 'Industrials' }], lines: new Map([['X', lines]]), reports: reportsOf(inputs),
       prices: new Map([['X', { ...price(close), splits, dividends: (paid.length && first ? [[first, 5], ...paid] : paid).map(([date, amount]) => ({ date, amount })) }]]),
-      screen: () => ({ again, count: count && { shares: count, exact: true, filed: '2026-12-01', url: 'u' }, traded: 1e9, today: '2026-12-19' }),
+      screen: () => ({ doubtful, count: count && { shares: count, exact: true, filed: '2026-12-01', url: 'u' }, traded: 1e9, today: '2026-12-19' }),
     });
     return row ? r : r.cautions;
   };
@@ -276,8 +276,9 @@ describe('lib/factors.js cautions (ADR-066)', () => {
     assert.match(company({ dividends: 0 })[0], /dividends in its accounts/, 'no line found for a dividend that was paid');
     assert.deepEqual(company({ paid: [] }), [], 'no price data on dividends: nothing to hold it against');
     assert.deepEqual(company({ dividends: -10, paid: [['2025-06-01', 5], ['2025-12-03', 5]] }), [], 'IAG: ex-dividend days before it is paid');
-    assert.match(company({ again: ['2025-12-31'] })[0], /waiting to be read again/);
-    assert.deepEqual(company({ again: ['2022-12-31'] }), [], 'an old report isn’t behind today’s figures');
+    assert.match(company({ doubtful: [{ period_end: '2025-12-31', disagrees: true }] })[0], /disagrees with the company’s other reports/);
+    assert.match(company({ doubtful: [{ period_end: '2025-12-31', once: true }] })[0], /read only once/);
+    assert.deepEqual(company({ doubtful: [{ period_end: '2022-12-31', once: true, disagrees: true }] }), [], 'an old report isn’t behind today’s figures');
   });
 
   it('takes the dividends from the price data where the accounts’ can’t be right (ADR-067)', () => {
