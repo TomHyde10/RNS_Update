@@ -112,6 +112,14 @@ def tagall(M,lei,k,s):
       un=[i for i in range(n) if num[i] and not low[i] and any(same(i,c_) for c_ in c)] 
       dis=any(num[i] and 'discontinued' in low[i] and 'per share' not in low[i] for i in range(n))
       if c and not dis: T[c[0]]=F+'ProfitLoss'
+    # wording no other rule knows: the first total after profit before tax that is the period's result
+    if not has(F+'ProfitLoss'):
+      b=[i for i in range(n) if T[i]==F+'ProfitLossBeforeTax']; nci=any(num[i] and re.search('non-? ?controlling|minority',low[i]) for i in range(n))
+      for i in range(b[-1]+1 if b else 0,n):
+        w=low[i]
+        if re.search('comprehensive|per (ordinary )?share',w) and not re.search(r'^net (comprehensive )?(income|earnings|loss|profit)',w): break
+        if num[i] and L[i][2]['kind']!='line' and re.search('profit|loss|earnings|net income|result',w) and re.search(r'after (income |statutory )?tax|for the|^net |attribut|for (year|period)',w) and not re.search('before|adjusted|underlying|headline|discontinued|operating|continuing',w) and not (nci and re.search('attribut|owners|holders',w)):
+          one(F+'ProfitLoss',i); break
     # an unlabelled line that repeats the profit is the attribution's total
     P=[i for i in range(n) if T[i]==F+'ProfitLoss']
     if P:

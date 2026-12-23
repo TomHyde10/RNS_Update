@@ -1,4 +1,4 @@
-cd /tmp/claude-0/s/367161095277/scratchpad/r2; for d in b/T* b/A* b/H* b/X* b/Y*; do cp $d/*.out ans/ 2>/dev/null; done; python3 -I check.py
+cd /tmp/claude-0/s/367161095277/scratchpad/r2; for d in b/T* b/A* b/H* b/X* b/Y* b/Z* b/P*; do cp $d/*.out ans/ 2>/dev/null; done; python3 -I check.py
 python3 -I - <<'P'
 import json,glob
 C=json.load(open('checks.json'));print('errors',[(i,q['error'][:70]) for i,q in C.items() if 'error' in q])

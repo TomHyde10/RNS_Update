@@ -110,7 +110,7 @@ if __name__=='__main__':
   scale={(r['lei'],r['currency']):r['scale'] for r in D}
   have=C.defaultdict(list)
   for r in D: have[r['lei']].append(r['period_end'])
-  SK={'QLT_A_2021-03-25_NI-00002':'digits dropped from the text of the PDF','NG_A_2020-08-19_NI-00000':'accounts of a finance subsidiary, not the group'}
+  SK={'BRBY_A_2020-10-16_NI-00001':'accounts of a subsidiary, not the group','NG_A_2020-08-19_NI-00000':'accounts of a finance subsidiary, not the group'}
   for i in sorted(CH):
     if 'none' in CH[i] or 'error' in CH[i]: continue
     if i in SK: drop.append((i,SK[i])); continue
