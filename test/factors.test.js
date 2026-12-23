@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
-const { CONCEPTS, compute, convert, adjustedReturn, percentiles, columnFor, yearTable, reportsOf } = require('../lib/factors');
+const { CONCEPTS, compute, convert, adjustedReturn, percentiles, columnFor, yearTable, reportsOf, unreadOf } = require('../lib/factors');
 const { WANTED } = require('../lib/valuation');
 const FOUND = { earnings_yield: 325, book_yield: 300, cash_yield: 300, dividend_yield: 270, ebitda_yield: 157, return_on_capital: 270 };
 
@@ -254,14 +254,14 @@ describe('lib/factors.js yearTable (ADR-038)', () => {
 describe('lib/factors.js cautions (ADR-066)', () => {
   const columns = [{ period_end: '2025-12-31', period_start: '2025-01-01' }, { period_end: '2024-12-31', period_start: '2024-01-01' }];
   // Ten million profit, 10p EPS: 100m shares at £1.
-  const company = ({ equity = 60, liabilities = 40, da = 5, dividends = -5, start = '2025-01-01', close = 100, paid = [['2025-06-01', 5]], count, again, row = false } = {}) => {
+  const company = ({ equity = 60, liabilities = 40, da = 5, dividends = -5, start = '2025-01-01', close = 100, paid = [['2024-06-01', 5], ['2025-06-01', 5]], first = '2022-06-01', splits = [], count, again, row = false } = {}) => {
     const cols = [{ ...columns[0], period_start: start }, columns[1]];
     const of = (statement, concept, v, extra) => ({ lei: 'X', filing_url: 'u', period_end: '2025-12-31', scale: 1e6, currency: 'GBP', statement, columns: statement === 'balance' ? columns.map(({ period_end }) => ({ period_end })) : cols, line: { kind: 'line', concept, label: '', values: [v, v], ...extra } });
     const lines = [of('income', CONCEPTS.revenue, 80), of('income', CONCEPTS.profit, 10), of('income', CONCEPTS.eps, 10, { per_share: { currency: 'GBP', values: [0.1, 0.1] } }), of('balance', CONCEPTS.equity, equity)];
     const inputs = [of('balance', 'ifrs-full:Assets', 100), of('balance', 'ifrs-full:Liabilities', liabilities), of('cashflow', 'ifrs-full:AdjustmentsForDepreciationAndAmortisationExpense', da), ...(dividends ? [of('cashflow', 'ifrs-full:DividendsPaidClassifiedAsFinancingActivities', dividends)] : [])];
     const [r] = compute({
       companies: [{ lei: 'X', sector: 'Industrials' }], lines: new Map([['X', lines]]), reports: reportsOf(inputs),
-      prices: new Map([['X', { ...price(close), dividends: paid.map(([date, amount]) => ({ date, amount })) }]]),
+      prices: new Map([['X', { ...price(close), splits, dividends: (paid.length && first ? [[first, 5], ...paid] : paid).map(([date, amount]) => ({ date, amount })) }]]),
       screen: () => ({ again, count: count && { shares: count, exact: true, filed: '2026-12-01', url: 'u' }, traded: 1e9, today: '2026-12-19' }),
     });
     return row ? r : r.cautions;
@@ -285,8 +285,23 @@ describe('lib/factors.js cautions (ADR-066)', () => {
     assert.deepEqual([metrics.dividend_yield, metrics.dividend_growth], [0.05, 0.25]);
     assert.equal(company({ row: true }).metrics.dividend_yield, 0.05);
     assert.equal(company({ row: true, dividends: -6 }).metrics.dividend_yield, 0.06, 'near enough: the accounts’ own');
+    // A past month, ten for one since: its price and dividends are both of the old shares.
+    assert.deepEqual(company({ splits: [{ date: '2027-02-01', ratio: 10 }] }), []);
+    assert.equal(company({ row: true, dividends: -11, splits: [{ date: '2027-02-01', ratio: 10 }] }).metrics.dividend_yield, 0.05);
+    // The price data starts in the middle of the year: its sum isn't the year's.
+    assert.deepEqual(company({ dividends: -5, paid: [['2025-09-01', 1]], first: null }), []);
+    const partBefore = company({ row: true, dividends: -11, paid: [['2024-09-01', 1], ['2025-06-01', 5]], first: null }).metrics;
+    assert.deepEqual([partBefore.dividend_yield, partBefore.dividend_growth], [0.05, undefined]);
     // Twice the shares since the accounts: what each was paid still holds.
     assert.equal(company({ row: true, count: 200e6 }).metrics.dividend_yield, 0.05);
+  });
+
+  it('counts a balance sheet as read only when its equity is', () => {
+    const row = (statement, concept, period_end = '2025-12-31') => ({ statement, period_end, line: { concept } });
+    const income = row('income', CONCEPTS.eps);
+    assert.deepEqual(unreadOf([income, row('balance', CONCEPTS.capital), row('balance', CONCEPTS.equityAndLiabilities), row('balance', CONCEPTS.equity, '2024-12-31')]), ['balance sheet']);
+    assert.deepEqual(unreadOf([income, row('balance', CONCEPTS.equityOwners)]), []);
+    assert.deepEqual(unreadOf([row('balance', CONCEPTS.equity)]), ['income statement']);
   });
 
   it('says when a figure is far beyond nearly all the others', () => {

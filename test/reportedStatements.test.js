@@ -184,6 +184,7 @@ describe('figures held against the filing (ADR-068)', () => {
   const text = plainText(`Notes\t2025\t2024
 Trade receivables\t14, 23\t1,250\t980 [ifrs-full:TradeReceivables]
 Net debt\t\t(210.8 )\t– [x:NetDebt]
+Cash\t5,774\t–\t–\t5,774
 Loss for the year [ifrs-full:ProfitLoss]\t5\t(33.1)\t12.0
 Basic\t(4.2)p\t1.5p
 Total equity 2\u2009680 2\u2009506
@@ -205,6 +206,14 @@ Total equity 2\u2009680 2\u2009506
     assert.equal(prints('Trade receivables', [980, 1250], 'Trade receivables 14, 23 1,250 980'), false);
     assert.equal(prints('Loss for the year', [1250, 980], 'Trade receivables 14, 23 1,250 980 Net debt (210.8) – Loss for the year'), false, 'the label after the figures');
     assert.equal(prints('Trade receivables', [1250, 980]), false);
+    // Saved as blank or nought although the filing prints a figure, or in the other column.
+    assert.equal(prints('Trade receivables', [null, 980], 'Trade receivables 14, 23 1,250 980'), false);
+    assert.equal(prints('Trade receivables', [1250, 0], 'Trade receivables 14, 23 1,250 980'), false);
+    assert.equal(prints('Trade receivables', [1250, null], 'Trade receivables 14, 23 1,250'), false, 'cut short');
+    assert.equal(prints('Trade receivables', [null, null], 'Trade receivables 14, 23 1,250 980'), false);
+    assert.equal(prints('Cash', [5774, null], 'Cash 5,774 –'), false, 'the start of a longer row');
+    assert.equal(prints('Cash', [5774, null], 'Cash 5,774 – – 5,774'), false);
+    assert.equal(prints('Net debt', [null, -210.8], 'Net debt (210.8) –'), false);
     assert.equal(printsLine({ label: 'Trade receivables', values: [1250, 980] }, [`${text} `.repeat(3)], plainText(`${text} `.repeat(3))), false, 'a page, not a row');
   });
   it('knows which lines a check rests on, and when no quote can settle it', () => {
@@ -213,8 +222,8 @@ Total equity 2\u2009680 2\u2009506
     const left = (detail) => unprinted(st, detail);
     assert.deepEqual(left('Balance sheet: line 0 "Total assets" is 1 in "FY" but its sum_of less minus lines comes to 0.'), ['Total assets', 'A', 'B']);
     assert.deepEqual(left('Balance sheet: doesn\'t balance in "FY" (out by 5).'), ['Total assets', 'Equity']);
-    assert.deepEqual(left('Balance sheet: check the size: "A" for 2025-12-31 is 100 times the figure in the report to 2024-12-31 (also "B").'), ['A', 'B']);
-    assert.equal(left('Balance sheet: check the size: "A" for 2025-12-31 is 1,000 times the figure in the report to 2024-12-31 (and 40 more).'), null, 'every figure alike: the scale, which no row shows');
+    assert.deepEqual(left('Balance sheet: "A" for 2025-12-31 has the opposite sign in the report to 2024-12-31; check for a lost minus.'), ['A']);
+    assert.equal(left('Balance sheet: check the size: "A" for 2025-12-31 is 100 times the figure in the report to 2024-12-31.'), null, 'no row shows its unit');
     assert.equal(left('Balance sheet: looks incomplete (no assets total); check it against the report.'), null);
   });
 });

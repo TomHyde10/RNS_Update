@@ -78,6 +78,7 @@ describe('runDueDigests', () => {
         const row = rows.find((r) => r.id === id);
         if (row) row.lastSentAt = sentAt.toISOString();
       },
+      markCovered: async (id, until) => { rows.find((r) => r.id === id).coveredUntil = until; },
       get rows() { return rows; },
     };
   }
@@ -94,6 +95,13 @@ describe('runDueDigests', () => {
     assert.deepEqual(sentTo, [1]);
     await runDueDigests({ subscriptionStore: store, sendDigestForSubscription: send, immediate: false, log: noopLog });
     assert.deepEqual(sentTo, [1, 2]);
+  });
+
+  it('keeps how far an empty "as they occur" check covered, and leaves a daily one as it was', async () => {
+    const store = makeStore([{ id: 1, scheduleType: 'immediate', lastSentAt: null }, { id: 2, scheduleType: 'daily', sendTimeUtc: '00:00', lastSentAt: null }]);
+    const until = new Date('2026-01-05T12:00:00Z');
+    await runDueDigests({ subscriptionStore: store, sendDigestForSubscription: async () => ({ sent: false, count: 0, until }), log: noopLog });
+    assert.deepEqual(store.rows.map((r) => [r.coveredUntil, r.lastSentAt]), [[until, null], [undefined, null]]);
   });
 
   it('does nothing when the store is disabled', async () => {

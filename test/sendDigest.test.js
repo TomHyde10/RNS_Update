@@ -30,6 +30,8 @@ describe('digestWindowStart', () => {
   it('starts an "as they occur" subscription that has sent nothing from when it was set up', () => {
     const since = digestWindowStart({ scheduleType: 'immediate', createdAt: '2026-01-02T12:00:00Z' }, new Date('2026-01-05T07:20:00Z'));
     assert.equal(since.toISOString(), '2026-01-01T12:00:00.000Z');
+    const old = digestWindowStart({ scheduleType: 'immediate', createdAt: '2026-01-02T12:00:00Z' }, new Date('2026-09-20T12:00:00Z'));
+    assert.equal(old.toISOString(), '2026-09-12T12:00:00.000Z', 'set up months ago: no backlog');
   });
 
   it('uses lastSentAt when present, regardless of scheduleType', () => {

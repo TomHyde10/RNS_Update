@@ -97,6 +97,19 @@ if (!TEST_DATABASE_URL) {
       assert.equal(row.lastSentAt, '2026-12-23T13:00:00.000Z');
     });
 
+    it('markCovered moves on without a send; "as they occur" after a pause starts a day ago, not from before it', async () => {
+      const created = await store.createSubscription({ email: testEmail(), scheduleType: 'immediate', prefs: {} });
+      createdIds.push(created.id);
+      await store.markCovered(created.id, new Date('2026-01-05T12:00:00Z'));
+      let row = (await store.listSubscriptions()).find((s) => s.id === created.id);
+      assert.deepEqual([row.coveredUntil, row.lastSentAt], ['2026-01-05T12:00:00.000Z', null]);
+      row = await store.updateSubscription(created.id, { scheduleType: 'immediate', prefs: { L1: {} } });
+      assert.equal(row.coveredUntil, '2026-01-05T12:00:00.000Z', 'not paused: nothing skipped');
+      await store.updateSubscription(created.id, { scheduleType: 'paused', prefs: {} });
+      row = await store.updateSubscription(created.id, { scheduleType: 'immediate', prefs: {} });
+      assert.ok(Math.abs(Date.now() - 24 * 60 * 60 * 1000 - new Date(row.coveredUntil)) < 60 * 1000, row.coveredUntil);
+    });
+
     it('deleteSubscription removes it', async () => {
       const created = await store.createSubscription({ email: testEmail(), scheduleType: 'daily', sendTimeUtc: '08:00', prefs: {} });
       await store.deleteSubscription(created.id);
