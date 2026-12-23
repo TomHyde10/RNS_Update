@@ -4,7 +4,9 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
-const { CONCEPTS, compute, convert, adjustedReturn, percentiles, columnFor, yearTable } = require('../lib/factors');
+const { CONCEPTS, compute, convert, adjustedReturn, percentiles, columnFor, yearTable, reportsOf } = require('../lib/factors');
+const { WANTED } = require('../lib/valuation');
+const FOUND = { earnings_yield: 325, book_yield: 300, cash_yield: 300, dividend_yield: 270, ebitda_yield: 157, return_on_capital: 270 };
 
 // The rows statementsStore.factorLines() would return for one report.
 function linesOf(lei, built) {
@@ -214,6 +216,14 @@ describe('lib/factors.js helpers', () => {
     assert.equal(one(lines('USD')).eps_growth_3y, 0.2599);
   });
 
+  it('takes an announced count over a year old only where the accounts bear it out (ADR-066)', () => {
+    const with_ = (shares) => compute({
+      companies: [{ lei: 'A', sector: 'Industrials' }], lines: new Map([['A', report('2025-12-31', { income: [['profit', [10, 10]], ['eps', [0.1, 0.1]]] })]]), prices: new Map([['A', price(100)]]),
+      screen: () => ({ count: { shares, exact: true, filed: '2023-07-26', url: 'u' }, traded: 1e9, today: '2026-12-19' }),
+    })[0].metrics.market_value;
+    assert.deepEqual([with_(95), with_(75)], [95, 100]);
+  });
+
   it('returns null for a return with no earlier close', () => {
     assert.equal(adjustedReturn(null, { date: '2026-01-01', close: 1 }, []), null);
   });
@@ -238,5 +248,63 @@ describe('lib/factors.js yearTable (ADR-038)', () => {
     const [y] = yearTable([row()], [{ date: '2026-06-25', ratio: 10 }]);
     assert.deepEqual(y, { period_end: '2025-12-31', currency: 'GBP', eps_currency: 'GBP', eps: 0.2, dividends: 5000, was: { eps: -0.1, dividends: null } });
     assert.deepEqual(yearTable([row({ period_type: 'half-year' }), row({ statements: {} })]), []);
+  });
+});
+
+describe('lib/factors.js cautions (ADR-066)', () => {
+  const columns = [{ period_end: '2025-12-31', period_start: '2025-01-01' }, { period_end: '2024-12-31', period_start: '2024-01-01' }];
+  // Ten million profit, 10p EPS: 100m shares at £1.
+  const company = ({ equity = 60, liabilities = 40, da = 5, dividends = -5, start = '2025-01-01', close = 100, paid = [['2025-06-01', 5]], count } = {}) => {
+    const cols = [{ ...columns[0], period_start: start }, columns[1]];
+    const of = (statement, concept, v, extra) => ({ lei: 'X', filing_url: 'u', period_end: '2025-12-31', scale: 1e6, currency: 'GBP', statement, columns: statement === 'balance' ? columns.map(({ period_end }) => ({ period_end })) : cols, line: { kind: 'line', concept, label: '', values: [v, v], ...extra } });
+    const lines = [of('income', CONCEPTS.revenue, 80), of('income', CONCEPTS.profit, 10), of('income', CONCEPTS.eps, 10, { per_share: { currency: 'GBP', values: [0.1, 0.1] } }), of('balance', CONCEPTS.equity, equity)];
+    const inputs = [of('balance', 'ifrs-full:Assets', 100), of('balance', 'ifrs-full:Liabilities', liabilities), of('cashflow', 'ifrs-full:AdjustmentsForDepreciationAndAmortisationExpense', da), ...(dividends ? [of('cashflow', 'ifrs-full:DividendsPaidClassifiedAsFinancingActivities', dividends)] : [])];
+    return compute({
+      companies: [{ lei: 'X', sector: 'Industrials' }], lines: new Map([['X', lines]]), reports: reportsOf(inputs),
+      prices: new Map([['X', { ...price(close), dividends: paid.map(([date, amount]) => ({ date, amount })) }]]),
+      screen: () => ({ count: count && { shares: count, exact: true, filed: '2026-12-01', url: 'u' }, traded: 1e9, today: '2026-12-19' }),
+    })[0].cautions;
+  };
+  it('says nothing about figures that agree, and names each kind that doesn’t', () => {
+    assert.deepEqual(company(), []);
+    assert.match(company({ equity: -60 })[0], /equity isn’t/);
+    assert.match(company({ da: 50 })[0], /depreciation is over half/);
+    assert.match(company({ start: '2024-10-01' })[0], /cover 15 months/);
+    assert.match(company({ count: 200e6, paid: [] })[0], /many more shares/);
+    assert.match(company({ dividends: -11 })[0], /dividends in its accounts/, 'Barclays: coupons in with the dividends');
+    assert.match(company({ dividends: 0 })[0], /dividends in its accounts/, 'no line found for a dividend that was paid');
+    assert.deepEqual(company({ paid: [] }), [], 'no price data on dividends: nothing to hold it against');
+  });
+
+  it('says when a figure is far beyond nearly all the others', () => {
+    const companies = Array.from({ length: 60 }, (_, i) => ({ lei: `C${i}`, sector: 'Industrials' }));
+    const rows = compute({ companies, lines: new Map(companies.map((c, i) => [c.lei, simple(c.lei, { eps: i ? 0.1 : 3, prevEps: 0.1 })])), prices: new Map(companies.map((c) => [c.lei, price(100)])) });
+    assert.deepEqual(rows.filter((r) => r.cautions.length).map((r) => [r.lei, r.cautions]), [['C0', ['Its earnings yield is far beyond nearly every other company’s']]]);
+  });
+
+  // The net for a change to the calculations: every saved report goes through it, and one that starts misreading a kind of line shows here.
+  it('finds the accounts of nearly every saved company in agreement', () => {
+    const newest = new Map();
+    const annual = readings.filter((r) => r.period_type === 'annual').sort((a, b) => (a.period_end < b.period_end ? 1 : -1));
+    for (const r of annual) if (!newest.has(r.lei)) newest.set(r.lei, r);
+    const rowsOf = (r) => Object.entries(r.statements).flatMap(([statement, s]) => ((s && s.lines) || []).map((line) => ({ lei: r.lei, filing_url: r.filing_url, period_end: r.period_end, scale: r.scale, currency: r.currency, statement, columns: s.columns, line })));
+    const wanted = new RegExp(WANTED, 'i');
+    const companies = [...newest.keys()].map((lei) => ({ lei, sector: 'Industrials' }));
+    const rows = compute({
+      companies,
+      lines: new Map([...newest].map(([lei, r]) => [lei, linesOf(lei, r)])),
+      reports: reportsOf([...newest.values()].flatMap(rowsOf).filter((r) => wanted.test(`${r.line.concept || ''} ${r.line.label || ''}`))),
+      prices: new Map(companies.map((c) => [c.lei, price(100)])),
+      fx: { GBP: 1, USD: 1.3, EUR: 1.15 },
+    });
+    const count = (text) => rows.filter((r) => r.cautions.some((c) => c.includes(text))).length;
+    assert.ok(rows.length > 300, `${rows.length} companies`);
+    assert.equal(count('equity isn’t'), 0);
+    assert.ok(count('depreciation is over half') <= 5, `depreciation: ${count('depreciation is over half')}`);
+    assert.ok(count('accounts cover') <= 5, `periods: ${count('accounts cover')}`);
+    // Each input still found in as many reports as when this was written, less a few.
+    const have = (k) => rows.filter((r) => r.metrics[k] !== undefined).length;
+    const found = Object.fromEntries(['earnings_yield', 'book_yield', 'cash_yield', 'dividend_yield', 'ebitda_yield', 'return_on_capital'].map((k) => [k, have(k)]));
+    assert.deepEqual(Object.entries(found).filter(([k, n]) => n < FOUND[k]), [], JSON.stringify(found));
   });
 });

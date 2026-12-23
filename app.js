@@ -1957,8 +1957,11 @@ document.addEventListener('change', (e) => {
   renderAll();
 });
 
-// Why today's figures aren't fit to choose the share on (lib/factors.js issuesOf); nothing for a past month.
-const issuesNote = (r) => (!r.month && (r.issues || []).length ? `<p class="note" id="issues"><strong>Use these figures with care.</strong> ${escapeHtml(r.issues.join('. '))}.</p>` : '');
+// Why today's figures aren't fit to choose the share on (lib/factors.js issuesOf), or disagree with each other (cautionsOf); nothing for a past month.
+const issuesNote = (r) => {
+  const why = r.month ? [] : [...(r.issues || []), ...(r.cautions || [])];
+  return why.length ? `<p class="note" id="issues"><strong>Use these figures with care.</strong> ${escapeHtml(why.join('. '))}.</p>` : '';
+};
 
 function renderValuation(company) {
   if (!company || !factorRow(company).as_of) { put('body', '<p class="note">Loading…</p>'); return; }
@@ -2024,7 +2027,7 @@ const pounds = (v) => (v == null ? DASH : v >= 1e9 ? `£${(v / 1e9).toFixed(1)}b
 const SCREEN_COLUMNS = {
   place: { label: 'No.', lg: true, value: (c) => c.place, cell: (c) => `<span class="none">${c.place}</span>` },
   name: { label: 'Company', text: true, left: true, value: (c) => lower(c.shown), cell: companyCell },
-  score: { label: 'Score', value: (c) => -c.place, cell: (c) => `<strong>${c.score}</strong>` },
+  score: { label: 'Score', value: (c) => -c.place, cell: (c) => `${(c.r.cautions || []).length ? `<span class="none" title="${escapeHtml(c.r.cautions.join('. '))}">check </span>` : ''}<strong>${c.score}</strong>` },
   growth: { ...COLUMNS.growth, short: 'Gro' },
   value: { ...COLUMNS.value, short: 'Val' },
   momentum: { ...COLUMNS.momentum, short: 'Mom' },
@@ -2103,8 +2106,8 @@ function renderScreener() {
 }
 
 function exportScreen() {
-  const csv = [['Place', 'Company', 'Ticker', 'LEI', 'Score', ...SCORED.map((f) => `${f[0].toUpperCase()}${f.slice(1)} rank`), 'Sector', 'Market value (GBP)', 'P/B', 'P/E', '1-year return', 'Accounts to', 'Price date'],
-    ...sortedScreen(screenRows().shown).map((c) => [c.place, c.shown, tickerFor(c.lei), c.lei, c.score, ...SCORED.map((f) => c.r.ranks[f]), c.r.sector, c.r.market_value_gbp, c.r.metrics.pb, c.r.metrics.pe, c.r.return_1y, (c.r.as_of || {}).statement, (c.r.as_of || {}).price])];
+  const csv = [['Place', 'Company', 'Ticker', 'LEI', 'Score', ...SCORED.map((f) => `${f[0].toUpperCase()}${f.slice(1)} rank`), 'Sector', 'Market value (GBP)', 'P/B', 'P/E', '1-year return', 'Accounts to', 'Price date', 'Check'],
+    ...sortedScreen(screenRows().shown).map((c) => [c.place, c.shown, tickerFor(c.lei), c.lei, c.score, ...SCORED.map((f) => c.r.ranks[f]), c.r.sector, c.r.market_value_gbp, c.r.metrics.pb, c.r.metrics.pe, c.r.return_1y, (c.r.as_of || {}).statement, (c.r.as_of || {}).price, (c.r.cautions || []).join('. ')])];
   downloadBlob(csv.map((l) => l.map((v) => toCsvField(v ?? '')).join(',')).join('\n'), 'text/csv;charset=utf-8', `screener-${new Date().toISOString().slice(0, 10)}.csv`);
 }
 

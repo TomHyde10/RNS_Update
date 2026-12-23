@@ -79,6 +79,9 @@ being best. A factor is the average of its figures' ranks, ranked again (ADR-057
   accruals it is the average of those three.
 - **Eligible**: accounts under 18 months old and readable, a price in the last 10 days, a known share count, no compulsory
   redemption, at least £100m market value and £250,000 traded on a middling day (ADR-048). The page says what failed.
+- **Checks**: equity against assets less liabilities, dividends against the price data, shares against the accounts, the length of
+  the period, and any value or accruals figure far beyond the rest. What fails is marked "check" beside the score and said on
+  the company's page; the score stays (ADR-066).
 - **Earnings** are as reported in the tagged annual report, brought up to the latest twelve months from the half-year
   report where its figures pass their checks (ADR-046), Claude's reading of it before the page reader's (ADR-063). EPS is basic, from continuing operations where tagged.
 - **Recalculated** whenever a figure behind the scores or the list of companies changes, past months included (ADR-063).

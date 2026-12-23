@@ -658,7 +658,7 @@ describe('frontend (browser)', () => {
     const row = (lei, name, ranks, over) => ({ lei, name, ticker: name, kind: 'company', sector: 'Energy', eligible: true, issues: [], metrics: { pb: 1.2, pe: 9 }, market_value_gbp: 2e9, ranks, metric_ranks: {}, as_of: { statement: '2026-06-30', price: '2026-12-18' }, return_1y: 0.1, ...over });
     const all = (n) => ({ value: n, accruals: n, momentum: n, growth: n });
     const companies = [
-      row(TESCO, 'Tesco', { value: 90, accruals: 30, momentum: 60, growth: 60 }, { sector: 'Consumer Staples' }),
+      row(TESCO, 'Tesco', { value: 90, accruals: 30, momentum: 60, growth: 60 }, { sector: 'Consumer Staples', cautions: ['Its depreciation is over half its sales'] }),
       row(ED, 'Greggs', all(70), { market_value_gbp: 3e8, metrics: { pb: 4, pe: null } }),
       row('213800J4UVB5OWG8VX82', '=Bad <b>', { ...all(40), accruals: undefined }, { metrics: { pb: 0.5 } }),
       row('213800J2J3TOOI176M73', 'NoGrowth', { value: 9, accruals: 9, momentum: 9 }),
@@ -674,6 +674,7 @@ describe('frontend (browser)', () => {
       assert.deepEqual(await names(), ['Greggs', 'Tesco', '=Bad <b>']);
       assert.match(await p.textContent('#screen tbody tr'), /^1Greggs.*100.*70.*70.*70.*70.*Energy£300m4\.0–\+10%$/);
       assert.equal(await p.textContent('#head p'), '3 companies');
+      assert.deepEqual(await p.$$eval('#screen [title*="depreciation"]', (els) => els.map((e) => e.closest('tr').querySelector('.nm').textContent)), ['Tesco'], 'a figure to check is marked');
 
       await p.focus('[data-f="screen-value"]');
       await p.selectOption('[data-f="screen-value"]', { label: 'Value × 4' });
@@ -690,7 +691,7 @@ describe('frontend (browser)', () => {
       const [download] = await Promise.all([p.waitForEvent('download'), p.click('#screen-csv')]);
       const csv = require('node:fs').readFileSync(await download.path(), 'utf8').split('\n');
       assert.equal(csv.length, 3);
-      assert.match(csv[1], /^1,Tesco,TSCO,/);
+      assert.match(csv[1], /^1,Tesco,TSCO,.*,Its depreciation is over half its sales$/);
       assert.match(csv[2], /^3,'=Bad <b>,/, 'no spreadsheet formula');
 
       await p.click('[data-f="screen-reset"]');
