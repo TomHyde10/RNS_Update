@@ -1,6 +1,6 @@
-# ADR-069: Two blind readings, and only the rules that compare sources
+# ADR-070: Two blind readings, and only the rules that compare sources
 
-**Status:** Accepted by the owner, built and tested on `claude/epic-mccarthy-do5poz`; not on `main` until the owner has seen the results below
+**Status:** Accepted by the owner, who saw the results below before it went to `main`
 **Date:** 2026-12-23
 **Feature:** statements (replaces ADR-067's and ADR-068's checks, and most of ADR-045)
 

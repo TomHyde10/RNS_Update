@@ -95,7 +95,7 @@ if (!TEST_DATABASE_URL) {
       assert.equal((await send(3, reading())).row.scale, 1000000);
     });
 
-    it('a report saved after one reading is its first reading, and its figures are kept from the tools until the second (ADR-069)', async () => {
+    it('a report saved after one reading is its first reading, and its figures are kept from the tools until the second (ADR-070)', async () => {
       const { handleMessage } = require('../lib/mcpServer');
       const callTool = async (name, args) => (await handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })).result.structuredContent;
       await pool.query('UPDATE reported_statements SET readings = 1 WHERE lei = $1', [LEI]);

@@ -55,7 +55,7 @@ describe('lib/buildLogStore.js', { skip: !TEST_DATABASE_URL }, () => {
     assert.equal((await ask({})).shown, 3);
   });
 
-  it('save_statements: a first reading waits, a second that differs is told where, a third settles it (ADR-069)', async () => {
+  it('save_statements: a first reading waits, a second that differs is told where, a third settles it (ADR-070)', async () => {
     const { handleMessage } = require('../lib/mcpServer');
     const watchlistStore = require('../lib/watchlistStore');
     const TESCO = '2138002P5RNKC5W2JZ46';

@@ -453,7 +453,7 @@ describe('frontend (browser)', () => {
     }
   });
 
-  it('ADR-069: a report whose three readings differ is settled in Background jobs, and a pick outlives the redraw', async () => {
+  it('ADR-070: a report whose three readings differ is settled in Background jobs, and a pick outlives the redraw', async () => {
     const url = 'https://data.fca.org.uk/artefacts/x.zip';
     let settled = false;
     let posted;

@@ -1,4 +1,4 @@
-// Two blind readings held against each other (ADR-069), on real reports.
+// Two blind readings held against each other (ADR-070), on real reports.
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

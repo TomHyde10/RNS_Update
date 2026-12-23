@@ -980,7 +980,7 @@ const decimalsOf = (v) => Math.min(2, (String(Math.abs(v)).split('.')[1] || '').
 const SCALE_WORDS = { 1: '', 1000: 'thousands', 1000000: 'millions', 1000000000: 'billions' };
 const CURRENCY_SIGNS = { GBP: '£', USD: '$', EUR: '€' };
 
-// ADR-045, ADR-069: a figure that disagrees with the company's other reports, else how many readings agree.
+// ADR-045, ADR-070: a figure that disagrees with the company's other reports, else how many readings agree.
 const gradeWords = (row, key) => (row.grades?.[key]?.grade === 2 ? ' <span class="st-grade st-check">Needs checking</span>' : row.readings === 2 ? ' <span class="st-grade">Read twice</span>' : row.readings === 1 ? ' <span class="st-grade">Read once</span>' : '');
 // One filing's three statements exactly as printed (ADR-024), with a picker for the filing.
 function statementsTable(stmts, pick) {
@@ -2569,7 +2569,7 @@ function refreshCard({ running: r, last, next }) {
   });
 }
 
-// The reports whose three readings differ (ADR-069): the owner looks in the filing and picks, or has it read afresh.
+// The reports whose three readings differ (ADR-070): the owner looks in the filing and picks, or has it read afresh.
 const settlePicks = new Map(); // `${url} ${row id}` -> reading; the panel is redrawn every 3 seconds
 const STATEMENT_WORDS = { income: 'Income statement', balance: 'Balance sheet', cashflow: 'Cash flow statement' };
 function settleList(reports) {

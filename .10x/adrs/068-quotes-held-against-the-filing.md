@@ -1,6 +1,6 @@
 # ADR-068: A failed check is settled by the filing, not by Claude's word
 
-**Status:** Accepted, asked for by the owner (replaces ADR-067's decision 2). Replaced by ADR-069
+**Status:** Accepted, asked for by the owner (replaces ADR-067's decision 2). Replaced by ADR-070
 **Date:** 2026-12-23
 **Feature:** statements
 

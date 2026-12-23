@@ -388,7 +388,7 @@ async function handleRequest(req, res) {
     return;
   }
 
-  // ADR-069: the owner's word where three readings of a report differ: { lei, url, picks: { row id: 1, 2 or 3 } }, or picks null to read it again.
+  // ADR-070: the owner's word where three readings of a report differ: { lei, url, picks: { row id: 1, 2 or 3 } }, or picks null to read it again.
   if (parsed.pathname === '/api/jobs/settle' && req.method === 'POST') {
     readJsonBody(req, res, async (body) => {
       if (!statementsStore.enabled) { sendJson(req, res, 503, { error: 'This needs the database (DATABASE_URL).' }); return; }
@@ -1103,7 +1103,7 @@ function startBackgroundJobs() {
       unplanned: plannedAt ? await buildLogStore.unplannedLeis(all) : new Set(),
       failed: plannedAt ? new Set((await buildLogStore.listLog({ status: 'plan_failed' })).map((r) => r.lei)) : new Set(),
     });
-    // ADR-069: which saved reports disagree with the company's others, for the scores' "check" marks.
+    // ADR-070: which saved reports disagree with the company's others, for the scores' "check" marks.
     let changed = false;
     for (const lei of all) changed = await statementsStore.recordChecks(lei).catch((err) => { console.error(`Couldn't check the statements of ${lei}:`, err.message || err); return false; }) || changed;
     if (changed) mcpServer.refreshFactors();
