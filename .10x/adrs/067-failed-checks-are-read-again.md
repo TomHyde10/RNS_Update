@@ -1,6 +1,6 @@
 # ADR-067: A statement that fails a check is read again
 
-**Status:** Accepted, asked for by the owner (extends ADR-045, ADR-062, ADR-066)
+**Status:** Accepted, asked for by the owner (extends ADR-045, ADR-062, ADR-066); decision 2 and the first two consequences replaced by ADR-068
 **Date:** 2026-12-23
 **Feature:** statements, factors
 

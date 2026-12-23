@@ -1,7 +1,7 @@
 // Claude's transcriptions and the subtotal check (ADR-024).
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { validateStatements, checkSums, checkSizes, checkContent, gradeStatements, missingParts } = require('../lib/reportedStatements');
+const { validateStatements, checkSums, checkSizes, checkContent, gradeStatements, missingParts, plainText, printsLine, unprinted } = require('../lib/reportedStatements');
 
 const col = [{ label: '26 weeks to 31 Aug 2025', period_end: '2025-08-31' }, { label: '26 weeks to 31 Aug 2024', period_end: '2024-08-31' }];
 const statement = (lines) => ({ title: 'Group income statement', columns: col, lines });
@@ -177,5 +177,44 @@ describe('gradeStatements', () => {
 
   it('ignores untagged parts of a total', () => {
     assert.equal(grades(row({ warnings: ['Income statement: "Total" adds up 5 tagged items but only 4 are printed lines.'] }))[0], 1);
+  });
+});
+
+describe('figures held against the filing (ADR-068)', () => {
+  const text = plainText(`Notes\t2025\t2024
+Trade receivables\t14, 23\t1,250\t980 [ifrs-full:TradeReceivables]
+Net debt\t\t(210.8 )\t– [x:NetDebt]
+Loss for the year [ifrs-full:ProfitLoss]\t5\t(33.1)\t12.0
+Basic\t(4.2)p\t1.5p
+Total equity 2\u2009680 2\u2009506
+140,350\t123,430`);
+  const prints = (label, values, ...quotes) => printsLine({ label, values }, quotes, text);
+  it('takes a row that is there, with its figures and signs', () => {
+    assert.ok(prints('Trade receivables', [1250, 980], 'Trade receivables\t14, 23\t1,250\t980'));
+    assert.ok(prints('Net debt', [-210.8, 0], 'Net debt (210.8) –'));
+    assert.ok(prints('Loss for the year', [-33.1, 12], 'Loss for the year 5 (33.1) 12.0'), 'a tag inside the row');
+    assert.ok(prints('Basic (continuing operations)', [-4.2, 1.5], 'Basic (4.2)p 1.5p') === false, 'one word of three');
+    assert.ok(prints('Basic (continuing)', [-4.2, 1.5], 'Basic (4.2)p 1.5p'));
+    assert.ok(prints('Total equity', [2680, 2506], 'Total equity 2\u2009680 2\u2009506'));
+    assert.ok(prints('', [140350, 123430], '140,350 123,430'), 'a total printed without a label');
+  });
+  it('refuses another sign, figure, order or row, and a quote that isn’t in the filing', () => {
+    assert.equal(prints('Net debt', [210.8, null], 'Net debt (210.8) –'), false);
+    assert.equal(prints('Trade receivables', [1260, 980], 'Trade receivables 14, 23 1,250 980'), false);
+    assert.equal(prints('Trade receivables', [1260, 980], 'Trade receivables 14, 23 1,260 980'), false);
+    assert.equal(prints('Trade receivables', [980, 1250], 'Trade receivables 14, 23 1,250 980'), false);
+    assert.equal(prints('Loss for the year', [1250, 980], 'Trade receivables 14, 23 1,250 980 Net debt (210.8) – Loss for the year'), false, 'the label after the figures');
+    assert.equal(prints('Trade receivables', [1250, 980]), false);
+    assert.equal(printsLine({ label: 'Trade receivables', values: [1250, 980] }, [`${text} `.repeat(3)], plainText(`${text} `.repeat(3))), false, 'a page, not a row');
+  });
+  it('knows which lines a check rests on, and when no quote can settle it', () => {
+    const line = (concept, label, extra) => ({ kind: 'line', concept, label, values: [1], ...extra });
+    const st = { columns: [{ label: 'FY' }], lines: [line('ifrs-full:Assets', 'Total assets', { sum_of: [1], minus: [2] }), line('x:A', 'A'), line('x:B', 'B'), line('ifrs-full:Equity', 'Equity')] };
+    const left = (detail) => unprinted(st, detail);
+    assert.deepEqual(left('Balance sheet: line 0 "Total assets" is 1 in "FY" but its sum_of less minus lines comes to 0.'), ['Total assets', 'A', 'B']);
+    assert.deepEqual(left('Balance sheet: doesn\'t balance in "FY" (out by 5).'), ['Total assets', 'Equity']);
+    assert.deepEqual(left('Balance sheet: check the size: "A" for 2025-12-31 is 100 times the figure in the report to 2024-12-31 (also "B").'), ['A', 'B']);
+    assert.equal(left('Balance sheet: check the size: "A" for 2025-12-31 is 1,000 times the figure in the report to 2024-12-31 (and 40 more).'), null, 'every figure alike: the scale, which no row shows');
+    assert.equal(left('Balance sheet: looks incomplete (no assets total); check it against the report.'), null);
   });
 });
