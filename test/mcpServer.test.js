@@ -149,3 +149,26 @@ describe('normaliseTicker', () => {
     assert.equal(normaliseTicker(42), '');
   });
 });
+
+describe('extractionPlan', () => {
+  it('says why a filing opened before has nothing to save, and leaves it out of what is to be read (ADR-069)', async () => {
+    const { extractionPlan } = require('../lib/mcpServer.js');
+    const noStatements = require('../data/no-statements.json');
+    const lei = 'PLANTEST000000000001';
+    const day = '2025-08-01T07:00:00Z';
+    const item = { lei, company: 'Test Co', headline: 'Half-year Report', type: 'Half-year Financial Report', disclosure_id: 'plan-1', download_link: 'NSM/RNS/plan-1.html', publication_date: day, submitted_date: day };
+    const realFetch = global.fetch;
+    global.fetch = async () => ({ ok: true, json: async () => ({ hits: { hits: [{ _source: item }] } }) });
+    try {
+      const before = await extractionPlan(lei);
+      assert.equal(before.claude_must_read, 1);
+      const { url } = before.filings[0];
+      noStatements[url] = 'highlights only';
+      const after = await extractionPlan(lei);
+      assert.deepEqual([after.claude_must_read, after.no_statements, after.filings[0].status, after.filings[0].note], [0, 1, 'no_statements', 'highlights only']);
+      delete noStatements[url];
+    } finally {
+      global.fetch = realFetch;
+    }
+  });
+});

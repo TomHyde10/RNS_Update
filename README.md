@@ -33,7 +33,7 @@ Everything the app does. If it isn't in this table, it isn't in the app.
 | **Email digests** | New filings on a schedule, results from companies held, and holdings that can't be kept | `lib/sendDigest.js`, `digestScheduler.js`, `subscriptionStore.js`, `emailLayout.js` |
 | **Watchlist** | Add by name or LEI, rename, pause, sector, group, ticker; import and export | `lib/watchlistStore.js`, `seenStore.js`, `config/` |
 | **De-listed companies** | Counted in past months, so the past looks less rosy, once Claude has read their reports; off until switched on in Edit companies | `lib/delistedStore.js`, `config/delisted.js` |
-| **Statements** | Each annual report's three statements as printed, read by Claude and graded 1 to 3. The first 1,547 are in `data/statements.json.gz`, loaded once | `lib/reportedStatements.js`, `esefText.js`, `statementsStore.js`, `buildLogStore.js` |
+| **Statements** | Each annual and half-year report's three statements as printed, read by Claude and graded 1 to 3. The first 1,547 are in `data/statements.json.gz`, loaded once, and the untagged annual reports and half-years in `data/statements-untagged.json.gz` | `lib/reportedStatements.js`, `esefText.js`, `statementsStore.js`, `buildLogStore.js` |
 | **Half-year figures, share counts** | Bring the annual figures up to date | `lib/halfYear.js`, `shareCount.js`, `politeFetch.js` |
 | **Factors** | Figures, ranks, eligibility and month-end history | `lib/factors.js`, `valuation.js`, `factorHistory.js` |
 | **Prices** | Daily closes, volumes, splits, exchange rates | `lib/prices.js`, `priceStore.js` |

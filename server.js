@@ -1081,11 +1081,13 @@ function startBackgroundJobs() {
   refreshSchedule = backgroundJobs.scheduleAt(['07:15', '13:15'], { weekdaysOnly: true }, () => refreshFilings('scheduled'));
   const startupRefresh = refreshFilings('startup').catch((err) => console.error('FCA refresh failed:', err.message || err));
   if (!statementsStore.enabled) return;
-  // ADR-062: once per database. A failure is logged and tried again at the next start.
-  const loading = statementsStore.loadReadings().then((n) => {
-    if (n) { console.log(`Statements: ${n} annual reports loaded from data/statements.json.gz`); mcpServer.refreshFactors(); }
-    return n;
-  }, (err) => console.error("Couldn't load data/statements.json.gz:", err.message || err));
+  // ADR-062, ADR-069: once per database. A failure is logged and tried again at the next start.
+  const loading = (async () => {
+    const n = await statementsStore.loadReadings();
+    const more = await statementsStore.loadMoreReadings();
+    if (n + more) { console.log(`Statements: ${n} tagged annual reports and ${more} other reports loaded from data/`); mcpServer.refreshFactors(); }
+    return n + more;
+  })().catch((err) => console.error("Couldn't load the statements in data/:", err.message || err));
   // At startup and 02:30: list the reports still to be read, for every company weekly, otherwise only for those with new
   // results or never planned (backgroundJobs.planLeis); then what the server reads itself.
   const night = async (trigger) => {
@@ -1094,7 +1096,7 @@ function startBackgroundJobs() {
     const companies = [...watched, ...(await delistedStore.list()).companies.filter((c) => c.included && !have.has(c.lei))]; // ADR-049
     const all = companies.map((c) => c.lei);
     const [last, checkedAt] = await Promise.all([buildLogStore.getPlannedAt(), buildLogStore.getCheckedAt()]).catch(() => [null, null]);
-    const plannedAt = trigger === 'startup' && await loading ? null : last; // the load removed statements: list every company's again
+    const plannedAt = trigger === 'startup' && await loading ? null : last; // the load changed what is still to be read: list every company's again
     const plan = backgroundJobs.planLeis({
       leis: all,
       plannedAt,

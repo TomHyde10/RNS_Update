@@ -30,6 +30,7 @@ describe('lib/buildLogStore.js', { skip: !TEST_DATABASE_URL }, () => {
       { url: 'a.pdf', status: 'claude_must_read', kind: 'annual', filed: '2021-06-01' },
       { url: 'h.html', status: 'claude_must_read', kind: 'half-year', filed: '2024-10-01' },
       { url: 'z.zip', status: 'done' },
+      { url: 'x.html', status: 'no_statements' },
     ]);
     assert.deepEqual((await log.listLog({ leis: [LEI] })).map((r) => [r.filing_url, r.status]), [['h.html', 'needs_claude'], ['a.pdf', 'needs_claude']]);
     // Next plan: the half-year is gone (say, now listed under another URL).
