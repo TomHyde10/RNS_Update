@@ -15,11 +15,17 @@ annual reports from before tagging, and every half-year. The screener finds figu
    where a tagged report prints the same period: its figure says which line a tag belongs to.
 3. `loadMoreReadings` adds them once, after `loadReadings`. A period already saved is left alone, whatever its link, so nothing
    saved since is overwritten. The table `loaded_readings` marks the load as done.
-4. Left out: notices, repeats of a period, accounts of a subsidiary or parent filed under the group, and announcements that print no
+4. Where the filing first found held only highlights, the statements come from another filing of the same results, and the row's
+   `filing_url` is that one. A linked PDF keeps its announcement's link.
+5. `data/no-statements.json` lists the filings that need no reading (345), each with the reason. The reading plan shows them as
+   `no_statements`, so they don't wait for Claude for ever. Take a line out to have that filing read again.
+6. Left out: notices, repeats of a period, accounts of a subsidiary or parent filed under the group, and announcements that print no
    statements.
 
 ## Consequences
-- COUNTS
+- 2,758 more readings: 542 annual reports and 2,216 half-years, 342 companies. 2,748 have all three statements. By statement, the
+  grades are 8,084 good, 179 with something to check, 11 incomplete.
+- 98.4% of the printed subtotals add up from the lines above them. Most of the rest are layouts the check can't follow.
 - A tag on a year no tagged report covers rests on wording alone. On 60 companies it hadn't seen, about 95% of key figures came out right.
 - A statement the announcement doesn't print is missing from its row, which grades 3.
 - To undo: delete the rows whose `filing_url` is in the file, and the name in `loaded_readings`.
