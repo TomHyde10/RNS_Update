@@ -27,6 +27,11 @@ describe('digestWindowStart', () => {
     assert.equal(since.toISOString(), '2026-01-01T12:00:00.000Z');
   });
 
+  it('starts an "as they occur" subscription that has sent nothing from when it was set up', () => {
+    const since = digestWindowStart({ scheduleType: 'immediate', createdAt: '2026-01-02T12:00:00Z' }, new Date('2026-01-05T07:20:00Z'));
+    assert.equal(since.toISOString(), '2026-01-01T12:00:00.000Z');
+  });
+
   it('uses lastSentAt when present, regardless of scheduleType', () => {
     const now = new Date('2026-01-02T12:00:00Z');
     const since = digestWindowStart({ scheduleType: 'daily', lastSentAt: '2026-01-02T09:00:00Z' }, now);
@@ -38,7 +43,9 @@ describe('digestWindowStart', () => {
 describe('a digest with a saved portfolio (ADR-053)', () => {
   const mail = [];
   let digest;
-  const paths = ['resend', '../lib/fetchReports', '../lib/sendDigest'].map((p) => require.resolve(p));
+  let watched = null; // null: no database
+  let asked;
+  const paths = ['resend', '../lib/fetchReports', '../lib/sendDigest', '../lib/watchlistStore'].map((p) => require.resolve(p));
   const kept = paths.map((p) => require.cache[p]);
   const env = { ...process.env };
   const HELD = [{ lei: 'L1', name: 'Held <One>', problem: null }, { lei: 'L2', name: 'Held Two', problem: 'No longer eligible: Thinly traded' }];
@@ -49,7 +56,8 @@ describe('a digest with a saved portfolio (ADR-053)', () => {
     const real = require('../lib/fetchReports');
     const put = (p, exports) => { require.cache[p] = { id: p, filename: p, loaded: true, exports }; };
     put(paths[0], { Resend: class { constructor() { this.emails = { send: async (m) => { mail.push(m); return {}; } }; } } });
-    put(paths[1], { ...real, fetchReports: async () => ({ status: 200, body: { reports } }), coveredUntil: async (leis, now) => now });
+    put(paths[1], { ...real, fetchReports: async () => ({ status: 200, body: { reports } }), coveredUntil: async (leis, now) => { asked = leis; return now; } });
+    put(paths[3], { get enabled() { return Boolean(watched); }, listCompanies: async () => watched.map((lei) => ({ lei })) });
     delete require.cache[paths[2]];
     digest = require('../lib/sendDigest');
   });
@@ -62,6 +70,17 @@ describe('a digest with a saved portfolio (ADR-053)', () => {
     assert.match(mail[0].html, /Held Two<\/strong>: No longer eligible: Thinly traded/);
     assert.equal((await digest.sendDigestForSubscription(sub({ ineligibleTold: ['L2'] }), HELD)).sent, false);
     assert.equal((await digest.sendDigestForSubscription(sub(), null)).sent, false, 'unknown: nothing to report');
+  });
+
+  it('leaves out a company taken off the watchlist, so its last refresh holds nothing back (ADR-064)', async () => {
+    const at = new Date(Date.now() - 60e3).toISOString();
+    reports = ['IN', 'OUT'].map((lei) => ({ lei, title: 'Results', category: 'Annual Financial Report', publishedAt: at }));
+    watched = ['IN'];
+    try {
+      const prefs = Object.fromEntries(['IN', 'OUT'].map((lei) => [lei, { name: lei, categories: ['Annual Financial Report'] }]));
+      assert.equal((await digest.sendDigestForSubscription(sub({ prefs }), null)).count, 1);
+      assert.deepEqual(asked, ['IN']);
+    } finally { watched = null; reports = []; }
   });
 
   it('includes a holding’s results that the subscription doesn’t follow, and not its other filings', async () => {

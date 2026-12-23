@@ -79,6 +79,11 @@ being best. A factor is the average of its figures' ranks, ranked again (ADR-057
   accruals it is the average of those three.
 - **Eligible**: accounts under 18 months old and readable, a price in the last 10 days, a known share count, no compulsory
   redemption, at least £100m market value and £250,000 traded on a middling day (ADR-048). The page says what failed.
+- **Checks**: equity against assets less liabilities, dividends against the price data, shares against the accounts, the length of
+  the period, and any value or accruals figure far beyond the rest. What fails is marked "check" beside the score and said on
+  the company's page; the score stays (ADR-066). Dividends that don't match are taken from the price data instead, and a saved
+  report that fails a check goes back on the list for Claude to read again (ADR-067), until it is
+  corrected or the rows Claude quotes are found in the filing with the same figures (ADR-068).
 - **Earnings** are as reported in the tagged annual report, brought up to the latest twelve months from the half-year
   report where its figures pass their checks (ADR-046), Claude's reading of it before the page reader's (ADR-063). EPS is basic, from continuing operations where tagged.
 - **Recalculated** whenever a figure behind the scores or the list of companies changes, past months included (ADR-063).
@@ -101,7 +106,7 @@ UK time. `BACKGROUND_JOBS=0` turns it all off.
 
 | When | What |
 |---|---|
-| Startup; 07:15 and 13:15 on weekdays | New filings for every company, behind a splash screen; then prices, dividends (weekly), exchange rates and the fund; then factors. "As they occur" digests go out |
+| Startup; 07:15 and 13:15 on weekdays | New filings for every company, behind a splash screen; then prices, dividends and splits (weekly), exchange rates and the fund; then factors. "As they occur" digests go out |
 | Startup and 02:30 daily | The list of reports waiting for Claude, dividends of companies held against their announcements, share counts, half-year figures, directors' dealings, de-listed companies, factor history |
 | Every 5 minutes | Daily and monthly digests that are due |
 

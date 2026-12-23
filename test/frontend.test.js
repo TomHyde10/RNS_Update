@@ -407,7 +407,7 @@ describe('frontend (browser)', () => {
         running: idle ? null : { trigger: 'nightly', started: '2026-12-22T02:30:00Z', companies: 300, done: 112, failed: 2, current: { lei: 'X', name: 'TESCO PLC' } },
         last: { trigger: 'startup', started: '2026-12-21T09:14:00Z', finished: '2026-12-21T09:20:00Z', companies: 300, failed: 1 },
         next: '2026-12-23T02:30:00Z',
-        waiting: { halfYears: 1200, annual: [{ lei: 'Y', name: 'SHELL <b>PLC</b>', url: 'https://data.fca.org.uk/artefacts/x.zip', period_end: '2025-12-31' }, { lei: 'Z', name: 'IWG', url: 'https://data.fca.org.uk/artefacts/x.pdf', period_end: null, filed: '2026-03-17' }] },
+        waiting: { halfYears: 1200, again: 3, annual: [{ lei: 'Y', name: 'SHELL <b>PLC</b>', url: 'https://data.fca.org.uk/artefacts/x.zip', period_end: '2025-12-31' }, { lei: 'Z', name: 'IWG', url: 'https://data.fca.org.uk/artefacts/x.pdf', period_end: null, filed: '2026-03-17' }] },
       } }) });
     });
     try {
@@ -422,7 +422,7 @@ describe('frontend (browser)', () => {
       assert.match(text, /Why 93 companies failed/);
       assert.match(text, /90 companies: NSM search API returned 403/);
       assert.match(text, /3 companies: NSM search API returned 404/);
-      assert.match(text, /2 annual, 1,200 half-year\. Ask Claude to read themSHELL <b>PLC<\/b>, annual to Dec 31, 2025 · FilingIWG, annual, filed Mar 17, 2026 · Filing/);
+      assert.match(text, /2 annual, 1,200 half-year, 3 to read again after a failed check\. Ask Claude to read themSHELL <b>PLC<\/b>, annual to Dec 31, 2025 · FilingIWG, annual, filed Mar 17, 2026 · Filing/);
       assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("jobs")).overflowY), "auto", "the panel body scrolls inside its card");
       await page.click('#jobs-waiting summary');
       // Pause posts the action; the panel then shows the paused state from /api/jobs.
@@ -439,7 +439,7 @@ describe('frontend (browser)', () => {
       assert.equal(await page.evaluate(() => document.getElementById('jobs-waiting').open), true, 'an opened list stays open when the panel is redrawn');
       idle = true;
       paused = false;
-      await page.waitForFunction(() => /1,202 to read/.test(document.getElementById('jobs').textContent));
+      await page.waitForFunction(() => /1,205 to read/.test(document.getElementById('jobs').textContent));
       assert.equal(await page.locator('#jobs button').count(), 0);
       await page.unroute('**/api/jobs/pause');
       await page.keyboard.press('Escape');
@@ -658,7 +658,7 @@ describe('frontend (browser)', () => {
     const row = (lei, name, ranks, over) => ({ lei, name, ticker: name, kind: 'company', sector: 'Energy', eligible: true, issues: [], metrics: { pb: 1.2, pe: 9 }, market_value_gbp: 2e9, ranks, metric_ranks: {}, as_of: { statement: '2026-06-30', price: '2026-12-18' }, return_1y: 0.1, ...over });
     const all = (n) => ({ value: n, accruals: n, momentum: n, growth: n });
     const companies = [
-      row(TESCO, 'Tesco', { value: 90, accruals: 30, momentum: 60, growth: 60 }, { sector: 'Consumer Staples' }),
+      row(TESCO, 'Tesco', { value: 90, accruals: 30, momentum: 60, growth: 60 }, { sector: 'Consumer Staples', cautions: ['Its depreciation is over half its sales'] }),
       row(ED, 'Greggs', all(70), { market_value_gbp: 3e8, metrics: { pb: 4, pe: null } }),
       row('213800J4UVB5OWG8VX82', '=Bad <b>', { ...all(40), accruals: undefined }, { metrics: { pb: 0.5 } }),
       row('213800J2J3TOOI176M73', 'NoGrowth', { value: 9, accruals: 9, momentum: 9 }),
@@ -674,6 +674,7 @@ describe('frontend (browser)', () => {
       assert.deepEqual(await names(), ['Greggs', 'Tesco', '=Bad <b>']);
       assert.match(await p.textContent('#screen tbody tr'), /^1Greggs.*100.*70.*70.*70.*70.*Energy£300m4\.0–\+10%$/);
       assert.equal(await p.textContent('#head p'), '3 companies');
+      assert.deepEqual(await p.$$eval('#screen [title*="depreciation"]', (els) => els.map((e) => e.closest('tr').querySelector('.nm').textContent)), ['Tesco'], 'a figure to check is marked');
 
       await p.focus('[data-f="screen-value"]');
       await p.selectOption('[data-f="screen-value"]', { label: 'Value × 4' });
@@ -690,7 +691,7 @@ describe('frontend (browser)', () => {
       const [download] = await Promise.all([p.waitForEvent('download'), p.click('#screen-csv')]);
       const csv = require('node:fs').readFileSync(await download.path(), 'utf8').split('\n');
       assert.equal(csv.length, 3);
-      assert.match(csv[1], /^1,Tesco,TSCO,/);
+      assert.match(csv[1], /^1,Tesco,TSCO,.*,Its depreciation is over half its sales$/);
       assert.match(csv[2], /^3,'=Bad <b>,/, 'no spreadsheet formula');
 
       await p.click('[data-f="screen-reset"]');
@@ -1003,10 +1004,9 @@ describe('frontend (browser)', () => {
       await p.evaluate(() => watchlistSaving);
 
       reset();
-      await p.evaluate(async (lei) => { for (const name of ['One', 'Two', 'Three']) updateCompany(lei, { name }); await watchlistSaving; }, FE);
+      await p.evaluate(async (lei) => { for (const name of ['One', 'Two', 'Three']) { updateCompany(lei, { name }); await new Promise((r) => setTimeout(r, 20)); } await watchlistSaving; }, FE);
       assert.equal(peak, 1);
-      assert.equal(puts.length, 3);
-      assert.equal(puts[2].companies.find((c) => c.lei === FE).name, 'Three');
+      assert.deepEqual(puts.map((x) => x.companies.map((c) => [c.lei, c.name])), [[[FE, 'One']], [[FE, 'Three']]], 'only what changed, so an old page undoes nothing (ADR-064)');
 
       failNext = true;
       await p.evaluate(async (lei) => { saveWatchlist(loadWatchlist().filter((c) => c.lei !== lei)); await watchlistSaving; await loadFeed(); }, ED);
@@ -1025,6 +1025,36 @@ describe('frontend (browser)', () => {
       }, FE);
       assert.equal(peak, 1);
       assert.deepEqual(puts[puts.length - 1].prefs[FE].categories, ['Dividend Declaration', 'Portfolio Update']);
+
+      reset();
+      let to;
+      p.on('request', (r) => { if (r.method() === 'PUT') to = r.url(); });
+      await p.evaluate(async () => {
+        notificationsState.subscriptions.push({ id: 's2', email: 'two@example.com', scheduleType: 'daily', sendTimeUtc: '08:00', prefs: {}, keyword: '' });
+        renderNotificationsEmailList();
+        const select = document.querySelector('.notifications-email-row:not(.is-selected) select');
+        select.value = 'paused';
+        select.dispatchEvent(new Event('change'));
+        await subscriptionSaving;
+      });
+      assert.deepEqual([to.split('/').pop(), puts[0].scheduleType], ['s2', 'paused'], 'the row changed is saved, not the one selected');
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('says so when the companies can’t be loaded, and saves nothing over them (ADR-064)', async () => {
+    const context = await browser.newContext();
+    try {
+      const p = await context.newPage();
+      let puts = 0;
+      await p.route('**/api/companies', (route) => { if (route.request().method() === 'PUT') puts++; return route.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"Database down."}' }); });
+      await p.goto(`${BASE}/`);
+      await p.waitForSelector('#notice:not([hidden])');
+      assert.match(await p.textContent('#notice'), /companies couldn't be loaded/);
+      await p.waitForFunction(() => feedData.loaded);
+      await p.evaluate(async (lei) => { addCompany(lei, 'T', 'company'); await watchlistSaving; }, TESCO);
+      assert.deepEqual([puts, await p.evaluate(() => [loadWatchlist().length, localStorage.getItem('rns-watchlist')])], [0, [0, null]]);
     } finally {
       await context.close();
     }

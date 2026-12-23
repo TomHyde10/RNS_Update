@@ -106,23 +106,31 @@ function loadWatchlistFromLocalStorage() {
 }
 
 // Every caller loads the list, changes it and passes the whole list here; this is the only backend-aware step.
-// serverLeis: the LEIs the server last had from this page. Only those the user removed are sent as `removed`,
-// so a company added elsewhere since the page loaded (Claude's add_company) isn't deleted by this page's save.
-let serverLeis = new Set();
+// serverCopy: LEI -> each company as this page last loaded or saved it. Only what differs is sent, so a page left open
+// doesn't undo changes made elsewhere since it loaded (another tab, Claude's add_company).
+let serverCopy = new Map();
+const copyOf = (list) => new Map(list.map((c) => [c.lei, JSON.stringify(c)]));
 let watchlistSaving = Promise.resolve();
+const NOT_LOADED = "Your companies couldn't be loaded. Reload the page to try again.";
 let watchlistError = ''; // shown at the top until a save works
 // Resolves to '' once saved, or what went wrong. `quiet`: the caller undoes the change and says so itself.
 function saveWatchlist(list, { quiet = false } = {}) {
+  if (watchlistBackend === 'failed') { // nothing loaded, so there is nothing to change or save
+    watchlistCache = [];
+    showNotice(NOT_LOADED);
+    return Promise.resolve(NOT_LOADED);
+  }
   watchlistCache = list;
   if (watchlistBackend === 'server') {
     // One save at a time, each sending the list as it is by then, so an older save can't land after a newer one.
-    // serverLeis moves on only when a save works, so the next save sends a failed one's removals again.
+    // serverCopy moves on only when a save works, so the next save sends a failed one's removals again.
     watchlistSaving = watchlistSaving.then(async () => {
-      const keep = new Set(watchlistCache.map((c) => c.lei));
-      const removed = [...serverLeis].filter((lei) => !keep.has(lei));
-      const res = await fetch('/api/companies', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ companies: watchlistCache, removed }) });
+      const now = copyOf(watchlistCache);
+      const companies = watchlistCache.filter((c) => serverCopy.get(c.lei) !== now.get(c.lei));
+      const removed = [...serverCopy.keys()].filter((lei) => !now.has(lei));
+      const res = !(companies.length || removed.length) ? { ok: true } : await fetch('/api/companies', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ companies, removed }) });
       if (!res.ok) throw new Error((await parseJsonResponse(res)).data.error || `status ${res.status}`);
-      serverLeis = keep;
+      serverCopy = now;
       if (watchlistError) showNotice('');
       watchlistError = '';
       return '';
@@ -146,11 +154,12 @@ function saveWatchlist(list, { quiet = false } = {}) {
 async function initWatchlist() {
   try {
     const res = await fetch('/api/companies');
-    const { ok, data } = await parseJsonResponse(res);
-    if (ok && data.enabled) {
+    const { ok, status, data } = await parseJsonResponse(res);
+    if (!ok) throw new Error(data.error || `status ${status}`);
+    if (data.enabled) {
       watchlistBackend = 'server';
       watchlistCache = cleanWatchlist(data.companies);
-      serverLeis = new Set(watchlistCache.map((c) => c.lei));
+      serverCopy = copyOf(watchlistCache);
 
       // First time this deployment's database is used, migrate whatever
       // this browser already had in localStorage instead of silently
@@ -163,9 +172,11 @@ async function initWatchlist() {
       watchlistBackend = 'local';
       watchlistCache = loadWatchlistFromLocalStorage();
     }
-  } catch {
-    watchlistBackend = 'local';
-    watchlistCache = loadWatchlistFromLocalStorage();
+  } catch (err) {
+    // Not this browser's own list: edits to it would look saved and never reach the server.
+    console.warn('Loading the watchlist failed:', err.message || err);
+    watchlistBackend = 'failed';
+    showNotice(NOT_LOADED);
   }
 
   await mergeDefaultsIntoWatchlist();
@@ -193,7 +204,7 @@ async function mergeDefaultsIntoWatchlist() {
       .filter((c) => c && typeof c.lei === 'string' && LEI_RE.test(c.lei.toUpperCase()))
       .map((c) => ({ lei: c.lei.toUpperCase(), name: (c.name || '').trim() }));
 
-    if (loadWatchlist().length === 0 && defaults.length) saveWatchlist(defaults);
+    if (watchlistBackend !== 'failed' && loadWatchlist().length === 0 && defaults.length) saveWatchlist(defaults);
   } catch {
     // Leave the watchlist as-is - proceed with whatever's already there.
   }
@@ -1946,8 +1957,11 @@ document.addEventListener('change', (e) => {
   renderAll();
 });
 
-// Why today's figures aren't fit to choose the share on (lib/factors.js issuesOf); nothing for a past month.
-const issuesNote = (r) => (!r.month && (r.issues || []).length ? `<p class="note" id="issues"><strong>Use these figures with care.</strong> ${escapeHtml(r.issues.join('. '))}.</p>` : '');
+// Why today's figures aren't fit to choose the share on (lib/factors.js issuesOf), or disagree with each other (cautionsOf); nothing for a past month.
+const issuesNote = (r) => {
+  const why = r.month ? [] : [...(r.issues || []), ...(r.cautions || [])];
+  return why.length ? `<p class="note" id="issues"><strong>Use these figures with care.</strong> ${escapeHtml(why.join('. '))}.</p>` : '';
+};
 
 function renderValuation(company) {
   if (!company || !factorRow(company).as_of) { put('body', '<p class="note">Loading…</p>'); return; }
@@ -2013,7 +2027,7 @@ const pounds = (v) => (v == null ? DASH : v >= 1e9 ? `£${(v / 1e9).toFixed(1)}b
 const SCREEN_COLUMNS = {
   place: { label: 'No.', lg: true, value: (c) => c.place, cell: (c) => `<span class="none">${c.place}</span>` },
   name: { label: 'Company', text: true, left: true, value: (c) => lower(c.shown), cell: companyCell },
-  score: { label: 'Score', value: (c) => -c.place, cell: (c) => `<strong>${c.score}</strong>` },
+  score: { label: 'Score', value: (c) => -c.place, cell: (c) => `${(c.r.cautions || []).length ? `<span class="none" title="${escapeHtml(c.r.cautions.join('. '))}">check </span>` : ''}<strong>${c.score}</strong>` },
   growth: { ...COLUMNS.growth, short: 'Gro' },
   value: { ...COLUMNS.value, short: 'Val' },
   momentum: { ...COLUMNS.momentum, short: 'Mom' },
@@ -2092,8 +2106,8 @@ function renderScreener() {
 }
 
 function exportScreen() {
-  const csv = [['Place', 'Company', 'Ticker', 'LEI', 'Score', ...SCORED.map((f) => `${f[0].toUpperCase()}${f.slice(1)} rank`), 'Sector', 'Market value (GBP)', 'P/B', 'P/E', '1-year return', 'Accounts to', 'Price date'],
-    ...sortedScreen(screenRows().shown).map((c) => [c.place, c.shown, tickerFor(c.lei), c.lei, c.score, ...SCORED.map((f) => c.r.ranks[f]), c.r.sector, c.r.market_value_gbp, c.r.metrics.pb, c.r.metrics.pe, c.r.return_1y, (c.r.as_of || {}).statement, (c.r.as_of || {}).price])];
+  const csv = [['Place', 'Company', 'Ticker', 'LEI', 'Score', ...SCORED.map((f) => `${f[0].toUpperCase()}${f.slice(1)} rank`), 'Sector', 'Market value (GBP)', 'P/B', 'P/E', '1-year return', 'Accounts to', 'Price date', 'Check'],
+    ...sortedScreen(screenRows().shown).map((c) => [c.place, c.shown, tickerFor(c.lei), c.lei, c.score, ...SCORED.map((f) => c.r.ranks[f]), c.r.sector, c.r.market_value_gbp, c.r.metrics.pb, c.r.metrics.pe, c.r.return_1y, (c.r.as_of || {}).statement, (c.r.as_of || {}).price, (c.r.cautions || []).join('. ')])];
   downloadBlob(csv.map((l) => l.map((v) => toCsvField(v ?? '')).join(',')).join('\n'), 'text/csv;charset=utf-8', `screener-${new Date().toISOString().slice(0, 10)}.csv`);
 }
 
@@ -2562,8 +2576,8 @@ function reportsCard({ enabled, reports }) {
   const { running: r, last, next, paused, waiting } = reports;
   const button = (action, label, cls = '') => `<button type="button" id="jobs-pause"${cls} data-action="${action}">${label}</button>`;
   const name = r && r.current ? ` · ${escapeHtml(r.current.name)}` : '';
-  const { annual, halfYears } = waiting;
-  const count = annual.length + halfYears;
+  const { annual, halfYears, again = 0 } = waiting;
+  const count = annual.length + halfYears + again;
   let state = count ? stateMark('warn', `${count.toLocaleString('en-GB')} to read`) : stateMark('ok', 'All read');
   if (paused) state = stateMark('warn', 'Paused');
   else if (r) state = stateMark('busy', 'Checking');
@@ -2571,7 +2585,7 @@ function reportsCard({ enabled, reports }) {
   return jobCard(title, state, line, {
     bar: r ? progressBar(r.done, r.companies, 'Companies checked') : '',
     button: paused ? button('resume', 'Resume', ' class="primary"') : r ? button('pause', 'Pause') : '',
-    list: count ? fold('jobs-waiting', `${annual.length} annual, ${halfYears.toLocaleString('en-GB')} half-year. Ask Claude to read them`, `<ul class="jobs-failed">${annual.map((f) => {
+    list: count ? fold('jobs-waiting', `${annual.length} annual, ${halfYears.toLocaleString('en-GB')} half-year${again ? `, ${again.toLocaleString('en-GB')} to read again after a failed check` : ''}. Ask Claude to read them`, `<ul class="jobs-failed">${annual.map((f) => {
       const href = safeHref(f.url);
       return `<li>${escapeHtml(f.name)}${f.period_end ? `, annual to ${escapeHtml(shortDate(f.period_end))}` : f.filed ? `, annual, filed ${escapeHtml(shortDate(f.filed))}` : ''}${href ? ` · <a class="link" href="${escapeHtml(href)}" target="_blank" rel="noopener">Filing</a>` : ''}</li>`;
     }).join('')}</ul>`) : '',
@@ -2970,7 +2984,7 @@ function setAllCategoriesForTrust(lei, checked) {
   } else {
     delete subscription.prefs[lei];
   }
-  saveCurrentSubscription();
+  saveSubscription(subscription);
   renderNotificationsMatrix(subscription);
 }
 
@@ -2988,7 +3002,7 @@ function setCategoryForAllTrusts(category, checked) {
       subscription.prefs[company.lei] = { name: company.name || company.lei, categories: [...categories] };
     }
   }
-  saveCurrentSubscription();
+  saveSubscription(subscription);
   renderNotificationsMatrix(subscription);
 }
 
@@ -3005,7 +3019,7 @@ function setAllCategoriesForAllTrusts(checked) {
       delete subscription.prefs[company.lei];
     }
   }
-  saveCurrentSubscription();
+  saveSubscription(subscription);
   renderNotificationsMatrix(subscription);
 }
 
@@ -3182,7 +3196,7 @@ function renderNotificationsEmailList() {
     const scheduleSelect = li.querySelector('.notifications-email-schedule');
     scheduleSelect.addEventListener('change', (e) => {
       subscription.scheduleType = e.target.value;
-      saveCurrentSubscription();
+      saveSubscription(subscription);
       // Re-render the whole overlay, not just this row - switching to/from
       // "immediate" shows/hides the time input here and changes which
       // categories the matrix below offers.
@@ -3193,7 +3207,7 @@ function renderNotificationsEmailList() {
     const timeInput = li.querySelector('.notifications-email-time');
     timeInput.addEventListener('change', (e) => {
       subscription.sendTimeUtc = e.target.value || DEFAULT_SEND_TIME_UTC;
-      saveCurrentSubscription();
+      saveSubscription(subscription);
     });
     timeInput.addEventListener('click', (e) => e.stopPropagation());
 
@@ -3293,13 +3307,11 @@ function renderNotificationsOverlay() {
 
 // One save at a time, in order (two quick ticks would otherwise race and the older could win).
 let subscriptionSaving = Promise.resolve();
-function saveCurrentSubscription() {
-  subscriptionSaving = subscriptionSaving.then(sendCurrentSubscription);
+function saveSubscription(subscription) {
+  subscriptionSaving = subscriptionSaving.then(() => sendSubscription(subscription));
   return subscriptionSaving;
 }
-async function sendCurrentSubscription() {
-  const subscription = currentSubscription();
-  if (!subscription) return;
+async function sendSubscription(subscription) {
   try {
     const res = await fetch(`/api/subscriptions/${encodeURIComponent(subscription.id)}`, {
       method: 'PUT',
@@ -3328,7 +3340,7 @@ function toggleNotificationPref(lei, category, checked) {
   } else {
     subscription.prefs[lei] = { name: (company && company.name) || lei, categories: [...categories] };
   }
-  saveCurrentSubscription();
+  saveSubscription(subscription);
   // Re-render so this trust's "All types" checkbox and this category's
   // column-header checkbox pick up the new checked/indeterminate state -
   // both depend on every cell, not just the one just clicked.
@@ -3375,7 +3387,7 @@ document.getElementById('notifications-keyword-input').addEventListener('change'
   const subscription = currentSubscription();
   if (!subscription) return;
   subscription.keyword = e.target.value.trim();
-  saveCurrentSubscription();
+  saveSubscription(subscription);
 });
 
 document.getElementById('notifications-email-add').addEventListener('click', async () => {

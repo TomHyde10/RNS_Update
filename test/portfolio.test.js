@@ -303,5 +303,12 @@ describe('the saved portfolio (needs TEST_DATABASE_URL)', { skip: !process.env.T
     assert.deepEqual((await store.list()).map((p) => p.quarter), ['2027-Q1', '2027-02', '2027-01', '2026-Q4'], 'the old rules only once a quarter');
     const reply = await mcp.handleMessage({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_portfolio', arguments: {} } });
     assert.equal(JSON.parse(reply.result.content[0].text).saved[0].quarter, '2027-02');
+
+    // March: Company 2, taken over at 300p, is off the list. It is sold at that, not at the 250p of February (ADR-064).
+    await require('../lib/priceStore').saveCloses([day(code(2), '2027-02-20', 300)]);
+    rows = on('2027-03-01', january).filter((r) => r.lei !== lei(2));
+    await mcp.refreshFactors();
+    const gone = (await get()).proposal.trades.find((x) => x.lei === lei(2));
+    assert.deepEqual([gone.side, gone.price_gbp], ['sell', 3]);
   });
 });

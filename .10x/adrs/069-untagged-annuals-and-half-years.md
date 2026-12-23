@@ -1,4 +1,4 @@
-# ADR-064: The untagged annual reports and the half-years are read too
+# ADR-069: The untagged annual reports and the half-years are read too
 
 **Status:** Accepted, the owner's choice
 **Date:** 2026-12-23
@@ -28,4 +28,5 @@ annual reports from before tagging, and every half-year. The screener finds figu
 - 98.4% of the printed subtotals add up from the lines above them. Most of the rest are layouts the check can't follow.
 - A tag on a year no tagged report covers rests on wording alone. On 60 companies it hadn't seen, about 95% of key figures came out right.
 - A statement the announcement doesn't print is missing from its row, which grades 3.
+- Under ADR-067 80 of these are asked for again. So are 135 of the first 1,547, some only because they can now be compared with these.
 - To undo: delete the rows whose `filing_url` is in the file, and the name in `loaded_readings`.

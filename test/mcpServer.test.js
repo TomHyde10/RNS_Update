@@ -151,7 +151,7 @@ describe('normaliseTicker', () => {
 });
 
 describe('extractionPlan', () => {
-  it('says why a filing opened before has nothing to save, and leaves it out of what is to be read (ADR-064)', async () => {
+  it('says why a filing opened before has nothing to save, and leaves it out of what is to be read (ADR-069)', async () => {
     const { extractionPlan } = require('../lib/mcpServer.js');
     const noStatements = require('../data/no-statements.json');
     const lei = 'PLANTEST000000000001';
